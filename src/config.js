@@ -2,8 +2,8 @@
  *
  * Tout ce qui dépend du décor (où est le spawn, où sont les portails, où
  * arrive-t-on dans chaque mini-jeu) vit ici, en un seul endroit. Le point
- * d'arrivée au spawn et les positions des NPC sont définis ; les points
- * d'arrivée des mini-jeux restent à définir.
+ * d'arrivée au spawn, les positions des NPC et l'arrivée de Hide & Seek sont
+ * définis ; les points d'arrivée des autres mini-jeux restent à définir.
  *
  * Rappel des règles Bloxd (vérifiées dans la doc officielle) :
  *   - un nom de variation fait 1 à 32 caractères, [A-Za-z0-9_-] ;
@@ -23,7 +23,7 @@ export const SPAWN = {
 };
 
 /* Les positions sont celles des NPC dans default, dans l'ordre donné.
- * Les points d'arrivée et éventuelles plaques de retour restent à définir :
+ * Les autres points d'arrivée et les plaques de retour restent à définir :
  * null laisse le moteur gérer l'arrivée et désactive la plaque de retour. */
 export const MINIGAMES = [
   { id: "snowball_fight", variation: "snowball_fight", title: "Snowball Fight", npc: [67.5, 140, 83.5], spawn: null, returnPortal: null },
@@ -31,7 +31,7 @@ export const MINIGAMES = [
   { id: "ice_floor", variation: "ice_floor", title: "Ice Floor", npc: [70.5, 140, 75.5], spawn: null, returnPortal: null },
   { id: "gift_rain", variation: "gift_rain", title: "Gift Rain", npc: [71.5, 140, 71.5], spawn: null, returnPortal: null },
   { id: "gift_factory", variation: "gift_factory", title: "Gift Factory", npc: [70.5, 140, 67.5], spawn: null, returnPortal: null },
-  { id: "hide_seek", variation: "hide_seek", title: "Hide & Seek", npc: [65.5, 140, 65.5], spawn: null, returnPortal: null },
+  { id: "hide_seek", variation: "hide_seek", title: "Hide & Seek", npc: [65.5, 140, 65.5], spawn: [1130, 1028, 1097], returnPortal: null },
 ];
 
 /* Délai anti-rebond entre deux envois d'un même joueur vers une variation :
