@@ -1,0 +1,16 @@
+{
+  "name": "christmas-party",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Christmas Party — spawn, portails vers des mini-jeux (variations Bloxd) et leaderboard « virus-like » (Bloxd.io World Code)",
+  "scripts": {
+    "build": "node tools/build-world-code.mjs",
+    "watch": "node tools/build-world-code.mjs --watch",
+    "check": "node tools/build-world-code.mjs --check && for f in $(find src -name '*.js'); do node --check $f || exit 1; done",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  }
+}

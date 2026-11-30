@@ -1,0 +1,153 @@
+/*
+ * Le banc d'essai du bundle.
+ *
+ * `world-code/worldCode.js` est chargé dans un contexte `vm` avec une fausse
+ * `api` qui imite Bloxd : joueurs, bases (joueur et lobby), variations,
+ * téléportations et messages. C'est exactement le fichier qui sera collé dans
+ * Bloxd, exécuté avec les mêmes callbacks que le moteur.
+ *
+ * Limite assumée : la physique n'existe pas ici (les positions ne changent
+ * que si le test les change). Ce banc vérifie la LOGIQUE du backend
+ * (virus, portails, commandes), pas le rendu du moteur.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export const BUNDLE = path.join(ROOT, "world-code", "worldCode.js");
+
+/** Un monde Bloxd minimal pour le backend Christmas Party. */
+export function createWorld() {
+  const state = {
+    players: new Map(), // playerId -> { name, dbId, pos }
+    lobbyDb: new Map(),
+    playerDb: new Map(), // playerId -> Map(key -> value)
+    variation: "default",
+    matchmakes: [], // [playerId, variation]
+    messages: [], // [playerId, message]
+    logs: [],
+    clientOptions: [], // [playerId, option, value]
+  };
+
+  const api = {
+    log(message) {
+      state.logs.push(String(message));
+    },
+
+    /* --- bases --- */
+    getLobbyDbValue(k) {
+      return state.lobbyDb.has(k) ? state.lobbyDb.get(k) : null;
+    },
+    setLobbyDbValue(k, v) {
+      state.lobbyDb.set(k, v);
+    },
+    deleteLobbyDbValue(k) {
+      state.lobbyDb.delete(k);
+    },
+    getPlayerDbValue(playerId, k) {
+      const bucket = state.playerDb.get(playerId);
+      return bucket && bucket.has(k) ? bucket.get(k) : null;
+    },
+    setPlayerDbValue(playerId, k, v) {
+      if (!state.playerDb.has(playerId)) state.playerDb.set(playerId, new Map());
+      state.playerDb.get(playerId).set(k, v);
+    },
+    deletePlayerDbValue(playerId, k) {
+      const bucket = state.playerDb.get(playerId);
+      if (bucket) bucket.delete(k);
+    },
+    getPlayerDbId(playerId) {
+      const found = state.players.get(playerId);
+      return found ? found.dbId : null;
+    },
+
+    /* --- joueurs / variations --- */
+    getPlayerIds() {
+      return Array.from(state.players.keys());
+    },
+    getEntityName(id) {
+      const found = state.players.get(id);
+      return found ? found.name : String(id);
+    },
+    getVariation() {
+      return state.variation;
+    },
+    matchmakeToVariation(playerId, varname) {
+      state.matchmakes.push([playerId, varname]);
+    },
+    getPosition(id) {
+      const found = state.players.get(id);
+      return found ? found.pos.slice() : null;
+    },
+    setPosition(id, x, y, z) {
+      const found = state.players.get(id);
+      if (!found) return;
+      if (Array.isArray(x)) found.pos = [x[0], x[1], x[2]];
+      else found.pos = [x, y, z];
+    },
+    setClientOption(playerId, option, value) {
+      state.clientOptions.push([playerId, option, value]);
+    },
+    sendMessage(playerId, message) {
+      state.messages.push([playerId, String(message)]);
+    },
+    broadcastMessage(message) {
+      state.messages.push(["*", String(message)]);
+    },
+  };
+
+  const sandbox = { api, console };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(BUNDLE, "utf8"), sandbox, { filename: "worldCode.js" });
+
+  return {
+    state,
+    callbacks: sandbox,
+    api: sandbox.ChristmasParty,
+
+    addPlayer(playerId, name, dbId, pos) {
+      state.players.set(playerId, {
+        name,
+        dbId: dbId || "db-" + playerId,
+        pos: pos ? pos.slice() : [99, 99, 99],
+      });
+    },
+
+    /** Change la variation courante, comme le ferait le moteur après un
+     * matchmaking, puis refire `onPlayerJoin` pour ce joueur. */
+    joinInVariation(playerId, variation) {
+      state.variation = variation;
+      sandbox.onPlayerJoin(playerId);
+    },
+
+    setVariation(variation) {
+      state.variation = variation;
+    },
+
+    /** Simule un nouveau lobby : la base du lobby repart de zéro, la base
+     * des joueurs (elle, partagée) reste telle quelle. */
+    newLobby() {
+      state.lobbyDb.clear();
+    },
+
+    /** Le chat reçu par un joueur, en une seule chaîne. */
+    text(playerId) {
+      return state.messages
+        .filter(([id]) => id === playerId)
+        .map(([, message]) => message)
+        .join("\n");
+    },
+
+    playerDb(playerId, key) {
+      const bucket = state.playerDb.get(playerId);
+      return bucket && bucket.has(key) ? bucket.get(key) : null;
+    },
+
+    lobbyDb(key) {
+      return state.lobbyDb.has(key) ? state.lobbyDb.get(key) : null;
+    },
+  };
+}
