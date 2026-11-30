@@ -36,6 +36,8 @@ export function createWorld(existingMobs = new Map()) {
     failSpawnFor: new Set(),
     unloadedNpcPositions: new Set(),
     failAiFor: new Set(),
+    failRotationFor: new Set(),
+    rotationCalls: [],
     rejectNullAi: false,
     failSettingFor: new Set(),
     failMobList: false,
@@ -104,6 +106,11 @@ export function createWorld(existingMobs = new Map()) {
       const id = "mob-" + (++state.nextMob);
       state.mobs.set(id, { type, name: opts.name, pos: [x, y, z], opts, ai: null });
       return id;
+    },
+    setEntityRotation(id, x, y, z) {
+      if (state.failRotationFor.has(state.mobs.get(id)?.name)) throw new Error("rotation failed");
+      state.rotationCalls.push([id, x, y, z]);
+      state.mobs.get(id).rotation = [x, y, z];
     },
     setMobAiState(id, aiState, params, opts) {
       if (state.failAiFor.has(state.mobs.get(id)?.name) || (state.rejectNullAi && params === null)) throw new Error("AI failed");

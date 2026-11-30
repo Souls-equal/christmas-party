@@ -34,7 +34,10 @@ players.
 
 NPCs are restored after reload and creation is retried when a chunk loads or a
 spawn fails. Their labels describe the two implemented games; the other NPCs
-keep their names without descriptions. NPC locations and variation names live
+keep their names without descriptions. Their head and body are aligned and their
+rotation is periodically reapplied toward the spawn while the held disabled AI
+keeps them still. The heading convention and visual result need in-game validation.
+NPC locations and variation names live
 in `src/config.js`. The four games
 marked as not implemented can be entered but have no configured spawn or rules.
 `/cp spawn` returns players to the hub. Buying a shop item with the key

@@ -1,7 +1,7 @@
 /* Hub NPCs. API contracts: bloxd.io/docs/api-reference, /mob-settings,
  * /entity-settings and /callbacks. Never create a replacement unless the
  * mob list was successfully read and its destination chunk is loaded. */
-import { MINIGAMES, PORTAL_COOLDOWN_MS, SPAWN_VARIATION } from "../config.js";
+import { MINIGAMES, PORTAL_COOLDOWN_MS, SPAWN, SPAWN_VARIATION } from "../config.js";
 import * as portals from "./portals.js";
 import { C, text } from "./ui.js";
 
@@ -38,6 +38,28 @@ function configure(id, game) {
       try { api.setMobAiState(id, "disabled"); } catch (fallbackError) { report(game.id + " AI fallback", fallbackError); }
     }
   }
+  if (!steps.lockHead) {
+    try {
+      // This binds the visible head to the body, not the heading itself.
+      api.setTargetedPlayerSettingForEveryone(id, "lockHeadToBody", true, true);
+      steps.lockHead = true;
+    } catch (error) { report(game.id + " head alignment", error); }
+  }
+  try {
+    // Use the actual position, including for NPCs recovered after a reload.
+    // The heading convention is assumed to match Bloxd's horizontal camera
+    // heading: 0 faces +Z, positive angles turn toward +X. Verify in-game.
+    const pos = api.getPosition(id);
+    if (!Array.isArray(pos) || !Number.isFinite(pos[0]) || !Number.isFinite(pos[2])) {
+      throw new Error("NPC position unavailable");
+    }
+    const dx = SPAWN.spawn[0] - pos[0];
+    const dz = SPAWN.spawn[2] - pos[2];
+    if (dx !== 0 || dz !== 0) {
+      const yaw = (Math.atan2(dx, dz) + 2 * Math.PI) % (2 * Math.PI);
+      api.setEntityRotation(id, 0, yaw, 0);
+    }
+  } catch (error) { report(game.id + " orientation", error); }
   if (!steps.label) {
     const color = colors[MINIGAMES.findIndex((entry) => entry.id === game.id)] || C.gold;
     const tag = {
