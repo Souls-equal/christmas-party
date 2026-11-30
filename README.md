@@ -105,15 +105,16 @@ puis un Seeker et des Hiders, pour 8 minutes maximum. Un clic à 3 blocs ou
 un contact convertit le Hider et le renvoie au canapé. Les arrivées en cours
 sont Seekers ; tous les Hiders trouvés ou la fin du temps terminent la manche.
 Les Seekers ont un nametag rouge ; ceux des Hiders et des joueurs en attente
-sont masqués. Les Hiders peuvent se cacher pendant l'attente. Les objets arrivent selon les
-intervalles de chaque rôle. Toutes les minutes, les Seekers voient les Hiders
+sont masqués. La sidebar indique le camp. Les Hiders peuvent se cacher pendant
+l'attente. Les objets arrivent selon les intervalles de chaque rôle. Toutes les minutes, les Seekers voient les Hiders
 pendant 4 secondes, sans distance. Une nouvelle manche suit l'attente.
 
 Tous les joueurs sont en `peacefuladventure` et l'inventaire complet est fermé
 partout (la barre d'objets reste utilisable). Les autres mini-jeux n'ont pas
 encore de point d'arrivée ni de règles. `/cp spawn` permet le retour. Aucun
-point n'est attribué tant que le barème n'a pas été défini. Les objets reçus
-ne sont pas supprimés automatiquement en fin de manche ou au départ.
+point n'est attribué tant que le barème n'a pas été défini. L'inventaire est
+vidé à chaque arrivée dans un lobby, notamment après un changement de
+variation ; il n'est pas vidé à la fin d'une manche.
 
 Lancer `npm run build`, puis coller `world-code/worldCode.js` dans le World Code
 (F8). La création, le ciblage et le maintien des NPC doivent être vérifiés en jeu.

@@ -47,6 +47,9 @@ tick = () => {
 
 onPlayerJoin = (playerId) => {
   try {
+    /* Chaque entrée en lobby, y compris après un changement de variation. */
+    try { api.clearInventory(playerId); }
+    catch (error) { reportError("clearInventory", error); }
     try { api.setPlayerGamemode(playerId, "peacefuladventure"); }
     catch (error) { reportError("gamemode", error); }
     try { api.setClientOption(playerId, "useFullInventory", false); }
