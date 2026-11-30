@@ -48,7 +48,7 @@ Voici le concept, reformulé pour vérifier qu'on est d'accord :
 src/
   config.js               Tout ce qui dépend du décor : spawn, mini-jeux,
                           plaques de portails, clés de base. Les coordonnées
-                          sont des placeholders à régler dans l'éditeur.
+                          des portails et mini-jeux restent à régler.
   core/
     leaderboard.js        Fonctions pures du top 20 (fusion, tri, pack/unpack).
     portals.js            Fonctions pures : quelle plaque, quel mini-jeu,
@@ -91,7 +91,8 @@ ChristmasParty.currentVariation()        // "default", "golf", ...
 1. Construire le décor : un spawn, une plaque par portail dans le spawn, une
    plaque de retour par mini-jeu, et activer les **variations** du monde
    (une par mini-jeu, avec les noms déclarés dans `src/config.js`).
-2. Régler les coordonnées dans `src/config.js` (spawn, plaques, arrivées).
+2. Régler les coordonnées provisoires dans `src/config.js` (plaques et
+   arrivées des mini-jeux). L'arrivée au spawn est `[56.5, 140, 82.5]`.
 3. `npm run build`, puis coller `world-code/worldCode.js` dans le World Code
    (F8) du monde.
 
