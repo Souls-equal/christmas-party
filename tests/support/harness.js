@@ -37,6 +37,9 @@ export function createWorld(existingMobs = new Map()) {
     entitySettings: new Map(),
     entitySettingCalls: [],
     items: [],
+    inventories: new Map(),
+    clearInventoryCalls: [],
+    failClearFor: new Set(),
     arrows: new Map(),
     clientOptions: [], // [playerId, option, value]
   };
@@ -113,7 +116,17 @@ export function createWorld(existingMobs = new Map()) {
       state.entitySettings.set(targetId + ":" + setting, value);
       state.entitySettingCalls.push({ targetId, setting, value, includeNewJoiners });
     },
-    giveItem(playerId, item, amount, attrs) { state.items.push([playerId, item, amount, attrs]); return amount; },
+    clearInventory(playerId) {
+      state.clearInventoryCalls.push(playerId);
+      if (state.failClearFor.has(playerId)) throw new Error("échec du clearInventory");
+      state.inventories.set(playerId, []);
+    },
+    giveItem(playerId, item, amount, attrs) {
+      state.items.push([playerId, item, amount, attrs]);
+      if (!state.inventories.has(playerId)) state.inventories.set(playerId, []);
+      state.inventories.get(playerId).push({ item, amount, attrs });
+      return amount;
+    },
     setDirectionArrow(playerId, id, pos, text, showDistance, style) {
       state.arrows.set(playerId + ":" + id, { playerId, id, pos: Array.from(pos), text, showDistance, style });
     },

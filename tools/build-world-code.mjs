@@ -52,6 +52,7 @@ const CALLBACKS = [
 const REQUIRED_CALLS = [
   "getVariation",
   "matchmakeToVariation",
+  "clearInventory",
   "getPlayerDbValue",
   "setPlayerDbValue",
   "getLobbyDbValue",

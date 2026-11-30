@@ -68,10 +68,10 @@ function updateSidebar(now) {
   for (const [id, player] of players) {
     let text;
     if (state === "playing") {
-      text = "Hide & Seek\n" + (player.role === "seeker" ? "Seeker" : "Hider") +
+      text = "Hide & Seek\nCamp : " + (player.role === "seeker" ? "Seeker" : "Hider") +
         "\nHiders : " + count("hider") + "\n" + timer;
     } else {
-      text = "Hide & Seek\n" + (countdown === null ? "2 joueurs minimum" : "Départ : " + Math.max(0, Math.ceil((countdown - now) / 1000)) + "s");
+      text = "Hide & Seek\nCamp : En attente\n" + (countdown === null ? "2 joueurs minimum" : "Départ : " + Math.max(0, Math.ceil((countdown - now) / 1000)) + "s");
     }
     safe("sidebar", () => api.setClientOption(id, "RightInfoText", text));
   }
