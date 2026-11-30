@@ -17,6 +17,7 @@
 import { minigameIds } from "../core/portals.js";
 import * as portals from "./portals.js";
 import * as virus from "./virus.js";
+import { C, icon, text } from "./ui.js";
 
 export function handle(playerId, raw) {
   const input = String(raw === undefined || raw === null ? "" : raw).trim();
@@ -29,7 +30,7 @@ export function handle(playerId, raw) {
   const verb = (parts.shift() || "").toLowerCase();
   if (!verb) {
     try {
-      api.sendMessage(playerId, "Usage : /cp spawn | /cp <" + minigameIds().join("|") + "> | /cp top | /cp score");
+      api.sendMessage(playerId, [icon("Question Mark", C.ice), text("  Commands: ", C.gold, true), text("/cp spawn  |  /cp <game>  |  /cp top  |  /cp score", C.snow), text("\nGames: " + minigameIds().join(", "), C.muted)]);
     } catch (_) {}
     return true;
   }
@@ -49,7 +50,7 @@ export function handle(playerId, raw) {
   if (portals.enterMinigame(playerId, verb)) return true;
 
   try {
-    api.sendMessage(playerId, "Mini-jeu inconnu : " + verb + " (disponibles : " + minigameIds().join(", ") + ")");
+    api.sendMessage(playerId, [icon("Question Mark", C.coral), text("  Unknown game: ", C.coral, true), text(verb, C.snow), text("\nAvailable: " + minigameIds().join(", "), C.muted)]);
   } catch (_) {}
   return true;
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createWorld } from "./support/harness.js";
+import { createWorld, visibleText } from "./support/harness.js";
 
 function setup(count = 3) {
   const world = createWorld();
@@ -20,7 +20,7 @@ function start(world) {
     world.setPosition(id, [1150 + Number(id.slice(1)) * 5, 1028, 1097]);
   }
 }
-function role(world, playerId) { return world.option(playerId, "RightInfoText"); }
+function role(world, playerId) { return visibleText(world.option(playerId, "RightInfoText")); }
 function grants(world, playerId, item) {
   return world.state.items.filter(([id, name]) => id === playerId && name === item);
 }
@@ -29,16 +29,16 @@ test("entrée, inventaire fermé partout, délai de deux joueurs", () => {
   const w = setup(1);
   assert.equal(w.state.gamemodes.get("p1"), "peacefuladventure");
   assert.equal(w.option("p1", "useFullInventory"), false);
-  assert.match(role(w, "p1"), /2 joueurs minimum/);
+  assert.match(role(w, "p1"), /Waiting for 2 players/);
   assert.equal(w.state.clientOptions.some(([id, key]) => id === "p1" && key === "rightInfoText"), false);
   w.advance(60_000);
-  assert.match(role(w, "p1"), /2 joueurs minimum/);
+  assert.match(role(w, "p1"), /Waiting for 2 players/);
   w.addPlayer("p2", "Player2");
   w.callbacks.onPlayerJoin("p2");
   assert.deepEqual(w.state.players.get("p2").pos, [1130, 1028, 1097]);
   w.setPosition("p2", [1150, 1028, 1097]);
   w.advance(29_999);
-  assert.match(role(w, "p2"), /Départ/);
+  assert.match(role(w, "p2"), /Starts in/);
   w.advance(1);
   assert.match(role(w, "p1"), /Seeker/);
   assert.match(role(w, "p2"), /Hider/);
@@ -55,12 +55,12 @@ test("le compte à rebours est annulé quand un joueur part", () => {
   w.advance(10_000);
   w.removePlayer("p2");
   w.advance(30_000);
-  assert.match(role(w, "p1"), /2 joueurs minimum/);
+  assert.match(role(w, "p1"), /Waiting for 2 players/);
   w.addPlayer("p3", "Player3");
   w.callbacks.onPlayerJoin("p3");
   w.setPosition("p3", [1150, 1028, 1097]);
   w.advance(29_999);
-  assert.match(role(w, "p1"), /Départ/);
+  assert.match(role(w, "p1"), /Starts in/);
   w.advance(1);
   assert.match(role(w, "p1"), /Seeker/);
 });
@@ -97,8 +97,8 @@ test("clic proche et contact convertissent les Hiders ; fin si tous trouvés", (
   assert.match(role(w, "p2"), /Seeker/);
   assert.deepEqual(w.state.players.get("p2").pos, [1130, 1028, 1097]);
   w.callbacks.onEntityCollision("p3", "p2");
-  assert.match(w.text("p3"), /Seekers gagnent/);
-  assert.match(role(w, "p1"), /Départ/);
+  assert.match(w.text("p3"), /Seekers win/);
+  assert.match(role(w, "p1"), /Starts in/);
 });
 
 test("la proximité déclenche le contact et une arrivée tardive devient Seeker", () => {
@@ -170,8 +170,8 @@ test("fin après huit minutes, et remplacement du Seeker qui quitte", () => {
   assert.match(role(w, "p2"), /Seeker/);
   assert.match(role(w, "p3"), /Hider/);
   w.advance(480_000);
-  assert.match(w.text("p3"), /Hiders gagnent/);
-  assert.match(role(w, "p3"), /Départ/);
+  assert.match(w.text("p3"), /Hiders win/);
+  assert.match(role(w, "p3"), /Starts in/);
   assert.deepEqual(w.state.players.get("p3").pos, [1130, 1028, 1097]);
 });
 
@@ -221,10 +221,10 @@ test("captures automatiques multiples dans une sphère de cinq blocs et autour d
   w.setPosition("p6", [1133, 1032, 1097.1]); // plus de 5 en diagonale
   w.advance(50);
   for (const id of ["p2", "p3", "p5"]) {
-    assert.match(role(w, id), /Camp : Seeker/);
+    assert.match(role(w, id), /Role: Seeker/);
     assert.deepEqual(w.state.players.get(id).pos, [1130, 1028, 1097]);
   }
-  for (const id of ["p4", "p6"]) assert.match(role(w, id), /Camp : Hider/);
+  for (const id of ["p4", "p6"]) assert.match(role(w, id), /Role: Hider/);
 });
 
 test("marqueurs permanents de tous les Seekers, révélations et alertes sont indépendants", () => {
@@ -243,8 +243,8 @@ test("marqueurs permanents de tous les Seekers, révélations et alertes sont in
   w.advance(250);
   assert.deepEqual(marker("p3", "seeker", "p2").pos, [1140, 1028, 1097]);
   w.advance(49_750);
-  for (const id of ["p3", "p4"]) assert.match(w.text(id), /cachette est révélée/);
-  for (const id of ["p1", "p2"]) assert.doesNotMatch(w.text(id), /cachette est révélée/);
+  for (const id of ["p3", "p4"]) assert.match(w.text(id), /Seekers can see your position/);
+  for (const id of ["p1", "p2"]) assert.doesNotMatch(w.text(id), /Seekers can see your position/);
   assert.ok(marker("p1", "hider", "p3"));
   assert.ok(marker("p2", "hider", "p4"));
   assert.ok(marker("p3", "seeker", "p2"));
@@ -275,5 +275,5 @@ test("fin prématurée et départ du Seeker restaurent options, cécité et marq
   assert.equal(w2.option("p1", "jumpAmount"), 8);
   assert.deepEqual(w2.state.removedEffects, [["p1", "Blindness"]]);
   assert.ok(![...w2.state.arrows.values()].some((a) => a.playerId === "p1" || a.id === "hide-seek-seeker-p1"));
-  assert.match(role(w2, "p2"), /Camp : Seeker/);
+  assert.match(role(w2, "p2"), /Role: Seeker/);
 });

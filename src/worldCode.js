@@ -27,6 +27,7 @@ import * as npcs from "./game/npcs.js";
 import * as snowballFight from "./game/snowballFight.js";
 import * as portals from "./game/portals.js";
 import * as virus from "./game/virus.js";
+import { C, notice } from "./game/ui.js";
 import { MINIGAMES, SPAWN } from "./config.js";
 
 let lastError = "";
@@ -63,6 +64,10 @@ onPlayerJoin = (playerId) => {
     try { snowballFight.join(playerId); } catch (error) { reportError("arrivée Snowball Fight", error); }
     try { hideSeek.join(playerId); } catch (error) { reportError("arrivée Hide & Seek", error); }
     /* 3. Le classement, en texte brut (backend seulement pour l'instant). */
+    if (portals.currentVariation() === SPAWN.variation) {
+      try { api.sendMessage(playerId, notice("fa-solid fa-gift", "WELCOME", "Choose a host to join a game!", C.gold)); }
+      catch (error) { reportError("welcome", error); }
+    }
     virus.showTop(playerId, top);
     try { npcs.ensure(); } catch (error) { reportError("NPC", error); }
   } catch (error) {

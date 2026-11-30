@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createWorld } from "./support/harness.js";
+import { createWorld, visibleText } from "./support/harness.js";
 
 test("l'inventaire du joueur est vidé à chaque arrivée, pas à la demande de matchmaking", () => {
   const w = createWorld();
@@ -61,21 +61,21 @@ test("la sidebar indique le camp pendant l'attente, la manche et après capture"
     w.addPlayer(id, "Player" + i);
     w.callbacks.onPlayerJoin(id);
     w.setPosition(id, [1150 + i * 5, 1028, 1097]);
-    assert.match(w.option(id, "RightInfoText"), /Camp : En attente/);
+    assert.match(visibleText(w.option(id, "RightInfoText")), /Role: Waiting/);
   }
   w.advance(30_000);
-  assert.match(w.option("p1", "RightInfoText"), /Camp : Seeker/);
-  assert.match(w.option("p2", "RightInfoText"), /Camp : Hider/);
+  assert.match(visibleText(w.option("p1", "RightInfoText")), /Role: Seeker/);
+  assert.match(visibleText(w.option("p2", "RightInfoText")), /Role: Hider/);
   w.setPosition("p2", [1160, 1028, 1097]);
   w.setPosition("p3", [1165, 1028, 1097]);
   w.advance(10_000);
   w.setPosition("p2", [1132, 1028, 1097]);
   w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
-  assert.match(w.option("p2", "RightInfoText"), /Camp : Seeker/);
-  assert.match(w.option("p3", "RightInfoText"), /Camp : Hider/);
+  assert.match(visibleText(w.option("p2", "RightInfoText")), /Role: Seeker/);
+  assert.match(visibleText(w.option("p3", "RightInfoText")), /Role: Hider/);
   w.addPlayer("p4", "Player4");
   w.callbacks.onPlayerJoin("p4");
-  assert.match(w.option("p4", "RightInfoText"), /Camp : Seeker/);
+  assert.match(visibleText(w.option("p4", "RightInfoText")), /Role: Seeker/);
   w.advance(480_000);
-  for (const id of ["p1", "p2", "p3", "p4"]) assert.match(w.option(id, "RightInfoText"), /Camp : En attente/);
+  for (const id of ["p1", "p2", "p3", "p4"]) assert.match(visibleText(w.option(id, "RightInfoText")), /Role: Waiting/);
 });

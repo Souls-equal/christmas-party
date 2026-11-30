@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createWorld } from "./support/harness.js";
+import { createWorld, visibleText } from "./support/harness.js";
 
 const SPAWN = [-878, 1052, 1057];
 function setup(count = 3) {
@@ -30,7 +30,7 @@ function respawn(w, id) {
   w.state.players.get(id).alive = true;
   w.advance(50);
 }
-const lives = (w, id) => w.option(id, "RightInfoText");
+const lives = (w, id) => visibleText(w.option(id, "RightInfoText"));
 const inventory = (w, id) => w.state.inventories.get(id) || [];
 
 test("arrivée : spawn, survivaladventure, un seul lanceur et attente de deux joueurs", () => {
@@ -42,14 +42,14 @@ test("arrivée : spawn, survivaladventure, un seul lanceur et attente de deux jo
   assert.equal(w.option("p1", "canPickUpItems"), false);
   assert.equal(w.option("p1", "useFullInventory"), false);
   w.advance(60_000);
-  assert.match(lives(w, "p1"), /En attente/);
+  assert.match(lives(w, "p1"), /Waiting for 2 players/);
   join(w, "p2");
   assert.equal(hit(w, "p1", "p2"), "preventDamage");
   w.advance(29_999);
   assert.equal(hit(w, "p1", "p2"), "preventDamage");
   w.advance(1);
   assert.equal(hit(w, "p1", "p2"), 30);
-  assert.match(lives(w, "p2"), /Vies : 3/);
+  assert.match(lives(w, "p2"), /Lives: 3 \/ 3/);
   assert.equal(inventory(w, "p1").length, 1);
   assert.equal(w.callbacks.onPlayerDropItem("p1", 0, 0, 0, "Snowball Launcher", 1, 0), "preventDrop");
 });
@@ -71,16 +71,16 @@ test("trois morts par boule, respawns et élimination avec caméra spectateur", 
   const w = setup();
   w.advance(30_000);
   assert.equal(kill(w, "p2"), "keepInventory");
-  assert.match(lives(w, "p2"), /Vies : 2/);
+  assert.match(lives(w, "p2"), /Lives: 2 \/ 3/);
   assert.equal(w.callbacks.onPlayerKilledOtherPlayer("p1", "p2", 30, "Snowball Launcher"), "keepInventory");
-  assert.match(lives(w, "p2"), /Vies : 2/);
+  assert.match(lives(w, "p2"), /Lives: 2 \/ 3/);
   respawn(w, "p2");
   assert.equal(inventory(w, "p2").length, 1);
   kill(w, "p2", "Snowball");
-  assert.match(lives(w, "p2"), /Vies : 1/);
+  assert.match(lives(w, "p2"), /Lives: 1 \/ 3/);
   respawn(w, "p2");
   kill(w, "p2");
-  assert.match(lives(w, "p2"), /Spectateur/);
+  assert.match(lives(w, "p2"), /Spectator/);
   assert.equal(inventory(w, "p2").length, 0);
   assert.equal(w.option("p2", "gameCamera").mode, "follow");
   assert.equal(w.option("p2", "gameCamera").target, "p1");
@@ -98,14 +98,14 @@ test("victoire du dernier survivant, nouvelle manche et retour des spectateurs",
   const w = setup(2);
   w.advance(30_000);
   for (let i = 0; i < 3; i++) { kill(w, "p2"); if (i < 2) respawn(w, "p2"); }
-  assert.match(w.text("p1"), /p1 gagne !/);
-  assert.match(lives(w, "p2"), /Spectateur/);
+  assert.match(w.text("p1"), /p1 wins!/);
+  assert.match(lives(w, "p2"), /Spectator/);
   assert.equal(w.option("p2", "gameCamera").mode, "follow");
   respawn(w, "p2");
   w.advance(29_899);
-  assert.match(lives(w, "p2"), /Spectateur/);
+  assert.match(lives(w, "p2"), /Spectator/);
   w.advance(1);
-  assert.match(lives(w, "p2"), /Vies : 3/);
+  assert.match(lives(w, "p2"), /Lives: 3 \/ 3/);
   assert.equal(w.option("p2", "speedMultiplier"), 1);
   assert.equal(w.option("p2", "gameCamera").mode, "default");
   assert.equal(w.state.entitySettings.get("p2:canSee"), true);
@@ -116,31 +116,31 @@ test("victoire du dernier survivant, nouvelle manche et retour des spectateurs",
 test("les autres morts ne retirent pas de vie et le lanceur est restauré après respawn", () => {
   const w = setup(); w.advance(30_000);
   kill(w, "p2", "Snowball Launcher", "p1", "Melee");
-  assert.match(lives(w, "p2"), /Vies : 3/);
+  assert.match(lives(w, "p2"), /Lives: 3 \/ 3/);
   respawn(w, "p2");
   kill(w, "p2", "Diamond Sword", "p1", "Melee");
-  assert.match(lives(w, "p2"), /Vies : 3/);
+  assert.match(lives(w, "p2"), /Lives: 3 \/ 3/);
   respawn(w, "p2");
   w.callbacks.onAttemptKillPlayer("p2"); // chute, sans tueur joueur
   w.state.players.get("p2").alive = false;
   w.state.inventories.set("p2", []);
   w.advance(50);
   respawn(w, "p2");
-  assert.match(lives(w, "p2"), /Vies : 3/);
+  assert.match(lives(w, "p2"), /Lives: 3 \/ 3/);
   assert.equal(inventory(w, "p2")[0].item, "Snowball Launcher");
 });
 
 test("arrivée tardive et reconnexion d'un éliminé restent spectateurs", () => {
   const w = setup(4); w.advance(30_000);
   join(w, "p5");
-  assert.match(lives(w, "p5"), /Spectateur/);
+  assert.match(lives(w, "p5"), /Spectator/);
   assert.equal(inventory(w, "p5").length, 0);
   for (let i = 0; i < 3; i++) { kill(w, "p2"); if (i < 2) respawn(w, "p2"); }
   w.removePlayer("p2");
   assert.equal(w.option("p2", "autoRespawn"), false);
   assert.equal(w.option("p2", "canPickUpItems"), true);
   join(w, "p2bis", "db-p2");
-  assert.match(lives(w, "p2bis"), /Spectateur/);
+  assert.match(lives(w, "p2bis"), /Spectator/);
   assert.equal(hit(w, "p2bis", "p1"), "preventDamage");
   w.removePlayer("p1");
   assert.equal(w.option("p2bis", "gameCamera").target, "p3");
@@ -149,20 +149,20 @@ test("arrivée tardive et reconnexion d'un éliminé restent spectateurs", () =>
 test("départ du dernier adversaire, et temps d'attente annulé si moins de deux joueurs", () => {
   const w = setup(2);
   w.removePlayer("p2"); w.advance(30_000);
-  assert.match(lives(w, "p1"), /En attente/);
+  assert.match(lives(w, "p1"), /Waiting for 2 players/);
   join(w, "p2"); w.advance(30_000);
   w.removePlayer("p2");
-  assert.match(w.text("p1"), /p1 gagne !/);
-  assert.match(lives(w, "p1"), /En attente/);
+  assert.match(w.text("p1"), /p1 wins!/);
+  assert.match(lives(w, "p1"), /Waiting for 2 players/);
 });
 
 test("la prochaine manche attend le respawn réel, même après le compte à rebours", () => {
   const w = setup(2); w.advance(30_000);
   for (let i = 0; i < 3; i++) { kill(w, "p2"); if (i < 2) respawn(w, "p2"); }
   w.advance(30_000);
-  assert.match(lives(w, "p2"), /Spectateur/);
+  assert.match(lives(w, "p2"), /Spectator/);
   assert.equal(hit(w, "p1", "p2"), "preventDamage");
   respawn(w, "p2");
-  assert.match(lives(w, "p2"), /Vies : 3/);
+  assert.match(lives(w, "p2"), /Lives: 3 \/ 3/);
   assert.equal(hit(w, "p1", "p2"), 30);
 });
