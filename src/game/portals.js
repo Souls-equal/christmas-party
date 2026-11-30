@@ -16,14 +16,13 @@
  *   api.matchmakeToVariation(playerId, name)  (name : [A-Za-z0-9_-], 1-32)
  *   api.setPosition(entityId, x, y, z)        (arrivée dans la variation)
  *   api.setClientOption(playerId, option, value)  (titre de la variation)
- *   api.sendMessage(playerId, message)
  *
- * Si les variations ne sont pas disponibles dans ce monde (fonction absente),
- * l'envoi devient une simple téléportation dans le même monde : le jeu reste
- * utilisable, les joueurs ne sont juste pas séparés par variation.
+ * Le spawn est la variation "default" : c'est celle que les joueurs rejoignent
+ * directement à la connexion, sans aucun envoi. Les portails ne servent qu'à
+ * aller de "default" vers un mini-jeu, et à revenir.
  */
 
-import { PORTAL_COOLDOWN_MS, SPAWN, SPAWN_VARIATION } from "../config.js";
+import { PORTAL_COOLDOWN_MS, SPAWN_VARIATION } from "../config.js";
 import { arrivalFor, minigameById, portalAt } from "../core/portals.js";
 import * as virus from "./virus.js";
 
@@ -41,16 +40,6 @@ export function currentVariation() {
   } catch (_) {
     return SPAWN_VARIATION;
   }
-}
-
-export function variationsSupported() {
-  return typeof api.matchmakeToVariation === "function";
-}
-
-function say(playerId, message) {
-  try {
-    api.sendMessage(playerId, message);
-  } catch (_) {}
 }
 
 function teleport(playerId, spawn) {
@@ -79,47 +68,29 @@ function applyTitle(playerId, title) {
  * piétinées (`onStand`). Un envoi explicite (commande, API publique) est un
  * geste volontaire et doit toujours passer.
  */
-function sendToVariation(playerId, variation, fallbackSpawn, fallbackMessage) {
+function sendToVariation(playerId, variation) {
   lastSentAt.set(playerId, Date.now());
 
   virus.syncPlayer(playerId);
 
-  if (variationsSupported()) {
-    try {
-      api.matchmakeToVariation(playerId, variation);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-  /* Variations indisponibles : téléportation dans le même monde. */
-  if (teleport(playerId, fallbackSpawn)) {
-    if (fallbackMessage) say(playerId, fallbackMessage);
+  try {
+    api.matchmakeToVariation(playerId, variation);
     return true;
+  } catch (_) {
+    return false;
   }
-  return false;
 }
 
 /** Envoie un joueur dans le mini-jeu `id` (ou renvoie false si inconnu). */
 export function enterMinigame(playerId, id) {
   const game = minigameById(id);
   if (!game) return false;
-  return sendToVariation(
-    playerId,
-    game.variation,
-    game.spawn,
-    "Variations indisponibles : téléporté dans le mini-jeu " + game.title + " (même monde).",
-  );
+  return sendToVariation(playerId, game.variation);
 }
 
 /** Renvoie un joueur au spawn (variation "default"). */
 export function enterSpawn(playerId) {
-  return sendToVariation(
-    playerId,
-    SPAWN_VARIATION,
-    SPAWN.spawn,
-    "Variations indisponibles : téléporté au spawn (même monde).",
-  );
+  return sendToVariation(playerId, SPAWN_VARIATION);
 }
 
 /**
