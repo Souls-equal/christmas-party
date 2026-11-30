@@ -34,6 +34,8 @@ export function createWorld(existingMobs = new Map()) {
     logs: [],
     now: 1_700_000_000_000,
     gamemodes: new Map(),
+    entitySettings: new Map(),
+    entitySettingCalls: [],
     items: [],
     arrows: new Map(),
     clientOptions: [], // [playerId, option, value]
@@ -107,6 +109,10 @@ export function createWorld(existingMobs = new Map()) {
       else found.pos = [x, y, z];
     },
     setPlayerGamemode(playerId, mode) { state.gamemodes.set(playerId, mode); },
+    setTargetedPlayerSettingForEveryone(targetId, setting, value, includeNewJoiners) {
+      state.entitySettings.set(targetId + ":" + setting, value);
+      state.entitySettingCalls.push({ targetId, setting, value, includeNewJoiners });
+    },
     giveItem(playerId, item, amount, attrs) { state.items.push([playerId, item, amount, attrs]); return amount; },
     setDirectionArrow(playerId, id, pos, text, showDistance, style) {
       state.arrows.set(playerId + ":" + id, { playerId, id, pos: Array.from(pos), text, showDistance, style });

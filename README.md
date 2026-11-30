@@ -104,7 +104,8 @@ Arrivée en `[1130, 1028, 1097]`. Dès deux joueurs : 30 secondes d'attente,
 puis un Seeker et des Hiders, pour 8 minutes maximum. Un clic à 3 blocs ou
 un contact convertit le Hider et le renvoie au canapé. Les arrivées en cours
 sont Seekers ; tous les Hiders trouvés ou la fin du temps terminent la manche.
-Les Hiders peuvent se cacher pendant l'attente. Les objets arrivent selon les
+Les Seekers ont un nametag rouge ; ceux des Hiders et des joueurs en attente
+sont masqués. Les Hiders peuvent se cacher pendant l'attente. Les objets arrivent selon les
 intervalles de chaque rôle. Toutes les minutes, les Seekers voient les Hiders
 pendant 4 secondes, sans distance. Une nouvelle manche suit l'attente.
 
