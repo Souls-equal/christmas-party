@@ -86,6 +86,12 @@ onPlayerLeave = (playerId) => {
   }
 };
 
+// Protect player-initiated block changes in every variation. This callback
+// is called before the engine commits a change; no API calls are needed.
+onPlayerChangeBlock = (playerId, x, y, z, fromBlock, toBlock, droppedItem, fromBlockInfo, toBlockInfo, dropsPrevented) => {
+  return "preventChange";
+};
+
 onBlockStandStart = (playerId, x, y, z) => {
   try {
     portals.onStand(playerId, x, y, z);
