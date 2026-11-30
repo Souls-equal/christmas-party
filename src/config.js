@@ -1,11 +1,9 @@
 /* Christmas Party — configuration du monde.
  *
  * Tout ce qui dépend du décor (où est le spawn, où sont les portails, où
- * arrive-t-on dans chaque mini-jeu) vit ici, en un seul endroit. Les
- * coordonnées ci-dessous sont des PLACEHOLDERS : elles sont cohérentes entre
- * elles (les tests les utilisent), mais elles ne correspondent à aucun décor
- * réel. À régler dans l'éditeur Bloxd une fois le spawn construit, sans
- * toucher au reste du code.
+ * arrive-t-on dans chaque mini-jeu) vit ici, en un seul endroit. Le point
+ * d'arrivée au spawn est défini ; les coordonnées des portails et des
+ * mini-jeux sont encore provisoires, à régler dans l'éditeur Bloxd.
  *
  * Rappel des règles Bloxd (vérifiées dans la doc officielle) :
  *   - un nom de variation fait 1 à 32 caractères, [A-Za-z0-9_-] ;
@@ -21,8 +19,7 @@ export const SPAWN_VARIATION = "default";
 export const SPAWN = {
   variation: SPAWN_VARIATION,
   title: "Spawn",
-  /* TODO décor : position d'arrivée au spawn. */
-  spawn: [0.5, 20, 0.5],
+  spawn: [56.5, 140, 82.5],
 };
 
 /* Les mini-jeux. `id` sert aux commandes (`/cp golf`) et à l'API publique ;

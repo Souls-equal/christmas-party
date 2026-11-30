@@ -10,7 +10,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MINIGAMES, SPAWN } from "../src/config.js";
+import { MINIGAMES } from "../src/config.js";
 import { unpackTop } from "../src/core/leaderboard.js";
 import { createWorld } from "./support/harness.js";
 
@@ -29,7 +29,7 @@ test("joining the spawn : virus sync, teleport to spawn, top shown", () => {
   world.callbacks.onPlayerJoin("p1");
 
   /* Le joueur est téléporté au spawn et le top lui est affiché. */
-  assert.deepEqual(world.state.players.get("p1").pos, SPAWN.spawn);
+  assert.deepEqual(world.state.players.get("p1").pos, [56.5, 140, 82.5]);
   assert.match(world.text("p1"), /Top 20/);
   assert.match(world.text("p1"), /Alice/);
 
