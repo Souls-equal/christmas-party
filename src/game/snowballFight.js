@@ -2,6 +2,7 @@
  * Délais traités dans tick ; API et callbacks : bloxd.io/docs. */
 import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
+import * as spectators from "./spectator.js";
 import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("snowball_fight");
@@ -54,34 +55,9 @@ function sidebar() {
   }
   nextSidebar = Date.now() + 1_000;
 }
-function spectator(id, p) {
-  if (!p.spectating) {
-    p.spectating = {
-      speed: previous(id, "speedMultiplier"), jump: previous(id, "jumpAmount"),
-      camera: previous(id, "gameCamera"),
-    };
-    opt(id, "speedMultiplier", 0);
-    opt(id, "jumpAmount", 0);
-    safe("cacher spectateur", () => api.setTargetedPlayerSettingForEveryone(id, "canSee", false, true));
-    safe("inventaire spectateur", () => api.clearInventory(id));
-  }
-  const target = living().find((targetId) => targetId !== id);
-  if (target && p.target !== target) {
-    opt(id, "gameCamera", { mode: "follow", target, offset: [0, 3, -6], offsetSpace: "target", avoidTerrain: true });
-    p.target = target;
-  }
-}
-function unspectate(id, p) {
-  if (!p.spectating) return;
-  restore(id, "speedMultiplier", p.spectating.speed);
-  restore(id, "jumpAmount", p.spectating.jump);
-  restore(id, "gameCamera", p.spectating.camera);
-  safe("afficher joueur", () => api.setTargetedPlayerSettingForEveryone(id, "canSee", true, true));
-  p.spectating = null;
-  p.target = null;
-}
-function refreshSpectators() {
-  for (const [id, p] of players) if (p.role === "spectator") spectator(id, p);
+function spectator(id) {
+  spectators.enter(id, GAME.spawn, "survivaladventure");
+  spectators.confine(id);
 }
 function schedule(now) { countdown = players.size >= 2 ? now + WAIT : null; }
 function finish(now) {
@@ -99,11 +75,11 @@ function begin(now) {
   if (players.size < 2) { countdown = null; return; }
   // Attendre le respawn réel avant de rendre une arme ou de débuter.
   for (const id of players.keys()) if (!safe("isAlive", () => api.isAlive(id))) return;
+  for (const id of players.keys()) if (!spectators.leave(id)) return;
   phase = "playing";
   countdown = null;
   roundRecords.clear();
   for (const [id, p] of players) {
-    unspectate(id, p);
     p.role = "active";
     p.lives = LIVES;
     p.dead = false;
@@ -123,7 +99,7 @@ export function join(id) {
   const dbId = safe("identifiant", () => api.getPlayerDbId(id)) || id;
   const record = phase === "playing" ? roundRecords.get(dbId) : null;
   const p = { dbId, role: record?.role || (phase === "playing" ? "spectator" : "waiting"),
-    lives: record?.lives ?? LIVES, dead: false, deathCounted: false, spectating: null, target: null,
+    lives: record?.lives ?? LIVES, dead: false, deathCounted: false,
     autoRespawn: previous(id, "autoRespawn"), secsToRespawn: previous(id, "secsToRespawn"),
     canPickUpItems: previous(id, "canPickUpItems") };
   players.set(id, p);
@@ -132,7 +108,7 @@ export function join(id) {
   opt(id, "canPickUpItems", false);
   opt(id, "autoRespawn", true);
   opt(id, "secsToRespawn", 2);
-  if (p.role === "spectator") spectator(id, p); else kit(id);
+  if (p.role === "spectator") spectator(id); else kit(id);
   if (phase === "waiting" && players.size >= 2 && countdown === null) schedule(Date.now());
   sidebar();
 }
@@ -140,7 +116,8 @@ export function leave(id) {
   if (!inGame()) return;
   const p = players.get(id);
   if (!p) return;
-  unspectate(id, p);
+  spectators.leave(id);
+  spectators.forget(id);
   restore(id, "autoRespawn", p.autoRespawn);
   restore(id, "secsToRespawn", p.secsToRespawn);
   restore(id, "canPickUpItems", p.canPickUpItems);
@@ -148,7 +125,6 @@ export function leave(id) {
   players.delete(id);
   if (phase === "playing") {
     if (living().length <= 1) finish(Date.now());
-    else refreshSpectators();
   } else if (players.size < 2) countdown = null;
   sidebar();
 }
@@ -182,6 +158,7 @@ export function killed(attacker, victim, item) {
     p.lives--;
     if (p.lives <= 0) {
       p.role = "spectator";
+      safe("inventaire spectateur", () => api.clearInventory(victim));
       announce(victim, notice("Frozen", "ELIMINATED", "You are now spectating.", C.coral));
       if (living().length <= 1) finish(Date.now());
     } else announce(victim, notice("Pixelated Heart", "LIFE LOST", p.lives + (p.lives === 1 ? " life left." : " lives left."), C.coral));
@@ -206,11 +183,11 @@ export function tick() {
       p.lastHit = null;
       if (p.role === "spectator") {
         safe("inventaire spectateur", () => api.clearInventory(id));
-        spectator(id, p);
+        spectator(id);
       } else kit(id);
     }
   }
-  refreshSpectators();
+  for (const [id, p] of players) if (p.role === "spectator" && !p.dead) spectator(id);
   if (phase === "waiting" && countdown !== null && Date.now() >= countdown) begin(Date.now());
   if (phase === "waiting" && Date.now() >= nextSidebar) sidebar();
 }

@@ -2,6 +2,7 @@
  * The configured spawn is the centre of the first floor, not standing height. */
 import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
+import * as spectators from "./spectator.js";
 import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("ice_floor");
@@ -96,7 +97,7 @@ function finish(now) {
     for (const id of players.keys()) announce(id, notice("fa-solid fa-trophy", "WINNER", name + " wins!", C.gold));
   } else for (const id of players.keys()) announce(id, notice("Frozen", "ROUND OVER", "No winner this round.", C.ice));
   phase = "waiting";
-  for (const [id, p] of players) { p.role = "waiting"; spectatorPosition(id); }
+  for (const [id, p] of players) { spectators.leave(id); p.role = "waiting"; spectatorPosition(id); }
   resetBuild();
   countdown = players.size >= 2 ? now + WAIT : null;
   sidebar();
@@ -105,6 +106,7 @@ function start() {
   if (players.size < 2 || !ready) return;
   if (!loaded()) { resetBuild(); return; }
   for (const id of players.keys()) if (!attempt("alive check", () => api.isAlive(id))) return;
+  for (const id of players.keys()) if (!spectators.leave(id)) return;
   phase = "playing";
   countdown = null;
   for (const [id, p] of players) {
@@ -118,11 +120,14 @@ export function join(id) {
   if (!inGame()) return;
   players.set(id, { role: phase === "playing" ? "spectator" : "waiting" });
   spectatorPosition(id);
+  if (phase === "playing") spectators.enter(id, GAME.spawn, "peacefuladventure");
   if (phase === "waiting" && players.size >= 2 && countdown === null) countdown = Date.now() + WAIT;
   sidebar();
 }
 export function leave(id) {
   if (!inGame() || !players.has(id)) return;
+  spectators.leave(id);
+  spectators.forget(id);
   players.delete(id);
   attempt("clear sidebar", () => api.setClientOptionToDefault(id, "RightInfoText"));
   if (phase === "playing" && alive().length <= 1) finish(Date.now());
@@ -170,6 +175,7 @@ export function tick() {
   if (phase === "waiting") {
     build();
     for (const [id] of players) {
+      spectators.leave(id); // Retry restoring a spectator before the next round.
       const pos = attempt("player position", () => api.getPosition(id));
       if (Array.isArray(pos) && Number.isFinite(pos[1]) && pos[1] < GAME.spawn[1] + 4) spectatorPosition(id);
     }
@@ -183,8 +189,13 @@ export function tick() {
       if (p.role === "active" && pos[1] < FALL_Y) {
         p.role = "spectator";
         spectatorPosition(id);
+        spectators.enter(id, GAME.spawn, "peacefuladventure");
         announce(id, notice("Frozen", "ELIMINATED", "You are now spectating.", C.coral));
-      } else if (p.role === "spectator" && pos[1] < GAME.spawn[1] + 4) spectatorPosition(id);
+      }
+      if (p.role === "spectator") {
+        spectators.enter(id, GAME.spawn, "peacefuladventure");
+        spectators.confine(id);
+      }
     }
     if (alive().length <= 1) finish(now);
   }
