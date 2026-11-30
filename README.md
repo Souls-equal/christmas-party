@@ -1,7 +1,7 @@
 # Christmas Party
 
 Christmas Party is a Bloxd.io World Code project with a shared spawn, NPC
-mini-game selection, Hide & Seek, Snowball Fight, and a leaderboard that
+mini-game selection, Hide & Seek, Snowball Fight, Ice Floor, and a leaderboard that
 travels between lobbies with the players.
 
 ## How it works
@@ -27,23 +27,37 @@ players.
 | --- | --- | --- |
 | Snowball Fight | `snowball_fight` | Playable |
 | Christmas Parkour | `christmas_parkour` | Not implemented yet |
-| Ice Floor | `ice_floor` | Not implemented yet |
+| Ice Floor | `ice_floor` | Playable |
 | Gift Rain | `gift_rain` | Not implemented yet |
 | Gift Factory | `gift_factory` | Not implemented yet |
 | Hide & Seek | `hide_seek` | Playable |
 
 NPCs are restored after reload and creation is retried when a chunk loads or a
-spawn fails. Their labels describe the two implemented games; the other NPCs
+spawn fails. Their labels describe the three implemented games; the other NPCs
 keep their names without descriptions. Their head and body are aligned and their
 rotation is periodically reapplied toward the spawn while the held disabled AI
 keeps them still. The heading convention and visual result need in-game validation.
 NPC locations and variation names live
-in `src/config.js`. The four games
+in `src/config.js`. The three games
 marked as not implemented can be entered but have no configured spawn or rules.
 `/cp spawn` returns players to the hub. Buying a shop item with the key
 `lobbySpawn` also returns the buyer to the spawn: from other variations it
 syncs the leaderboard and requests `default`; in `default` it teleports them
 directly to the spawn point. The item must be configured in the shop separately.
+
+### Ice Floor
+
+The arena is centred at `[1088, 1218, -920]`, with four horizontal Ice disks
+of radius 25.5 at Y 1218, 1198, 1178 and 1158. Each disk uses block-centre
+distance and overwrites existing blocks within it. The disks are rebuilt in
+bounded tick batches before each round; all arena chunks must load first.
+Two players start a 30-second countdown, and play starts when rebuilding is
+complete. Players wait and spectate on the existing invisible block at Y 1223;
+they start at Y 1219, above the top ice layer (Y 1218). When an active player
+stands on Ice, it turns into Ice Bricks, then Ice Bricks Slab 0.75 seconds later,
+then Air after another 0.75 seconds. Falling below Y 1153 eliminates a player;
+the last survivor wins. Late joiners spectate until the next round.
+The platform, chunk loading, teleport collision and timing must be checked in Bloxd.
 
 ### Snowball Fight
 
