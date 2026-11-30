@@ -23,6 +23,7 @@
 
 import * as commands from "./game/commands.js";
 import * as hideSeek from "./game/hideSeek.js";
+import * as iceFloor from "./game/iceFloor.js";
 import * as npcs from "./game/npcs.js";
 import * as snowballFight from "./game/snowballFight.js";
 import * as portals from "./game/portals.js";
@@ -44,6 +45,7 @@ function reportError(where, error) {
 
 tick = () => {
   try { npcs.tick(); } catch (error) { reportError("tick NPC", error); }
+  try { iceFloor.tick(); } catch (error) { reportError("tick Ice Floor", error); }
   try { hideSeek.tick(); } catch (error) { reportError("tick Hide & Seek", error); }
   try { snowballFight.tick(); } catch (error) { reportError("tick Snowball Fight", error); }
 };
@@ -62,6 +64,7 @@ onPlayerJoin = (playerId) => {
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
     portals.arrive(playerId);
     try { snowballFight.join(playerId); } catch (error) { reportError("arrivée Snowball Fight", error); }
+    try { iceFloor.join(playerId); } catch (error) { reportError("arrivée Ice Floor", error); }
     try { hideSeek.join(playerId); } catch (error) { reportError("arrivée Hide & Seek", error); }
     /* 3. Le classement, en texte brut (backend seulement pour l'instant). */
     if (portals.currentVariation() === SPAWN.variation) {
@@ -79,6 +82,7 @@ onPlayerLeave = (playerId) => {
   try {
     portals.forget(playerId);
     npcs.forget(playerId);
+    iceFloor.leave(playerId);
     hideSeek.leave(playerId);
     snowballFight.leave(playerId);
   } catch (error) {
@@ -98,6 +102,7 @@ onBlockStandStart = (playerId, x, y, z) => {
   } catch (error) {
     reportError("onBlockStandStart", error);
   }
+  try { iceFloor.stand(playerId, x, y, z); } catch (error) { reportError("Ice Floor stand", error); }
 };
 
 onPlayerClick = (playerId, wasAltClick, x, y, z, block, targetEId) => {

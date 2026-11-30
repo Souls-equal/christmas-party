@@ -31,6 +31,10 @@ export function visibleText(value) {
 export function createWorld(existingMobs = new Map()) {
   const state = {
     mobs: existingMobs,
+    blocks: new Map(),
+    blockWrites: [],
+    unloadedChunks: new Set(),
+    failedBlockWrites: new Set(),
     nextMob: existingMobs.size,
     failSpawns: false,
     failSpawnFor: new Set(),
@@ -97,7 +101,17 @@ export function createWorld(existingMobs = new Map()) {
 
     /* --- NPC --- */
     getMobIds() { if (state.failMobList) throw new Error("mob list failed"); return Array.from(state.mobs.keys()); },
-    isBlockInLoadedChunk(x, y, z) { return !state.unloadedNpcPositions.has([x, y, z].join(",")); },
+    isBlockInLoadedChunk(x, y, z) { return !state.unloadedNpcPositions.has([x, y, z].join(",")) && !state.unloadedChunks.has([Math.floor(x / 32), Math.floor(y / 32), Math.floor(z / 32)].join(",")); },
+    getBlock(x, y, z) {
+      if (!api.isBlockInLoadedChunk(x, y, z)) return "Unloaded";
+      return state.blocks.get([x, y, z].join(",")) || "Air";
+    },
+    setBlock(x, y, z, block) {
+      const key = [x, y, z].join(",");
+      if (!api.isBlockInLoadedChunk(x, y, z) || state.failedBlockWrites.has(key)) throw new Error("block write failed");
+      state.blocks.set(key, block);
+      state.blockWrites.push([x, y, z, block]);
+    },
     getEntityType(id) { return state.mobs.get(id)?.type || "Player"; },
     attemptSpawnMob(type, x, y, z, opts) {
       state.spawnAttempts.push(opts.name);

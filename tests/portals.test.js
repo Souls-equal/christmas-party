@@ -28,6 +28,7 @@ test("chaque mini-jeu configuré a un nom de variation valide et unique", () => 
     assert.equal(seen.has(game.variation), false, "variation en double : " + game.variation);
     seen.add(game.variation);
     if (game.id === "hide_seek") assert.deepEqual(game.spawn, [1130, 1028, 1097]);
+    else if (game.id === "ice_floor") assert.deepEqual(game.spawn, [1088, 1218, -920]);
     else if (game.id === "snowball_fight") assert.deepEqual(game.spawn, [-878, 1052, 1057]);
     else assert.equal(game.spawn, null);
     assert.equal(game.returnPortal, null);
