@@ -32,7 +32,10 @@ players.
 | Gift Factory | `gift_factory` | Not implemented yet |
 | Hide & Seek | `hide_seek` | Playable |
 
-NPC locations and variation names live in `src/config.js`. The four games
+NPCs are restored after reload and creation is retried when a chunk loads or a
+spawn fails. Their labels describe the two implemented games; the other NPCs
+keep their names without descriptions. NPC locations and variation names live
+in `src/config.js`. The four games
 marked as not implemented can be entered but have no configured spawn or rules.
 `/cp spawn` returns players to the hub.
 
@@ -115,6 +118,7 @@ UI and API integrations; `src/worldCode.js` wraps engine callbacks; and
 
 The official [Bloxd API documentation](https://bloxd.io/docs/) is the source
 of truth for calls, options and callbacks. The actual in-game appearance,
-NPC targeting, Snowball Launcher projectile attribution and infinite firing,
+NPC spawning, labels and click/interaction targeting, Snowball Launcher projectile
+attribution and infinite firing,
 respawning, spectator camera, Hide & Seek blindness, movement and markers
 still need verification in Bloxd; automated tests cannot simulate its engine.

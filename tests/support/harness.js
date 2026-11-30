@@ -33,6 +33,13 @@ export function createWorld(existingMobs = new Map()) {
     mobs: existingMobs,
     nextMob: existingMobs.size,
     failSpawns: false,
+    failSpawnFor: new Set(),
+    unloadedNpcPositions: new Set(),
+    failAiFor: new Set(),
+    rejectNullAi: false,
+    failSettingFor: new Set(),
+    failMobList: false,
+    spawnAttempts: [],
     players: new Map(), // playerId -> { name, dbId, pos }
     lobbyDb: new Map(),
     playerDb: new Map(), // playerId -> Map(key -> value)
@@ -87,15 +94,21 @@ export function createWorld(existingMobs = new Map()) {
     },
 
     /* --- NPC --- */
-    getMobIds() { return Array.from(state.mobs.keys()); },
+    getMobIds() { if (state.failMobList) throw new Error("mob list failed"); return Array.from(state.mobs.keys()); },
+    isBlockInLoadedChunk(x, y, z) { return !state.unloadedNpcPositions.has([x, y, z].join(",")); },
     getEntityType(id) { return state.mobs.get(id)?.type || "Player"; },
     attemptSpawnMob(type, x, y, z, opts) {
+      state.spawnAttempts.push(opts.name);
+      if (state.failSpawnFor.has(opts.name)) throw new Error("spawn failed");
       if (state.failSpawns) return null;
       const id = "mob-" + (++state.nextMob);
       state.mobs.set(id, { type, name: opts.name, pos: [x, y, z], opts, ai: null });
       return id;
     },
-    setMobAiState(id, aiState, params, opts) { state.mobs.get(id).ai = [aiState, params, opts]; },
+    setMobAiState(id, aiState, params, opts) {
+      if (state.failAiFor.has(state.mobs.get(id)?.name) || (state.rejectNullAi && params === null)) throw new Error("AI failed");
+      state.mobs.get(id).ai = [aiState, params, opts];
+    },
 
     /* --- joueurs / variations --- */
     getPlayerIds() {
@@ -125,6 +138,7 @@ export function createWorld(existingMobs = new Map()) {
     isAlive(id) { return state.players.get(id)?.alive ?? false; },
     setHealth(id, health) { state.players.get(id).health = health; return true; },
     setTargetedPlayerSettingForEveryone(targetId, setting, value, includeNewJoiners) {
+      if (state.failSettingFor.has(state.mobs.get(targetId)?.name + ":" + setting)) throw new Error("setting failed");
       state.entitySettings.set(targetId + ":" + setting, value);
       state.entitySettingCalls.push({ targetId, setting, value, includeNewJoiners });
     },

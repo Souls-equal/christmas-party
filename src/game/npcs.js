@@ -1,72 +1,116 @@
-/* NPC de sélection : uniquement dans default. Les signatures proviennent de
- * docs/api-reference, docs/mob-settings et docs/callbacks de Bloxd. */
+/* Hub NPCs. API contracts: bloxd.io/docs/api-reference, /mob-settings,
+ * /entity-settings and /callbacks. Never create a replacement unless the
+ * mob list was successfully read and its destination chunk is loaded. */
 import { MINIGAMES, PORTAL_COOLDOWN_MS, SPAWN_VARIATION } from "../config.js";
 import * as portals from "./portals.js";
 import { C, text } from "./ui.js";
 
-const npcIds = new Map(); // id du mini-jeu -> id d'entité
+const npcIds = new Map(); // game ID -> mob ID
+const configured = new Map(); // mob ID -> independently completed steps
 const lastClick = new Map();
+const reported = new Set();
 let ticks = 0;
 
-function configure(id, game) {
-  // L'état disabled maintenu évite que le NPC marche ou attaque.
-  api.setMobAiState(id, "disabled", null, { hold: true });
-  // Styling the label must never stop NPC recovery or matchmaking.
-  const colors = [C.ice, C.mint, C.gold, C.coral, C.bronze, C.ice];
-  const color = colors[MINIGAMES.findIndex((entry) => entry.id === game.id)] || C.gold;
-  try {
-    api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", {
-      content: [text(game.title, color, true)], subtitle: [text("Tap or click to join", C.snow)],
-      backgroundColor: "rgba(12, 31, 48, 0.85)", healthbar: { display: "never" },
-    }, true);
-  } catch (_) {}
+const descriptions = {
+  snowball_fight: "Battle with snowballs. Last player standing wins!",
+  hide_seek: "Hide from the Seekers or hunt down the Hiders!",
+};
+const colors = [C.ice, C.mint, C.gold, C.coral, C.bronze, C.ice];
 
+function report(key, error) {
+  if (reported.has(key)) return;
+  reported.add(key);
+  const detail = error && error.message ? error.message : String(error);
+  try { api.log("[Christmas Party NPC] " + key + ": " + detail); } catch (_) {}
+}
+function configure(id, game) {
+  let steps = configured.get(id);
+  if (!steps) { steps = {}; configured.set(id, steps); }
+  if (!steps.ai) {
+    try {
+      // Documented null params for disabled; hold keeps the state in place.
+      api.setMobAiState(id, "disabled", null, { hold: true });
+      steps.ai = true;
+    } catch (error) {
+      // Some runtimes reject explicit null. The 2-argument form is a safe
+      // fallback; retry the held state next time because it may time out.
+      report(game.id + " AI", error);
+      try { api.setMobAiState(id, "disabled"); } catch (fallbackError) { report(game.id + " AI fallback", fallbackError); }
+    }
+  }
+  if (!steps.label) {
+    const color = colors[MINIGAMES.findIndex((entry) => entry.id === game.id)] || C.gold;
+    const tag = {
+      content: [text("✦ " + game.title + " ✦", color, true)],
+      backgroundColor: "rgba(12, 31, 48, 0.85)",
+      subtitleBackgroundColor: "rgba(12, 31, 48, 0.75)",
+      healthbar: { display: "never" },
+    };
+    if (descriptions[game.id]) tag.subtitle = [text(descriptions[game.id], C.snow)];
+    try {
+      api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", tag, true);
+      steps.label = true;
+    } catch (error) { report(game.id + " nametag", error); }
+  }
+  if (!steps.interactable) {
+    try {
+      api.setTargetedPlayerSettingForEveryone(id, "interactable", true, true);
+      steps.interactable = true;
+    } catch (error) { report(game.id + " interaction", error); }
+  }
 }
 
-/** Retrouve les NPC déjà présents après rechargement, puis crée les manquants.
- * On identifie un NPC existant par type, nom exact et position proche : on ne
- * touche pas aux autres mobs. Si l'inventaire des mobs échoue, on ne crée rien. */
+/** Reuse NPCs of the same name/type near their intended location after reload.
+ * A failed attempt for one NPC never blocks the remaining five. */
 export function ensure() {
   if (portals.currentVariation() !== SPAWN_VARIATION) return;
-  const mobs = api.getMobIds();
-  if (!Array.isArray(mobs)) return;
+  let mobs;
+  try { mobs = api.getMobIds(); }
+  catch (error) { report("mob list", error); return; }
+  if (!Array.isArray(mobs)) { report("mob list", "invalid result"); return; }
   const living = new Set(mobs);
   for (const game of MINIGAMES) {
-    let id = npcIds.get(game.id);
-    if (id != null && !living.has(id)) {
-      npcIds.delete(game.id);
-      id = null;
-    }
-    if (id != null) continue;
-    id = mobs.find((mobId) => {
-      try {
-        if (api.getEntityType(mobId) !== "NPC" || api.getEntityName(mobId) !== game.title) return false;
-        const pos = api.getPosition(mobId);
-        return Array.isArray(pos) && Math.abs(pos[0] - game.npc[0]) < 1 &&
-          Math.abs(pos[1] - game.npc[1]) < 2 && Math.abs(pos[2] - game.npc[2]) < 1;
-      } catch (_) { return false; }
-    });
-    if (id == null) {
-      id = api.attemptSpawnMob("NPC", game.npc[0], game.npc[1], game.npc[2], { name: game.title, variation: "default" });
-      if (id == null) continue;
-    }
-    npcIds.set(game.id, id);
-    configure(id, game);
+    try {
+      let id = npcIds.get(game.id);
+      if (id != null && !living.has(id)) {
+        npcIds.delete(game.id);
+        configured.delete(id);
+        id = null;
+      }
+      if (id == null) {
+        id = mobs.find((mobId) => {
+          try {
+            if (api.getEntityType(mobId) !== "NPC" || api.getEntityName(mobId) !== game.title) return false;
+            const pos = api.getPosition(mobId);
+            return Array.isArray(pos) && Math.abs(pos[0] - game.npc[0]) < 1 &&
+              Math.abs(pos[1] - game.npc[1]) < 2 && Math.abs(pos[2] - game.npc[2]) < 1;
+          } catch (_) { return false; }
+        });
+        if (id == null) {
+          const [x, y, z] = game.npc;
+          if (!api.isBlockInLoadedChunk(Math.floor(x), Math.floor(y), Math.floor(z))) continue;
+          id = api.attemptSpawnMob("NPC", x, y, z, { name: game.title, variation: "default" });
+          if (id == null) { report(game.id + " spawn", "spawn refused; retrying when possible"); continue; }
+          mobs.push(id);
+          living.add(id);
+        }
+        npcIds.set(game.id, id);
+      }
+      configure(id, game);
+    } catch (error) { report(game.id + " spawn", error); }
   }
 }
 
 export function tick() {
-  if (++ticks < 100) return; // environ cinq secondes
+  if (++ticks < 100) return; // about five seconds
   ticks = 0;
   ensure();
 }
-
 export function isNpc(id) {
   if (id == null) return false;
   for (const npcId of npcIds.values()) if (npcId === id) return true;
   return false;
 }
-
 export function click(playerId, targetId) {
   if (portals.currentVariation() !== SPAWN_VARIATION || targetId == null) return false;
   let gameId = null;
@@ -77,5 +121,4 @@ export function click(playerId, targetId) {
   lastClick.set(playerId, now);
   return portals.enterMinigame(playerId, gameId);
 }
-
 export function forget(playerId) { lastClick.delete(playerId); }

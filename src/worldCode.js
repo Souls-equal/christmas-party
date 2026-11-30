@@ -99,6 +99,11 @@ onPlayerClick = (playerId, wasAltClick, x, y, z, block, targetEId) => {
   catch (error) { reportError("onPlayerClick", error); }
 };
 
+onPlayerAltAction = (playerId, x, y, z, block, targetEId) => {
+  try { npcs.click(playerId, targetEId); }
+  catch (error) { reportError("onPlayerAltAction", error); }
+};
+
 onEntityCollision = (entityId, otherId) => {
   try { hideSeek.collision(entityId, otherId); }
   catch (error) { reportError("onEntityCollision", error); }
