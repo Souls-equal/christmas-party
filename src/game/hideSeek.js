@@ -34,6 +34,15 @@ function safe(label, fn) {
   }
 }
 function tp(id) { safe("spawn", () => api.setPosition(id, ...GAME.spawn)); }
+
+/* nameTagInfo agit seulement sur l'étiquette, pas sur le modèle du joueur.
+ * includeNewJoiners garde le bon affichage pour les arrivées tardives. */
+function setNameTag(id, role) {
+  const tag = role === "seeker"
+    ? { content: [{ str: safe("nom", () => api.getEntityName(id)) || String(id), style: { color: "red" } }] }
+    : { content: [{ str: "", style: { color: "rgba(0, 0, 0, 0)" } }], backgroundColor: "rgba(0, 0, 0, 0)", healthbar: { display: "never" } };
+  safe("nametag", () => api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", tag, true));
+}
 function clearArrows() {
   for (const [viewer, ids] of arrows) {
     for (const id of ids) safe("clearDirectionArrow", () => api.clearDirectionArrow(viewer, id));
@@ -44,6 +53,7 @@ function setRole(id, role, now) {
   const player = players.get(id);
   if (!player) return;
   player.role = role;
+  setNameTag(id, role);
   player.updraft = now + (role === "seeker" ? 15_000 : 30_000);
   player.snowdash = now + (role === "seeker" ? 8_000 : 10_000);
 }
@@ -88,6 +98,7 @@ function wait(now, movePlayers, winner = null) {
   countdown = players.size >= 2 ? now + WAIT : null;
   for (const [id, p] of players) {
     p.role = "waiting";
+    setNameTag(id, "waiting");
     if (movePlayers) tp(id);
   }
   updateSidebar(now);
@@ -168,11 +179,15 @@ export function join(id) {
   if (state === "playing") {
     setRole(id, "seeker", now);
     if (revealUntil > now) refreshReveal();
-  } else if (players.size >= 2 && countdown === null) countdown = now + WAIT;
+  } else {
+    setNameTag(id, "waiting");
+    if (players.size >= 2 && countdown === null) countdown = now + WAIT;
+  }
   updateSidebar(now);
 }
 export function leave(id) {
   if (!inGame() || !players.has(id)) return;
+  safe("réinitialisation nametag", () => api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", null, true));
   players.delete(id);
   const now = Date.now();
   if (state === "playing") {
