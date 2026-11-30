@@ -147,4 +147,4 @@ NPC : `api.attemptSpawnMob`, `api.getMobIds`, `api.getEntityType`,
 `api.getEntityName`, `api.getPosition`, `api.setMobAiState`.
 
 Hide & Seek : `api.setPlayerGamemode`, `api.giveItem`, `api.getPosition`,
-`api.setDirectionArrow`, `api.clearDirectionArrow` et `rightInfoText`.
+`api.setDirectionArrow`, `api.clearDirectionArrow` et `RightInfoText`.

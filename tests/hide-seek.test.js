@@ -14,7 +14,7 @@ function setup(count = 3) {
   return world;
 }
 function start(world) { world.advance(30_000); }
-function role(world, playerId) { return world.option(playerId, "rightInfoText"); }
+function role(world, playerId) { return world.option(playerId, "RightInfoText"); }
 function grants(world, playerId, item) {
   return world.state.items.filter(([id, name]) => id === playerId && name === item);
 }
@@ -24,6 +24,7 @@ test("entrée, inventaire fermé partout, délai de deux joueurs", () => {
   assert.equal(w.state.gamemodes.get("p1"), "peacefuladventure");
   assert.equal(w.option("p1", "useFullInventory"), false);
   assert.match(role(w, "p1"), /2 joueurs minimum/);
+  assert.equal(w.state.clientOptions.some(([id, key]) => id === "p1" && key === "rightInfoText"), false);
   w.advance(60_000);
   assert.match(role(w, "p1"), /2 joueurs minimum/);
   w.addPlayer("p2", "Player2");
@@ -148,7 +149,7 @@ test("les autres variations ne lancent pas de partie Hide & Seek", () => {
   w.advance(60_000);
   assert.equal(w.state.items.length, 0);
   assert.equal(w.state.arrows.size, 0);
-  assert.equal(w.option("p1", "rightInfoText"), undefined);
+  assert.equal(w.option("p1", "RightInfoText"), undefined);
 });
 
 test("fin après huit minutes, et remplacement du Seeker qui quitte", () => {

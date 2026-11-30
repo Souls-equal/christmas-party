@@ -63,7 +63,7 @@ function updateSidebar(now) {
     } else {
       text = "Hide & Seek\n" + (countdown === null ? "2 joueurs minimum" : "Départ : " + Math.max(0, Math.ceil((countdown - now) / 1000)) + "s");
     }
-    safe("sidebar", () => api.setClientOption(id, "rightInfoText", text));
+    safe("sidebar", () => api.setClientOption(id, "RightInfoText", text));
   }
   nextSidebar = now + 1_000;
 }
