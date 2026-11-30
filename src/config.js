@@ -2,8 +2,8 @@
  *
  * Tout ce qui dépend du décor (où est le spawn, où sont les portails, où
  * arrive-t-on dans chaque mini-jeu) vit ici, en un seul endroit. Le point
- * d'arrivée au spawn est défini ; les coordonnées des portails et des
- * mini-jeux sont encore provisoires, à régler dans l'éditeur Bloxd.
+ * d'arrivée au spawn et les positions des NPC sont définis ; les points
+ * d'arrivée des mini-jeux restent à définir.
  *
  * Rappel des règles Bloxd (vérifiées dans la doc officielle) :
  *   - un nom de variation fait 1 à 32 caractères, [A-Za-z0-9_-] ;
@@ -22,52 +22,16 @@ export const SPAWN = {
   spawn: [56.5, 140, 82.5],
 };
 
-/* Les mini-jeux. `id` sert aux commandes (`/cp golf`) et à l'API publique ;
- * `variation` est le nom de la variation Bloxd du mini-jeu ; `spawn` est le
- * point d'arrivée dans cette variation ; `portal` est la plaque (boîte
- * englobante, bornes incluses) placée DANS LE SPAWN qui envoie vers ce
- * mini-jeu ; `returnPortal` est la plaque placée DANS LA VARIATION DU
- * MINI-JEU qui renvoie au spawn (null = pas de plaque de retour, la commande
- * `/cp spawn` reste disponible).
- *
- * Les trois mini-jeux ci-dessous sont des exemples branchés sur les jeux
- * existants du propriétaire (Golf Rush, Dungeon Break, Block Pirate) :
- * renommer `id`/`variation` ici suffit pour brancher d'autres mini-jeux.
- */
+/* Les positions sont celles des NPC dans default, dans l'ordre donné.
+ * Les points d'arrivée et éventuelles plaques de retour restent à définir :
+ * null laisse le moteur gérer l'arrivée et désactive la plaque de retour. */
 export const MINIGAMES = [
-  {
-    id: "golf",
-    variation: "golf",
-    title: "Golf",
-    /* TODO décor : arrivée dans la variation "golf". */
-    spawn: [0.5, 20, 0.5],
-    /* TODO décor : plaque du portail dans le spawn. */
-    portal: { min: [-8, 19, -2], max: [-6, 21, 2] },
-    /* TODO décor : plaque de retour dans la variation "golf". */
-    returnPortal: { min: [6, 19, -2], max: [8, 21, 2] },
-  },
-  {
-    id: "dungeon",
-    variation: "dungeon",
-    title: "Dungeon",
-    /* TODO décor : arrivée dans la variation "dungeon". */
-    spawn: [0.5, 20, 0.5],
-    /* TODO décor : plaque du portail dans le spawn. */
-    portal: { min: [-2, 19, -2], max: [0, 21, 2] },
-    /* TODO décor : plaque de retour dans la variation "dungeon". */
-    returnPortal: { min: [6, 19, -2], max: [8, 21, 2] },
-  },
-  {
-    id: "pirate",
-    variation: "pirate",
-    title: "Pirate",
-    /* TODO décor : arrivée dans la variation "pirate". */
-    spawn: [0.5, 20, 0.5],
-    /* TODO décor : plaque du portail dans le spawn. */
-    portal: { min: [4, 19, -2], max: [6, 21, 2] },
-    /* TODO décor : plaque de retour dans la variation "pirate". */
-    returnPortal: { min: [6, 19, -2], max: [8, 21, 2] },
-  },
+  { id: "snowball_fight", variation: "snowball_fight", title: "Snowball Fight", npc: [67.5, 140, 83.5], spawn: null, returnPortal: null },
+  { id: "christmas_parkour", variation: "christmas_parkour", title: "Christmas Parkour", npc: [69.5, 140, 79.5], spawn: null, returnPortal: null },
+  { id: "ice_floor", variation: "ice_floor", title: "Ice Floor", npc: [70.5, 140, 75.5], spawn: null, returnPortal: null },
+  { id: "gift_rain", variation: "gift_rain", title: "Gift Rain", npc: [71.5, 140, 71.5], spawn: null, returnPortal: null },
+  { id: "gift_factory", variation: "gift_factory", title: "Gift Factory", npc: [70.5, 140, 67.5], spawn: null, returnPortal: null },
+  { id: "hide_seek", variation: "hide_seek", title: "Hide & Seek", npc: [65.5, 140, 65.5], spawn: null, returnPortal: null },
 ];
 
 /* Délai anti-rebond entre deux envois d'un même joueur vers une variation :

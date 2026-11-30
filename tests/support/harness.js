@@ -20,8 +20,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 export const BUNDLE = path.join(ROOT, "world-code", "worldCode.js");
 
 /** Un monde Bloxd minimal pour le backend Christmas Party. */
-export function createWorld() {
+export function createWorld(existingMobs = new Map()) {
   const state = {
+    mobs: existingMobs,
+    nextMob: existingMobs.size,
+    failSpawns: false,
     players: new Map(), // playerId -> { name, dbId, pos }
     lobbyDb: new Map(),
     playerDb: new Map(), // playerId -> Map(key -> value)
@@ -64,12 +67,23 @@ export function createWorld() {
       return found ? found.dbId : null;
     },
 
+    /* --- NPC --- */
+    getMobIds() { return Array.from(state.mobs.keys()); },
+    getEntityType(id) { return state.mobs.get(id)?.type || "Player"; },
+    attemptSpawnMob(type, x, y, z, opts) {
+      if (state.failSpawns) return null;
+      const id = "mob-" + (++state.nextMob);
+      state.mobs.set(id, { type, name: opts.name, pos: [x, y, z], opts, ai: null });
+      return id;
+    },
+    setMobAiState(id, aiState, params, opts) { state.mobs.get(id).ai = [aiState, params, opts]; },
+
     /* --- joueurs / variations --- */
     getPlayerIds() {
       return Array.from(state.players.keys());
     },
     getEntityName(id) {
-      const found = state.players.get(id);
+      const found = state.players.get(id) || state.mobs.get(id);
       return found ? found.name : String(id);
     },
     getVariation() {
@@ -79,7 +93,7 @@ export function createWorld() {
       state.matchmakes.push([playerId, varname]);
     },
     getPosition(id) {
-      const found = state.players.get(id);
+      const found = state.players.get(id) || state.mobs.get(id);
       return found ? found.pos.slice() : null;
     },
     setPosition(id, x, y, z) {

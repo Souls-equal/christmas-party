@@ -1,11 +1,11 @@
 /* Christmas Party — commandes de test (`/cp ...`).
  *
- * Les portails se testent en marchant dessus ; ces commandes permettent de
+ * Ces commandes permettent de
  * vérifier le backend sans décor : envoyer un joueur dans un mini-jeu, le
  * renvoyer au spawn, afficher le top 20 ou son score.
  *
  *   /cp spawn        -> retour au spawn
- *   /cp <mini-jeu>   -> envoi dans ce mini-jeu (ex. /cp golf)
+ *   /cp <mini-jeu>   -> envoi dans ce mini-jeu (ex. /cp snowball_fight)
  *   /cp top          -> resynchronise et affiche le top 20
  *   /cp score        -> affiche son score et sa place
  *

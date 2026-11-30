@@ -27,16 +27,18 @@ test("chaque mini-jeu configuré a un nom de variation valide et unique", () => 
     assert.equal(isValidVariationName(game.variation), true, game.id);
     assert.equal(seen.has(game.variation), false, "variation en double : " + game.variation);
     seen.add(game.variation);
-    assert.ok(Array.isArray(game.spawn) && game.spawn.length === 3, game.id);
+    assert.equal(game.spawn, null);
+    assert.equal(game.returnPortal, null);
+    assert.ok(Array.isArray(game.npc) && game.npc.length === 3);
   }
 });
 
 test("minigameById / minigameByVariation : recherche et casse", () => {
-  assert.equal(minigameById("golf").variation, "golf");
-  assert.equal(minigameById("GOLF").id, "golf");
+  assert.equal(minigameById("snowball_fight").variation, "snowball_fight");
+  assert.equal(minigameById("SNOWBALL_FIGHT").id, "snowball_fight");
   assert.equal(minigameById("inconnu"), null);
   assert.equal(minigameById(null), null);
-  assert.equal(minigameByVariation("dungeon").id, "dungeon");
+  assert.equal(minigameByVariation("ice_floor").id, "ice_floor");
   assert.equal(minigameByVariation("default"), null);
 });
 
@@ -51,30 +53,9 @@ test("inBox : bornes incluses, coordonnées flottantes tronquées", () => {
   assert.equal(inBox(-7, 20, 0, null), false);
 });
 
-test("portalAt : dans le spawn, chaque plaque mène à son mini-jeu", () => {
-  for (const game of MINIGAMES) {
-    const center = [
-      Math.floor((game.portal.min[0] + game.portal.max[0]) / 2),
-      Math.floor((game.portal.min[1] + game.portal.max[1]) / 2),
-      Math.floor((game.portal.min[2] + game.portal.max[2]) / 2),
-    ];
-    const hit = portalAt("default", center[0], center[1], center[2]);
-    assert.equal(hit.kind, "minigame");
-    assert.equal(hit.minigame.id, game.id);
-  }
-  assert.equal(portalAt("default", 100, 100, 100), null);
-});
-
-test("portalAt : dans un mini-jeu, la plaque de retour renvoie au spawn", () => {
-  const game = MINIGAMES[0];
-  const center = [
-    Math.floor((game.returnPortal.min[0] + game.returnPortal.max[0]) / 2),
-    Math.floor((game.returnPortal.min[1] + game.returnPortal.max[1]) / 2),
-    Math.floor((game.returnPortal.min[2] + game.returnPortal.max[2]) / 2),
-  ];
-  assert.deepEqual(portalAt(game.variation, center[0], center[1], center[2]), { kind: "spawn" });
-  assert.equal(portalAt(game.variation, 100, 100, 100), null);
-  assert.equal(portalAt("variation-inconnue", center[0], center[1], center[2]), null);
+test("aucune plaque provisoire ne déclenche de variation", () => {
+  assert.equal(portalAt("default", -7, 20, 0), null);
+  assert.equal(portalAt(MINIGAMES[0].variation, 7, 20, 0), null);
 });
 
 test("arrivalFor : spawn pour default, spawn du mini-jeu sinon, null si inconnu", () => {
