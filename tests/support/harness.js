@@ -55,6 +55,9 @@ export function createWorld(existingMobs = new Map()) {
     logs: [],
     now: 1_700_000_000_000,
     gamemodes: new Map(),
+    failGamemodeFor: new Set(),
+    ignoreGamemodeFor: new Set(),
+    velocities: new Map(),
     entitySettings: new Map(),
     entitySettingCalls: [],
     items: [],
@@ -155,7 +158,12 @@ export function createWorld(existingMobs = new Map()) {
       if (Array.isArray(x)) found.pos = [x[0], x[1], x[2]];
       else found.pos = [x, y, z];
     },
-    setPlayerGamemode(playerId, mode) { state.gamemodes.set(playerId, mode); },
+    setPlayerGamemode(playerId, mode) {
+      if (state.failGamemodeFor.has(playerId + ":" + mode)) throw new Error("gamemode failed");
+      if (!state.ignoreGamemodeFor.has(playerId + ":" + mode)) state.gamemodes.set(playerId, mode);
+    },
+    getPlayerGamemode(playerId) { return state.gamemodes.get(playerId) || "survival"; },
+    setVelocity(id, x, y, z) { state.velocities.set(id, [x, y, z]); },
     isAlive(id) { return state.players.get(id)?.alive ?? false; },
     setHealth(id, health) { state.players.get(id).health = health; return true; },
     setTargetedPlayerSettingForEveryone(targetId, setting, value, includeNewJoiners) {

@@ -67,7 +67,7 @@ test("dégâts triplés seulement pour les boules ; autres variations inchangée
   assert.equal(w.callbacks.onRespawnRequest("p1"), undefined);
 });
 
-test("trois morts par boule, respawns et élimination avec caméra spectateur", () => {
+test("trois morts par boule, respawns et élimination en mode spectateur", () => {
   const w = setup();
   w.advance(30_000);
   assert.equal(kill(w, "p2"), "keepInventory");
@@ -82,14 +82,13 @@ test("trois morts par boule, respawns et élimination avec caméra spectateur", 
   kill(w, "p2");
   assert.match(lives(w, "p2"), /Spectator/);
   assert.equal(inventory(w, "p2").length, 0);
-  assert.equal(w.option("p2", "gameCamera").mode, "follow");
-  assert.equal(w.option("p2", "gameCamera").target, "p1");
-  assert.equal(w.state.entitySettings.get("p2:canSee"), false);
+  assert.equal(w.state.gamemodes.get("p2"), "survivaladventure"); // waiting for the actual respawn
   assert.equal(hit(w, "p1", "p2"), "preventDamage");
   assert.equal(hit(w, "p2", "p1"), "preventDamage");
   assert.equal(w.callbacks.onAttemptKillPlayer("p2"), "preventDeath");
   assert.equal(w.callbacks.onPlayerDamagingMob("p2", "mob"), "preventDamage");
   respawn(w, "p2");
+  assert.equal(w.state.gamemodes.get("p2"), "spectator");
   assert.equal(inventory(w, "p2").length, 0);
   assert.doesNotMatch(w.text("p1"), /gagne !/);
 });
@@ -100,15 +99,13 @@ test("victoire du dernier survivant, nouvelle manche et retour des spectateurs",
   for (let i = 0; i < 3; i++) { kill(w, "p2"); if (i < 2) respawn(w, "p2"); }
   assert.match(w.text("p1"), /p1 wins!/);
   assert.match(lives(w, "p2"), /Spectator/);
-  assert.equal(w.option("p2", "gameCamera").mode, "follow");
   respawn(w, "p2");
+  assert.equal(w.state.gamemodes.get("p2"), "spectator");
   w.advance(29_899);
   assert.match(lives(w, "p2"), /Spectator/);
   w.advance(1);
   assert.match(lives(w, "p2"), /Lives: 3 \/ 3/);
-  assert.equal(w.option("p2", "speedMultiplier"), 1);
-  assert.equal(w.option("p2", "gameCamera").mode, "default");
-  assert.equal(w.state.entitySettings.get("p2:canSee"), true);
+  assert.equal(w.state.gamemodes.get("p2"), "survivaladventure");
   assert.equal(inventory(w, "p2").length, 1);
   assert.equal(hit(w, "p2", "p1"), 30);
 });
@@ -143,7 +140,7 @@ test("arrivée tardive et reconnexion d'un éliminé restent spectateurs", () =>
   assert.match(lives(w, "p2bis"), /Spectator/);
   assert.equal(hit(w, "p2bis", "p1"), "preventDamage");
   w.removePlayer("p1");
-  assert.equal(w.option("p2bis", "gameCamera").target, "p3");
+  assert.equal(w.state.gamemodes.get("p2bis"), "spectator");
 });
 
 test("départ du dernier adversaire, et temps d'attente annulé si moins de deux joueurs", () => {

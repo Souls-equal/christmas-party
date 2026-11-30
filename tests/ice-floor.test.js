@@ -131,12 +131,13 @@ test("losing a chunk during construction or before start forces a complete rebui
   assert.deepEqual(w.state.players.get("p1").pos, [1088, 1219, -920]);
 });
 
-test("spectators and waiting players who fall off their platform are returned", () => {
+test("waiting players are returned to the platform while spectators can fly", () => {
   const w = setup();
   w.setPosition("p1", [1088, 1221, -920]); w.advance(50);
   assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
   play(w); w.addPlayer("p3", "Late"); w.callbacks.onPlayerJoin("p3");
   w.setPosition("p3", [1088, 1200, -920]); w.advance(50);
-  assert.deepEqual(w.state.players.get("p3").pos, [1088, 1223, -920]);
+  assert.deepEqual(w.state.players.get("p3").pos, [1088, 1200, -920]);
+  assert.equal(w.state.gamemodes.get("p3"), "spectator");
   assert.doesNotMatch(w.text("p3"), /ELIMINATED/);
 });

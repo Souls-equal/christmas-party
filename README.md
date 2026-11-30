@@ -52,8 +52,8 @@ of radius 25.5 at Y 1218, 1198, 1178 and 1158. Each disk uses block-centre
 distance and overwrites existing blocks within it. The disks are rebuilt in
 bounded tick batches before each round; all arena chunks must load first.
 Two players start a 30-second countdown, and play starts when rebuilding is
-complete. Players wait and spectate on the existing invisible block at Y 1223;
-they start at Y 1219, above the top ice layer (Y 1218). When an active player
+complete. Waiting players use the existing invisible block at Y 1223;
+spectators can fly. Active players start at Y 1219, above the top ice layer (Y 1218). When an active player
 stands on Ice, it turns into Ice Bricks, then Ice Bricks Slab 0.75 seconds later,
 then Air after another 0.75 seconds. Falling below Y 1153 eliminates a player;
 the last survivor wins. Late joiners spectate until the next round.
@@ -65,9 +65,20 @@ Spawn: `[-878, 1052, 1057]`. Players use `survivaladventure` and receive one
 Snowball Launcher. Snowball damage is tripled. When at least two players are
 present, the round starts after 30 seconds. Players have three lives; a death
 from a snowball costs one life. Other deaths do not cost a life. Players
-respawn automatically; after the third snowball death they spectate. Late
-arrivals spectate until the next round. The last remaining player wins, and
+respawn automatically; after the third snowball death they enter free spectator
+mode. Late arrivals spectate until the next round. The last remaining player wins, and
 lives and equipment reset when the next round starts.
+
+### Spectators
+
+Ice Floor and Snowball Fight use the native spectator gamemode for eliminated
+or late players, without a forced follow camera. Spectators are limited to a
+350-block 3D radius around the mini-game spawn and are returned there if they
+leave it. The game mode is restored when they rejoin play or leave the game.
+The official API specifies `WorldGamemode` but does not list its values: the
+code uses `"spectator"`, based on the Bloxd gamemode command, and checks the
+result with `getPlayerGamemode`; both must be validated in-game. A failed mode
+change is logged and retried rather than silently treated as successful.
 
 ### Hide & Seek
 
@@ -143,5 +154,5 @@ The official [Bloxd API documentation](https://bloxd.io/docs/) is the source
 of truth for calls, options and callbacks. The actual in-game appearance,
 NPC spawning, labels and click/interaction targeting, Snowball Launcher projectile
 attribution and infinite firing,
-respawning, spectator camera, Hide & Seek blindness, movement and markers
+respawning, spectator gamemode and boundary, Hide & Seek blindness, movement and markers
 still need verification in Bloxd; automated tests cannot simulate its engine.
