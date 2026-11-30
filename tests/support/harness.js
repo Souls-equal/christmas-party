@@ -113,6 +113,7 @@ export function createWorld(existingMobs = new Map()) {
     },
     clearDirectionArrow(playerId, id) { state.arrows.delete(playerId + ":" + id); },
     setClientOption(playerId, option, value) {
+      if (option === "rightInfoText") throw new Error("Option invalide : utiliser RightInfoText");
       state.clientOptions.push([playerId, option, value]);
     },
     sendMessage(playerId, message) {
