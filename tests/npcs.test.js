@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MINIGAMES } from "../src/config.js";
+import { MINIGAMES, SPAWN } from "../src/config.js";
 import { createWorld } from "./support/harness.js";
 
 function start() {
@@ -125,4 +125,72 @@ test("only implemented games have subtitles; recovered NPCs receive updated name
     else assert.equal(tag.subtitle, undefined);
     assert.ok(recovered.state.entitySettingCalls.some((call) => call.targetId === id && call.setting === "nameTagInfo" && call.includeNewJoiners));
   }
+});
+
+
+test("NPCs are rotated toward the spawn and their heads follow their bodies", () => {
+  const w = start(); w.callbacks.onPlayerJoin("p1");
+  for (const [id, mob] of w.state.mobs) {
+    const [x, yaw, z] = mob.rotation;
+    const dx = SPAWN.spawn[0] - mob.pos[0];
+    const dz = SPAWN.spawn[2] - mob.pos[2];
+    const distance = Math.hypot(dx, dz);
+    assert.equal(x, 0); assert.equal(z, 0);
+    assert.ok(Math.abs(Math.sin(yaw) - dx / distance) < 1e-12);
+    assert.ok(Math.abs(Math.cos(yaw) - dz / distance) < 1e-12);
+    assert.ok(w.state.entitySettingCalls.some((call) => call.targetId === id && call.setting === "lockHeadToBody" && call.value === true && call.includeNewJoiners));
+    assert.equal(mob.ai[0], "disabled");
+    assert.equal(mob.ai[2].hold, true);
+  }
+});
+
+test("orientation is corrected periodically and for recovered or recreated NPCs", () => {
+  const w = start(); w.callbacks.onPlayerJoin("p1");
+  const [id, mob] = mobFor(w, "Snowball Fight");
+  mob.pos = [67, 140, 84];
+  mob.rotation = [0, 0, 0];
+  retry(w);
+  const yaw = mob.rotation[1], dx = SPAWN.spawn[0] - mob.pos[0], dz = SPAWN.spawn[2] - mob.pos[2];
+  assert.ok(Math.abs(Math.sin(yaw) - dx / Math.hypot(dx, dz)) < 1e-12);
+  assert.ok(Math.abs(Math.cos(yaw) - dz / Math.hypot(dx, dz)) < 1e-12);
+  const recovered = createWorld(w.state.mobs);
+  recovered.addPlayer("p2", "Bob");
+  recovered.callbacks.onPlayerJoin("p2");
+  assert.equal(recovered.state.mobs.size, 6);
+  assert.equal(recovered.state.rotationCalls.length, 6);
+  assert.ok(recovered.state.entitySettings.get(id + ":lockHeadToBody"));
+  recovered.state.mobs.delete(id);
+  retry(recovered);
+  assert.equal(recovered.state.mobs.size, 6);
+  const [newId, newMob] = mobFor(recovered, "Snowball Fight");
+  assert.notEqual(newId, id);
+  assert.ok(newMob.rotation);
+});
+
+test("rotation and head-lock failures do not block NPC labels and interactions and are retried", () => {
+  const w = start();
+  w.state.failRotationFor.add("Snowball Fight");
+  w.state.failSettingFor.add("Snowball Fight:lockHeadToBody");
+  w.callbacks.onPlayerJoin("p1");
+  const [id, mob] = mobFor(w, "Snowball Fight");
+  assert.equal(mob.rotation, undefined);
+  assert.equal(w.state.entitySettings.get(id + ":lockHeadToBody"), undefined);
+  assert.ok(w.state.entitySettings.get(id + ":nameTagInfo"));
+  assert.equal(w.state.entitySettings.get(id + ":interactable"), true);
+  w.callbacks.onPlayerAltAction("p1", 0, 0, 0, "Air", id);
+  assert.deepEqual(w.state.matchmakes, [["p1", "snowball_fight"]]);
+  w.state.failRotationFor.clear(); w.state.failSettingFor.clear();
+  retry(w);
+  assert.ok(mob.rotation);
+  assert.equal(w.state.entitySettings.get(id + ":lockHeadToBody"), true);
+  assert.equal(w.state.mobs.size, 6);
+});
+
+test("a NPC at the spawn horizontal position is left with its existing orientation", () => {
+  const w = start(); w.callbacks.onPlayerJoin("p1");
+  const [, mob] = mobFor(w, "Snowball Fight");
+  mob.pos = SPAWN.spawn.slice();
+  mob.rotation = [0, 1, 0];
+  retry(w);
+  assert.deepEqual(mob.rotation, [0, 1, 0]);
 });
