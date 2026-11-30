@@ -43,6 +43,11 @@ const CALLBACKS = [
   "onPlayerClick",
   "onEntityCollision",
   "onPlayerDamagingMob",
+  "onPlayerDamagingOtherPlayer",
+  "onAttemptKillPlayer",
+  "onPlayerKilledOtherPlayer",
+  "onRespawnRequest",
+  "onPlayerDropItem",
   "playerCommand",
 ];
 

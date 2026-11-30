@@ -24,6 +24,7 @@
 import * as commands from "./game/commands.js";
 import * as hideSeek from "./game/hideSeek.js";
 import * as npcs from "./game/npcs.js";
+import * as snowballFight from "./game/snowballFight.js";
 import * as portals from "./game/portals.js";
 import * as virus from "./game/virus.js";
 import { MINIGAMES, SPAWN } from "./config.js";
@@ -43,6 +44,7 @@ function reportError(where, error) {
 tick = () => {
   try { npcs.tick(); } catch (error) { reportError("tick NPC", error); }
   try { hideSeek.tick(); } catch (error) { reportError("tick Hide & Seek", error); }
+  try { snowballFight.tick(); } catch (error) { reportError("tick Snowball Fight", error); }
 };
 
 onPlayerJoin = (playerId) => {
@@ -58,6 +60,7 @@ onPlayerJoin = (playerId) => {
     const top = virus.syncPlayer(playerId);
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
     portals.arrive(playerId);
+    try { snowballFight.join(playerId); } catch (error) { reportError("arrivée Snowball Fight", error); }
     try { hideSeek.join(playerId); } catch (error) { reportError("arrivée Hide & Seek", error); }
     /* 3. Le classement, en texte brut (backend seulement pour l'instant). */
     virus.showTop(playerId, top);
@@ -72,6 +75,7 @@ onPlayerLeave = (playerId) => {
     portals.forget(playerId);
     npcs.forget(playerId);
     hideSeek.leave(playerId);
+    snowballFight.leave(playerId);
   } catch (error) {
     reportError("onPlayerLeave", error);
   }
@@ -96,8 +100,29 @@ onEntityCollision = (entityId, otherId) => {
 };
 
 onPlayerDamagingMob = (playerId, mobId) => {
-  try { if (npcs.isNpc(mobId)) return "preventDamage"; }
+  try { if (npcs.isNpc(mobId) || snowballFight.damageMob(playerId) === "preventDamage") return "preventDamage"; }
   catch (error) { reportError("onPlayerDamagingMob", error); }
+};
+
+onPlayerDamagingOtherPlayer = (attacker, victim, damage, item, bodyPart, dbId, info) => {
+  try { return snowballFight.damage(attacker, victim, damage, item, info); }
+  catch (error) { reportError("onPlayerDamagingOtherPlayer", error); }
+};
+onAttemptKillPlayer = (id, attacker) => {
+  try { return snowballFight.attemptKill(id, attacker); }
+  catch (error) { reportError("onAttemptKillPlayer", error); }
+};
+onPlayerKilledOtherPlayer = (attacker, victim, damage, item) => {
+  try { return snowballFight.killed(attacker, victim, item); }
+  catch (error) { reportError("onPlayerKilledOtherPlayer", error); }
+};
+onRespawnRequest = (id) => {
+  try { return snowballFight.respawn(id); }
+  catch (error) { reportError("onRespawnRequest", error); }
+};
+onPlayerDropItem = (id, x, y, z, item) => {
+  try { return snowballFight.drop(id, item); }
+  catch (error) { reportError("onPlayerDropItem", error); }
 };
 
 playerCommand = (playerId, command) => {

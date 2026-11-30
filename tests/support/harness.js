@@ -114,6 +114,8 @@ export function createWorld(existingMobs = new Map()) {
       else found.pos = [x, y, z];
     },
     setPlayerGamemode(playerId, mode) { state.gamemodes.set(playerId, mode); },
+    isAlive(id) { return state.players.get(id)?.alive ?? false; },
+    setHealth(id, health) { state.players.get(id).health = health; return true; },
     setTargetedPlayerSettingForEveryone(targetId, setting, value, includeNewJoiners) {
       state.entitySettings.set(targetId + ":" + setting, value);
       state.entitySettingCalls.push({ targetId, setting, value, includeNewJoiners });
@@ -136,10 +138,10 @@ export function createWorld(existingMobs = new Map()) {
     getClientOption(playerId, option) {
       const options = state.clientOptions.filter(([id, key]) => id === playerId && key === option);
       if (options.length) return options.at(-1)[2];
-      return option === "speedMultiplier" ? 1 : option === "jumpAmount" ? 8 : "";
+      return ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
     },
     setClientOptionToDefault(playerId, option) {
-      const value = option === "speedMultiplier" ? 1 : option === "jumpAmount" ? 8 : "";
+      const value = ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
       state.clientOptions.push([playerId, option, value]);
     },
     applyEffect(playerId, name, duration, opts) { state.effects.push({ playerId, name, duration, opts }); },
@@ -182,6 +184,8 @@ export function createWorld(existingMobs = new Map()) {
     addPlayer(playerId, name, dbId, pos) {
       state.players.set(playerId, {
         name,
+        alive: true,
+        health: 100,
         dbId: dbId || "db-" + playerId,
         pos: pos ? pos.slice() : [99, 99, 99],
       });

@@ -5,7 +5,7 @@ d'un lobby à l'autre, porté par les joueurs eux-mêmes.
 
 Ce dépôt contient le **backend** du jeu pour Bloxd.io (World Code) : le
 système de sélection par NPC et variations, le leaderboard « virus-like »
-et le mini-jeu Hide & Seek.
+et les mini-jeux Hide & Seek et Snowball Fight.
 
 ## Reformulation du concept
 
@@ -13,7 +13,7 @@ Voici le concept, reformulé pour vérifier qu'on est d'accord :
 
 1. **Un spawn, des NPC.** Tous les joueurs arrivent dans `default` en
    `[56.5, 140, 82.5]`. Un clic sur un NPC envoie vers la variation du
-   mini-jeu choisi. Seul Hide & Seek est implémenté pour l’instant.
+   mini-jeu choisi. Hide & Seek et Snowball Fight sont implémentés.
 
 2. **Un seul score par joueur.** Chaque joueur n'a qu'une valeur personnelle
    sauvegardée : son score (`playerDbValue`, clé `cp.score`).
@@ -53,6 +53,7 @@ src/
     virus.js              La synchronisation virus-like (parle à `api`).
     npcs.js               Création et interaction des six NPC.
     hideSeek.js           Manches, rôles, objets et révélations.
+    snowballFight.js      Manches, vies et spectateurs de Snowball Fight.
     portals.js            Les envois vers les variations (parle à `api`).
     commands.js           Les commandes de test `/cp ...`.
   worldCode.js            Point d'entrée : les callbacks du moteur.
@@ -98,6 +99,22 @@ variation sont configurés dans `src/config.js` :
 | Gift Factory | `gift_factory` |
 | Hide & Seek | `hide_seek` |
 
+### Snowball Fight
+
+Spawn `[-878, 1052, 1057]`, mode `survivaladventure`. Chaque combattant
+reçoit un Snowball Launcher (tirs illimités) et les dégâts des boules sont
+triplés. Dès deux joueurs, la manche démarre après 30 secondes. Chaque mort
+par boule coûte une vie sur trois ; les autres morts ne retirent pas de vie.
+Après la troisième, le joueur devient spectateur ; le dernier joueur encore
+en lice gagne. Les arrivées tardives attendent la prochaine manche en
+spectateur. Les joueurs réapparaissent automatiquement au spawn ; les vies et
+l'équipement sont réinitialisés au début de la manche suivante. Une sidebar
+minimale montre les vies ou le statut spectateur. Le classement n'est pas
+modifié tant qu'aucun barème n'est défini.
+
+Le lanceur et l'identification exacte de ses projectiles dans les callbacks,
+le respawn automatique et la caméra spectateur restent à vérifier en jeu.
+
 ### Hide & Seek
 
 Arrivée en `[1130, 1028, 1097]`. Dès deux joueurs : 30 secondes d'attente,
@@ -115,8 +132,9 @@ Seekers voient les Hiders pendant 4 secondes, sans distance ; chaque Hider
 est averti. Les objets arrivent selon les intervalles de chaque rôle. Une
 nouvelle manche suit l'attente.
 
-Tous les joueurs sont en `peacefuladventure` et l'inventaire complet est fermé
-partout (la barre d'objets reste utilisable). Les autres mini-jeux n'ont pas
+Dans Hide & Seek et les autres variations hors Snowball Fight, les joueurs sont
+en `peacefuladventure`. L'inventaire complet est fermé partout (la barre
+d'objets reste utilisable). Les autres mini-jeux n'ont pas
 encore de point d'arrivée ni de règles. `/cp spawn` permet le retour. Aucun
 point n'est attribué tant que le barème n'a pas été défini. L'inventaire est
 vidé à chaque arrivée dans un lobby, notamment après un changement de
@@ -153,6 +171,9 @@ Callbacks : `tick`, `onPlayerJoin`, `onPlayerLeave`, `onBlockStandStart`,
 
 NPC : `api.attemptSpawnMob`, `api.getMobIds`, `api.getEntityType`,
 `api.getEntityName`, `api.getPosition`, `api.setMobAiState`.
+
+Snowball Fight : `api.setPlayerGamemode`, `api.giveItem`, `api.isAlive`,
+`api.setHealth`, `api.setClientOption` et `api.setTargetedPlayerSettingForEveryone`.
 
 Hide & Seek : `api.setPlayerGamemode`, `api.giveItem`, `api.getPosition`,
 `api.setDirectionArrow`, `api.clearDirectionArrow`, `api.applyEffect`,
