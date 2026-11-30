@@ -13,7 +13,13 @@ function setup(count = 3) {
   for (let i = 1; i <= count; i++) world.setPosition("p" + i, [1140 + i * 4, 1028, 1097]);
   return world;
 }
-function start(world) { world.advance(30_000); }
+function start(world) {
+  world.advance(30_000);
+  // Le début retéléporte tout le monde ; les Hiders se cachent pendant le gel.
+  for (const id of world.state.players.keys()) if (id !== "p1") {
+    world.setPosition(id, [1150 + Number(id.slice(1)) * 5, 1028, 1097]);
+  }
+}
 function role(world, playerId) { return world.option(playerId, "RightInfoText"); }
 function grants(world, playerId, item) {
   return world.state.items.filter(([id, name]) => id === playerId && name === item);
@@ -83,6 +89,7 @@ test("objets personnalisés aux intervalles propres à chaque rôle", () => {
 test("clic proche et contact convertissent les Hiders ; fin si tous trouvés", () => {
   const w = setup(3);
   start(w);
+  w.advance(10_000);
   w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
   assert.match(role(w, "p2"), /Hider/); // trop loin
   w.setPosition("p2", [1132, 1028, 1097]);
@@ -101,6 +108,7 @@ test("la proximité déclenche le contact et une arrivée tardive devient Seeker
   w.callbacks.onPlayerJoin("p4");
   assert.match(role(w, "p4"), /Seeker/);
   assert.deepEqual(w.state.players.get("p4").pos, [1130, 1028, 1097]);
+  w.advance(10_000);
   w.setPosition("p2", [1130.5, 1028, 1097]);
   w.advance(50);
   assert.match(role(w, "p2"), /Seeker/);
@@ -109,32 +117,35 @@ test("la proximité déclenche le contact et une arrivée tardive devient Seeker
 test("révélation des seuls Hiders aux Seekers pendant quatre secondes sans distance", () => {
   const w = setup(3);
   start(w);
+  const reveal = () => [...w.state.arrows.values()].filter((a) => a.id.startsWith("hide-seek-hider-"));
   w.advance(59_999);
-  assert.equal(w.state.arrows.size, 0);
+  assert.equal(reveal().length, 0);
   w.advance(1);
-  assert.equal(w.state.arrows.size, 2);
-  for (const a of w.state.arrows.values()) {
+  assert.equal(reveal().length, 2);
+  for (const a of reveal()) {
     assert.equal(a.playerId, "p1");
     assert.equal(a.showDistance, false);
   }
   w.setPosition("p2", [1199, 1028, 1097]);
   w.advance(1_000);
-  assert.deepEqual(w.state.arrows.get("p1:hide-seek-p2").pos, [1199, 1028, 1097]);
+  assert.deepEqual(w.state.arrows.get("p1:hide-seek-hider-p2").pos, [1199, 1028, 1097]);
   w.advance(2_999);
-  assert.equal(w.state.arrows.size, 2);
+  assert.equal(reveal().length, 2);
   w.advance(1);
-  assert.equal(w.state.arrows.size, 0);
+  assert.equal(reveal().length, 0);
 });
 
 test("un Hider converti reçoit les objets au rythme Seeker", () => {
   const w = setup(3);
   start(w);
+  w.advance(10_000);
   w.setPosition("p2", [1132, 1028, 1097]);
   w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
+  const previous = grants(w, "p2", "Snowdash").length;
   w.advance(7_999);
-  assert.equal(grants(w, "p2", "Snowdash").length, 0);
+  assert.equal(grants(w, "p2", "Snowdash").length, previous);
   w.advance(1);
-  assert.equal(grants(w, "p2", "Snowdash").length, 1);
+  assert.equal(grants(w, "p2", "Snowdash").length, previous + 1);
   w.advance(7_000);
   assert.equal(grants(w, "p2", "Updraft").length, 1);
 });
@@ -162,4 +173,107 @@ test("fin après huit minutes, et remplacement du Seeker qui quitte", () => {
   assert.match(w.text("p3"), /Hiders gagnent/);
   assert.match(role(w, "p3"), /Départ/);
   assert.deepEqual(w.state.players.get("p3").pos, [1130, 1028, 1097]);
+});
+
+test("départ au canapé, rôles colorés, gel et immunité pendant dix secondes", () => {
+  const w = setup(3);
+  w.state.clientOptions.push(["p1", "speedMultiplier", 1.7], ["p1", "jumpAmount", 11], ["p1", "middleTextUpper", "Texte précédent"]);
+  w.advance(30_000);
+  for (const id of ["p1", "p2", "p3"]) assert.deepEqual(w.state.players.get(id).pos, [1130, 1028, 1097]);
+  assert.equal(w.option("p1", "middleTextUpper")[0].str, "Seeker");
+  assert.equal(w.option("p1", "middleTextUpper")[0].style.color, "red");
+  assert.equal(w.option("p2", "middleTextUpper")[0].str, "Hider");
+  assert.equal(w.option("p2", "middleTextUpper")[0].style.color, "lightblue");
+  assert.equal(w.option("p1", "speedMultiplier"), 0);
+  assert.equal(w.option("p1", "jumpAmount"), 0);
+  assert.equal(w.state.effects.length, 1);
+  assert.equal(w.state.effects[0].playerId, "p1");
+  assert.equal(w.state.effects[0].name, "Blindness");
+  assert.equal(w.state.effects[0].duration, 10_000);
+  w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
+  w.callbacks.onEntityCollision("p1", "p2");
+  w.advance(3_999);
+  assert.match(role(w, "p2"), /Hider/);
+  w.advance(1);
+  assert.equal(w.option("p1", "middleTextUpper"), "Texte précédent");
+  w.advance(5_999);
+  assert.equal(w.option("p1", "speedMultiplier"), 0);
+  assert.match(role(w, "p2"), /Hider/);
+  w.setPosition("p2", [1200, 1028, 1097]);
+  w.setPosition("p3", [1210, 1028, 1097]);
+  w.advance(1);
+  assert.equal(w.option("p1", "speedMultiplier"), 1.7);
+  assert.equal(w.option("p1", "jumpAmount"), 11);
+  assert.equal(w.state.removedEffects.length, 0); // expiration naturelle
+});
+
+test("captures automatiques multiples dans une sphère de cinq blocs et autour de chaque Seeker", () => {
+  const w = setup(6);
+  start(w);
+  w.addPlayer("p7", "Player7");
+  w.callbacks.onPlayerJoin("p7"); // autre Seeker
+  w.setPosition("p7", [1200, 1028, 1097]);
+  w.advance(10_000);
+  w.setPosition("p2", [1133, 1032, 1097]); // exactement 5, en 3D
+  w.setPosition("p3", [1130, 1028, 1101.99]);
+  w.setPosition("p4", [1130, 1033.01, 1097]); // trop haut
+  w.setPosition("p5", [1205, 1028, 1097]); // près de l'autre Seeker
+  w.setPosition("p6", [1133, 1032, 1097.1]); // plus de 5 en diagonale
+  w.advance(50);
+  for (const id of ["p2", "p3", "p5"]) {
+    assert.match(role(w, id), /Camp : Seeker/);
+    assert.deepEqual(w.state.players.get(id).pos, [1130, 1028, 1097]);
+  }
+  for (const id of ["p4", "p6"]) assert.match(role(w, id), /Camp : Hider/);
+});
+
+test("marqueurs permanents de tous les Seekers, révélations et alertes sont indépendants", () => {
+  const w = setup(4);
+  start(w);
+  const marker = (viewer, type, target) => w.state.arrows.get(`${viewer}:hide-seek-${type}-${target}`);
+  assert.ok(marker("p2", "seeker", "p1"));
+  assert.equal(marker("p1", "hider", "p2"), undefined);
+  w.advance(10_000);
+  w.setPosition("p2", [1132, 1028, 1097]);
+  w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
+  assert.equal(marker("p2", "seeker", "p1"), undefined);
+  assert.ok(marker("p3", "seeker", "p1"));
+  assert.ok(marker("p3", "seeker", "p2"));
+  w.setPosition("p2", [1140, 1028, 1097]);
+  w.advance(250);
+  assert.deepEqual(marker("p3", "seeker", "p2").pos, [1140, 1028, 1097]);
+  w.advance(49_750);
+  for (const id of ["p3", "p4"]) assert.match(w.text(id), /cachette est révélée/);
+  for (const id of ["p1", "p2"]) assert.doesNotMatch(w.text(id), /cachette est révélée/);
+  assert.ok(marker("p1", "hider", "p3"));
+  assert.ok(marker("p2", "hider", "p4"));
+  assert.ok(marker("p3", "seeker", "p2"));
+  w.advance(4_000);
+  assert.equal(marker("p1", "hider", "p3"), undefined);
+  assert.ok(marker("p3", "seeker", "p2"));
+  w.removePlayer("p2");
+  assert.equal(marker("p3", "seeker", "p2"), undefined);
+  w.advance(420_000);
+  assert.equal(w.state.arrows.size, 0);
+});
+
+test("fin prématurée et départ du Seeker restaurent options, cécité et marqueurs", () => {
+  const w = setup(2);
+  w.state.clientOptions.push(["p1", "speedMultiplier", 2], ["p1", "jumpAmount", 12], ["p1", "middleTextUpper", "Ancien"]);
+  w.advance(30_000);
+  w.removePlayer("p2");
+  assert.equal(w.option("p1", "speedMultiplier"), 2);
+  assert.equal(w.option("p1", "jumpAmount"), 12);
+  assert.equal(w.option("p1", "middleTextUpper"), "Ancien");
+  assert.deepEqual(w.state.removedEffects, [["p1", "Blindness"]]);
+  assert.equal(w.state.arrows.size, 0);
+
+  const w2 = setup(3);
+  w2.advance(30_000);
+  w2.removePlayer("p1");
+  assert.equal(w2.option("p1", "speedMultiplier"), 1);
+  assert.equal(w2.option("p1", "jumpAmount"), 8);
+  assert.deepEqual(w2.state.removedEffects, [["p1", "Blindness"]]);
+  assert.ok(![...w2.state.arrows.values()].some((a) => a.playerId === "p1" || a.id === "hide-seek-seeker-p1"));
+  assert.match(role(w2, "p2"), /Camp : Seeker/);
 });
