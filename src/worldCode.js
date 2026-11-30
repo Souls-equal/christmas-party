@@ -105,6 +105,19 @@ onPlayerClick = (playerId, wasAltClick, x, y, z, block, targetEId) => {
   catch (error) { reportError("onPlayerClick", error); }
 };
 
+// The shop item key (not its display name) selects the return action.
+onPlayerBoughtShopItem = (playerId, categoryKey, itemKey, item, userInput) => {
+  try {
+    if (itemKey !== "lobbySpawn") return;
+    if (api.getVariation() === SPAWN.variation) {
+      api.setPosition(playerId, SPAWN.spawn[0], SPAWN.spawn[1], SPAWN.spawn[2]);
+    } else {
+      // Preserve leaderboard synchronization before leaving this lobby.
+      portals.enterSpawn(playerId);
+    }
+  } catch (error) { reportError("onPlayerBoughtShopItem", error); }
+};
+
 onPlayerAltAction = (playerId, x, y, z, block, targetEId) => {
   try { npcs.click(playerId, targetEId); }
   catch (error) { reportError("onPlayerAltAction", error); }

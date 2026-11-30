@@ -37,7 +37,10 @@ spawn fails. Their labels describe the two implemented games; the other NPCs
 keep their names without descriptions. NPC locations and variation names live
 in `src/config.js`. The four games
 marked as not implemented can be entered but have no configured spawn or rules.
-`/cp spawn` returns players to the hub.
+`/cp spawn` returns players to the hub. Buying a shop item with the key
+`lobbySpawn` also returns the buyer to the spawn: from other variations it
+syncs the leaderboard and requests `default`; in `default` it teleports them
+directly to the spawn point. The item must be configured in the shop separately.
 
 ### Snowball Fight
 

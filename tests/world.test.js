@@ -10,13 +10,13 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MINIGAMES } from "../src/config.js";
+import { MINIGAMES, SPAWN } from "../src/config.js";
 import { unpackTop } from "../src/core/leaderboard.js";
 import { createWorld } from "./support/harness.js";
 
 test("the bundle loads and defines every expected callback", () => {
   const world = createWorld();
-  for (const name of ["tick", "onPlayerJoin", "onPlayerLeave", "onBlockStandStart", "onPlayerChangeBlock", "playerCommand"]) {
+  for (const name of ["tick", "onPlayerJoin", "onPlayerLeave", "onBlockStandStart", "onPlayerChangeBlock", "onPlayerBoughtShopItem", "playerCommand"]) {
     assert.equal(typeof world.callbacks[name], "function", "missing callback: " + name);
   }
   assert.equal(typeof world.api.enter, "function");
@@ -216,4 +216,53 @@ test("leaving forgets the NPC cooldown", () => {
   world.callbacks.onPlayerJoin("p1");
   world.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", id);
   assert.equal(world.state.matchmakes.length, 2);
+});
+
+
+test("buying lobbySpawn in a mini-game syncs the leaderboard and requests default, then arrives at spawn", () => {
+  const world = createWorld();
+  world.addPlayer("p1", "Alice");
+  world.joinInVariation("p1", "snowball_fight");
+  world.api.addScore("p1", 25);
+  // A more recent lobby top must be carried before the transfer.
+  world.state.lobbyDb.set("cp.top20", JSON.stringify([{ id: "db-champ", name: "Champ", score: 100 }]));
+  world.callbacks.onPlayerBoughtShopItem("p1", "travel", "lobbySpawn", {}, "");
+  assert.deepEqual(world.state.matchmakes, [["p1", "default"]]);
+  assert.ok(unpackTop(world.playerDb("p1", "cp.top")).some((entry) => entry.name === "Champ"));
+  world.newLobby();
+  world.joinInVariation("p1", "default");
+  assert.deepEqual(world.state.players.get("p1").pos, SPAWN.spawn);
+  assert.ok(unpackTop(world.lobbyDb("cp.top20")).some((entry) => entry.name === "Champ"));
+});
+
+test("buying lobbySpawn in default teleports only the buyer without matchmaking", () => {
+  const world = createWorld();
+  world.addPlayer("p1", "Alice");
+  world.addPlayer("p2", "Bob");
+  world.setPosition("p1", [2, 3, 4]);
+  world.setPosition("p2", [9, 8, 7]);
+  world.callbacks.onPlayerBoughtShopItem("p1", "any category", "lobbySpawn", {}, "");
+  assert.deepEqual(world.state.players.get("p1").pos, SPAWN.spawn);
+  assert.deepEqual(world.state.players.get("p2").pos, [9, 8, 7]);
+  assert.deepEqual(world.state.matchmakes, []);
+});
+
+test("unrelated shop purchases have no return action", () => {
+  for (const variation of ["default", "hide_seek"]) {
+    const world = createWorld();
+    world.addPlayer("p1", "Alice");
+    world.setVariation(variation);
+    world.callbacks.onPlayerBoughtShopItem("p1", "lobbySpawn", "other", { name: "lobbySpawn" }, "lobbySpawn");
+    assert.deepEqual(world.state.matchmakes, []);
+    assert.deepEqual(world.state.players.get("p1").pos, [99, 99, 99]);
+  }
+});
+
+test("shop callback contains and logs API errors", () => {
+  const world = createWorld();
+  world.addPlayer("p1", "Alice");
+  world.callbacks.api.getVariation = () => { throw new Error("variation unavailable"); };
+  assert.doesNotThrow(() => world.callbacks.onPlayerBoughtShopItem("p1", "travel", "lobbySpawn", {}, ""));
+  assert.match(world.state.logs[0], /onPlayerBoughtShopItem.*variation unavailable/);
+  assert.deepEqual(world.state.matchmakes, []);
 });

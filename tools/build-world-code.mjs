@@ -43,6 +43,7 @@ const CALLBACKS = [
   "onPlayerChangeBlock",
   "onPlayerClick",
   "onPlayerAltAction",
+  "onPlayerBoughtShopItem",
   "onEntityCollision",
   "onPlayerDamagingMob",
   "onPlayerDamagingOtherPlayer",
