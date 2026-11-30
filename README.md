@@ -95,9 +95,9 @@ ChristmasParty.currentVariation()        // "default", "golf", ...
 3. `npm run build`, puis coller `world-code/worldCode.js` dans le World Code
    (F8) du monde.
 
-Si les variations ne sont pas disponibles dans le monde, les portails
-deviennent de simples téléportations dans le même monde (les joueurs ne sont
-alors pas séparés par mini-jeu).
+Le spawn est la variation `default` : c'est celle que les joueurs rejoignent
+directement à la connexion, sans aucun envoi. Les portails ne servent qu'à
+aller de `default` vers un mini-jeu, et à revenir.
 
 ## Développement
 
