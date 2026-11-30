@@ -54,89 +54,107 @@ test("the virus spreads : a champion contaminates a fresh lobby, then a newcomer
   assert.equal(world.lobbyDb("cp.top20"), null);
 
   /* …mais Alice y arrive avec son top transporté : le lobby est contaminé. */
-  world.joinInVariation("p1", "golf");
+  world.joinInVariation("p1", "snowball_fight");
   assert.deepEqual(unpackTop(world.lobbyDb("cp.top20"))[0], { id: "db-p1", name: "Alice", score: 500 });
 
   /* Bob, qui n'a jamais joué, arrive dans ce lobby : il repart avec Alice. */
-  world.joinInVariation("p2", "golf");
+  world.joinInVariation("p2", "snowball_fight");
   const carried = unpackTop(world.playerDb("p2", "cp.top"));
   assert.deepEqual(carried[0], { id: "db-p1", name: "Alice", score: 500 });
   assert.match(world.text("p2"), /Alice - 500/);
 
   /* Et Bob contamine à son tour le lobby suivant qu'il visite. */
   world.newLobby();
-  world.joinInVariation("p2", "dungeon");
+  world.joinInVariation("p2", "christmas_parkour");
   assert.deepEqual(unpackTop(world.lobbyDb("cp.top20"))[0], { id: "db-p1", name: "Alice", score: 500 });
 });
 
-test("a portal pad sends the player to the right variation, virus first", () => {
+test("six NPC aux positions données, sans doublons ni NPC dans les jeux", () => {
   const world = createWorld();
   world.addPlayer("p1", "Alice");
   world.callbacks.onPlayerJoin("p1");
-  world.api.addScore("p1", 42);
-
-  const game = MINIGAMES[0];
-  const center = [
-    Math.floor((game.portal.min[0] + game.portal.max[0]) / 2),
-    Math.floor((game.portal.min[1] + game.portal.max[1]) / 2),
-    Math.floor((game.portal.min[2] + game.portal.max[2]) / 2),
-  ];
-  world.callbacks.onBlockStandStart("p1", center[0], center[1], center[2]);
-
-  assert.deepEqual(world.state.matchmakes, [["p1", game.variation]]);
-  /* Le top transporté est à jour avant le départ. */
-  assert.deepEqual(unpackTop(world.playerDb("p1", "cp.top"))[0], { id: "db-p1", name: "Alice", score: 42 });
-
-  /* Le moteur reconnecte le joueur dans la variation : il arrive au spawn
-   * du mini-jeu, et le top du nouveau lobby contient Alice. */
-  world.newLobby();
-  world.joinInVariation("p1", game.variation);
-  assert.deepEqual(world.state.players.get("p1").pos, game.spawn);
-  assert.deepEqual(unpackTop(world.lobbyDb("cp.top20"))[0], { id: "db-p1", name: "Alice", score: 42 });
-});
-
-test("the return pad sends back to the spawn variation", () => {
-  const world = createWorld();
-  world.addPlayer("p1", "Alice");
+  assert.equal(world.state.mobs.size, 6);
+  const positions = [[67.5,140,83.5],[69.5,140,79.5],[70.5,140,75.5],[71.5,140,71.5],[70.5,140,67.5],[65.5,140,65.5]];
+  const mobs = Array.from(world.state.mobs.values());
+  for (let i = 0; i < 6; i++) {
+    assert.equal(mobs[i].name, MINIGAMES[i].title);
+    assert.deepEqual(mobs[i].pos, positions[i]);
+    assert.equal(mobs[i].ai[0], "disabled");
+  }
+  world.callbacks.onPlayerJoin("p1");
+  for (let i = 0; i < 100; i++) world.callbacks.tick();
+  assert.equal(world.state.mobs.size, 6);
   world.setVariation(MINIGAMES[0].variation);
-  world.callbacks.onPlayerJoin("p1");
-
-  const game = MINIGAMES[0];
-  const center = [
-    Math.floor((game.returnPortal.min[0] + game.returnPortal.max[0]) / 2),
-    Math.floor((game.returnPortal.min[1] + game.returnPortal.max[1]) / 2),
-    Math.floor((game.returnPortal.min[2] + game.returnPortal.max[2]) / 2),
-  ];
-  world.callbacks.onBlockStandStart("p1", center[0], center[1], center[2]);
-  assert.deepEqual(world.state.matchmakes, [["p1", "default"]]);
+  world.state.mobs.clear();
+  for (let i = 0; i < 100; i++) world.callbacks.tick();
+  assert.equal(world.state.mobs.size, 0);
 });
 
-test("standing somewhere else does nothing, and portals are debounced", () => {
+test("chaque clic sur un NPC envoie vers son jeu, après synchronisation", () => {
+  for (let i = 0; i < MINIGAMES.length; i++) {
+    const world = createWorld();
+    world.addPlayer("p1", "Alice");
+    world.callbacks.onPlayerJoin("p1");
+    world.api.addScore("p1", 42);
+    const id = Array.from(world.state.mobs.keys())[i];
+    world.callbacks.onPlayerClick("p1", false, undefined, undefined, undefined, "Air", id);
+    world.callbacks.onPlayerClick("p1", false, undefined, undefined, undefined, "Air", id);
+    assert.deepEqual(world.state.matchmakes, [["p1", MINIGAMES[i].variation]]);
+    assert.equal(unpackTop(world.playerDb("p1", "cp.top"))[0].score, 42);
+    assert.equal(world.callbacks.onPlayerDamagingMob("p1", id), "preventDamage");
+    world.newLobby();
+    world.joinInVariation("p1", MINIGAMES[i].variation);
+    assert.deepEqual(world.state.players.get("p1").pos, [56.5, 140, 82.5]);
+    assert.equal(unpackTop(world.lobbyDb("cp.top20"))[0].score, 42);
+  }
+});
+
+test("clics hors NPC ignorés et NPC manquant recréé", () => {
   const world = createWorld();
   world.addPlayer("p1", "Alice");
   world.callbacks.onPlayerJoin("p1");
-
-  world.callbacks.onBlockStandStart("p1", 100, 100, 100);
+  world.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", null);
+  world.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "autre");
   assert.deepEqual(world.state.matchmakes, []);
-
-  const game = MINIGAMES[0];
-  const center = [
-    Math.floor((game.portal.min[0] + game.portal.max[0]) / 2),
-    Math.floor((game.portal.min[1] + game.portal.max[1]) / 2),
-    Math.floor((game.portal.min[2] + game.portal.max[2]) / 2),
-  ];
-  world.callbacks.onBlockStandStart("p1", center[0], center[1], center[2]);
-  world.callbacks.onBlockStandStart("p1", center[0], center[1], center[2]);
-  assert.equal(world.state.matchmakes.length, 1, "the second stand must be swallowed by the cooldown");
+  const id = Array.from(world.state.mobs.keys())[0];
+  world.state.mobs.delete(id);
+  for (let i = 0; i < 100; i++) world.callbacks.tick();
+  assert.equal(world.state.mobs.size, 6);
+  assert.notEqual(Array.from(world.state.mobs.keys()).at(-1), id);
 });
 
-test("commands : /cp golf, /cp spawn, /cp top, /cp score", () => {
+test("rechargement : récupération des NPC présents sans doublons", () => {
+  const first = createWorld();
+  first.addPlayer("p1", "Alice");
+  first.callbacks.onPlayerJoin("p1");
+  const second = createWorld(first.state.mobs);
+  second.addPlayer("p2", "Bob");
+  second.callbacks.onPlayerJoin("p2");
+  assert.equal(second.state.mobs.size, 6);
+  const npc = Array.from(second.state.mobs.keys())[3];
+  second.callbacks.onPlayerClick("p2", false, 0, 0, 0, "Air", npc);
+  assert.deepEqual(second.state.matchmakes, [["p2", "gift_rain"]]);
+});
+
+test("création refusée : nouvelle tentative sans interrompre le classement", () => {
+  const world = createWorld();
+  world.state.failSpawns = true;
+  world.addPlayer("p1", "Alice");
+  world.callbacks.onPlayerJoin("p1");
+  assert.match(world.text("p1"), /Alice/);
+  assert.equal(world.state.mobs.size, 0);
+  world.state.failSpawns = false;
+  for (let i = 0; i < 100; i++) world.callbacks.tick();
+  assert.equal(world.state.mobs.size, 6);
+});
+
+test("commands : /cp snowball_fight, /cp spawn, /cp top, /cp score", () => {
   const world = createWorld();
   world.addPlayer("p1", "Alice");
   world.callbacks.onPlayerJoin("p1");
 
-  assert.equal(world.callbacks.playerCommand("p1", "/cp golf"), true);
-  assert.deepEqual(world.state.matchmakes, [["p1", "golf"]]);
+  assert.equal(world.callbacks.playerCommand("p1", "/cp snowball_fight"), true);
+  assert.deepEqual(world.state.matchmakes, [["p1", "snowball_fight"]]);
 
   assert.equal(world.callbacks.playerCommand("p1", "/cp spawn"), true);
   assert.deepEqual(world.state.matchmakes[1], ["p1", "default"]);
@@ -188,22 +206,14 @@ test("a corrupt database never breaks a join", () => {
   assert.deepEqual(world.state.logs, [], "no error should have been logged");
 });
 
-test("leaving forgets the portal cooldown", () => {
+test("leaving forgets the NPC cooldown", () => {
   const world = createWorld();
   world.addPlayer("p1", "Alice");
   world.callbacks.onPlayerJoin("p1");
-
-  const game = MINIGAMES[0];
-  const center = [
-    Math.floor((game.portal.min[0] + game.portal.max[0]) / 2),
-    Math.floor((game.portal.min[1] + game.portal.max[1]) / 2),
-    Math.floor((game.portal.min[2] + game.portal.max[2]) / 2),
-  ];
-  world.callbacks.onBlockStandStart("p1", center[0], center[1], center[2]);
-  assert.equal(world.state.matchmakes.length, 1);
-
+  const id = Array.from(world.state.mobs.keys())[0];
+  world.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", id);
   world.callbacks.onPlayerLeave("p1");
   world.callbacks.onPlayerJoin("p1");
-  world.callbacks.onBlockStandStart("p1", center[0], center[1], center[2]);
-  assert.equal(world.state.matchmakes.length, 2, "after leaving, the portal must work again");
+  world.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", id);
+  assert.equal(world.state.matchmakes.length, 2);
 });

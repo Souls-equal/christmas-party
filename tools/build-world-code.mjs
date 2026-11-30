@@ -40,6 +40,8 @@ const CALLBACKS = [
   "onPlayerJoin",
   "onPlayerLeave",
   "onBlockStandStart",
+  "onPlayerClick",
+  "onPlayerDamagingMob",
   "playerCommand",
 ];
 

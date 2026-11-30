@@ -1,10 +1,10 @@
 # Christmas Party
 
-Un spawn, des portails, des mini-jeux — et un classement qui voyage tout seul
+Un spawn, des NPC, des mini-jeux — et un classement qui voyage tout seul
 d'un lobby à l'autre, porté par les joueurs eux-mêmes.
 
 Ce dépôt contient le **backend** du jeu pour Bloxd.io (World Code) : le
-système de portails par variations et le leaderboard « virus-like ». Pas de
+système de sélection par NPC et variations et le leaderboard « virus-like ». Pas de
 mini-jeux, pas de panneau de classement stylé pour l'instant : que du concret
 et testé.
 
@@ -12,11 +12,9 @@ et testé.
 
 Voici le concept, reformulé pour vérifier qu'on est d'accord :
 
-1. **Un spawn, des portails.** Tous les joueurs arrivent dans le spawn
-   (variation `default`). Des plaques au sol — les portails — envoient chacun
-   vers un mini-jeu. Chaque mini-jeu est sa propre variation Bloxd : les
-   joueurs qui veulent jouer au même mini-jeu s'y retrouvent, sans voir les
-   autres.
+1. **Un spawn, des NPC.** Tous les joueurs arrivent dans `default` en
+   `[56.5, 140, 82.5]`. Un clic sur un NPC envoie vers la variation du
+   mini-jeu choisi. Les variations ne contiennent pas encore les mini-jeux.
 
 2. **Un seul score par joueur.** Chaque joueur n'a qu'une valeur personnelle
    sauvegardée : son score (`playerDbValue`, clé `cp.score`).
@@ -30,7 +28,7 @@ Voici le concept, reformulé pour vérifier qu'on est d'accord :
      top qu'il transporte et son propre score, puis réécrit le résultat aux
      deux endroits. Le lobby est « contaminé », et le joueur repart avec la
      version la plus fraîche ;
-   - avant de prendre un portail, le joueur resynchronise une dernière fois :
+   - avant de rejoindre un mini-jeu, le joueur resynchronise une dernière fois :
      il apporte le top du spawn dans le lobby du mini-jeu.
 
    Résultat : les champions d'un lobby se répandent dans tous les lobbies
@@ -47,14 +45,14 @@ Voici le concept, reformulé pour vérifier qu'on est d'accord :
 ```
 src/
   config.js               Tout ce qui dépend du décor : spawn, mini-jeux,
-                          plaques de portails, clés de base. Les coordonnées
-                          des portails et mini-jeux restent à régler.
+                          positions des NPC et clés de base.
   core/
     leaderboard.js        Fonctions pures du top 20 (fusion, tri, pack/unpack).
     portals.js            Fonctions pures : quelle plaque, quel mini-jeu,
                           quel point d'arrivée.
   game/
     virus.js              La synchronisation virus-like (parle à `api`).
+    npcs.js               Création et interaction des six NPC.
     portals.js            Les envois vers les variations (parle à `api`).
     commands.js           Les commandes de test `/cp ...`.
   worldCode.js            Point d'entrée : les callbacks du moteur.
@@ -67,38 +65,47 @@ tests/                    Tests unitaires + bout en bout du bundle (vm).
 ## API publique (Code Blocks et futurs mini-jeux)
 
 ```js
-ChristmasParty.enter(playerId, "golf")   // envoie dans un mini-jeu
+ChristmasParty.enter(playerId, "snowball_fight")   // envoie dans un mini-jeu
 ChristmasParty.enterSpawn(playerId)      // retour au spawn
 ChristmasParty.addScore(playerId, 10)    // ajoute des points (+ resync virus)
 ChristmasParty.setScore(playerId, 120)   // définit le score (+ resync virus)
 ChristmasParty.getScore(playerId)        // score personnel
 ChristmasParty.sync(playerId)            // resynchronise, renvoie le top 20
 ChristmasParty.top(playerId)             // resynchronise et affiche le top 20
-ChristmasParty.currentVariation()        // "default", "golf", ...
+ChristmasParty.currentVariation()        // "default", "snowball_fight", ...
 ```
 
 ## Commandes de test
 
 ```
 /cp spawn       retour au spawn
-/cp <mini-jeu>  envoi dans un mini-jeu (ex. /cp golf)
+/cp <mini-jeu>  envoi dans un mini-jeu (ex. /cp snowball_fight)
 /cp top         resynchronise et affiche le top 20
 /cp score       affiche son score et sa place
 ```
 
 ## Mettre en jeu
 
-1. Construire le décor : un spawn, une plaque par portail dans le spawn, une
-   plaque de retour par mini-jeu, et activer les **variations** du monde
-   (une par mini-jeu, avec les noms déclarés dans `src/config.js`).
-2. Régler les coordonnées provisoires dans `src/config.js` (plaques et
-   arrivées des mini-jeux). L'arrivée au spawn est `[56.5, 140, 82.5]`.
-3. `npm run build`, puis coller `world-code/worldCode.js` dans le World Code
-   (F8) du monde.
+Les NPC sont créés dans `default` aux coordonnées fournies. Leur nom et leur
+variation sont configurés dans `src/config.js` :
 
-Le spawn est la variation `default` : c'est celle que les joueurs rejoignent
-directement à la connexion, sans aucun envoi. Les portails ne servent qu'à
-aller de `default` vers un mini-jeu, et à revenir.
+| Mini-jeu | ID / variation |
+| --- | --- |
+| Snowball Fight | `snowball_fight` |
+| Christmas Parkour | `christmas_parkour` |
+| Ice Floor | `ice_floor` |
+| Gift Rain | `gift_rain` |
+| Gift Factory | `gift_factory` |
+| Hide & Seek | `hide_seek` |
+
+Les points d'arrivée des joueurs dans ces variations ne sont pas encore définis :
+le moteur conserve sa position d'arrivée. Les plaques de retour ne sont pas
+configurées ; `/cp spawn` reste disponible. Configurer ces positions dans
+`src/config.js` lorsqu'elles seront connues. Le clic envoie vers la variation,
+mais n'implémente pas les règles de chaque mini-jeu.
+
+Lancer `npm run build`, puis coller `world-code/worldCode.js` dans le World Code
+(F8). La création, le ciblage et le maintien des NPC doivent être vérifiés en jeu.
 
 ## Développement
 
@@ -124,4 +131,7 @@ npm test        # tests unitaires et bout en bout
 | `api.sendMessage` | affichage du top en texte brut |
 
 Callbacks : `tick`, `onPlayerJoin`, `onPlayerLeave`, `onBlockStandStart`,
-`playerCommand`.
+`onPlayerClick`, `onPlayerDamagingMob`, `playerCommand`.
+
+NPC : `api.attemptSpawnMob`, `api.getMobIds`, `api.getEntityType`,
+`api.getEntityName`, `api.getPosition`, `api.setMobAiState`.

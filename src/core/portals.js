@@ -1,16 +1,5 @@
-/* Christmas Party — portails et variations (fonctions pures, aucun `api`).
- *
- * Le monde est découpé en variations Bloxd :
- *   - "default" : le spawn, point de passage obligé. Tous les joueurs y
- *     arrivent à la connexion, et tous les portails y sont posés ;
- *   - une variation par mini-jeu ("golf", "dungeon", "pirate", ...) : les
- *     joueurs qui veulent jouer au même mini-jeu s'y retrouvent, sans voir
- *     les autres.
- *
- * Ce module ne fait que répondre à des questions de configuration : quel
- * mini-jeu correspond à cette plaque ? où arrive-t-on dans cette variation ?
- * Les appels à `api.matchmakeToVariation` vivent dans `src/game/portals.js`.
- */
+/* Configuration des variations et des éventuelles plaques de retour.
+ * Les entrées dans les jeux se font désormais par NPC dans default. */
 
 import { MINIGAMES, SPAWN, SPAWN_VARIATION } from "../config.js";
 
@@ -59,17 +48,12 @@ export function inBox(x, y, z, box) {
 
 /**
  * Quelle plaque le joueur vient-il de piétiner ?
- *   - dans le spawn : un portail vers un mini-jeu ;
+ *   - dans le spawn : aucune plaque, les NPC servent d’entrée ;
  *   - dans un mini-jeu : sa plaque de retour vers le spawn (si définie).
- * Renvoie { kind: "minigame", minigame } | { kind: "spawn" } | null.
+ * Renvoie { kind: "spawn" } | null.
  */
 export function portalAt(variation, x, y, z) {
-  if (variation === SPAWN_VARIATION) {
-    for (let i = 0; i < MINIGAMES.length; i++) {
-      if (inBox(x, y, z, MINIGAMES[i].portal)) return { kind: "minigame", minigame: MINIGAMES[i] };
-    }
-    return null;
-  }
+  if (variation === SPAWN_VARIATION) return null;
   const game = minigameByVariation(variation);
   if (game && game.returnPortal && inBox(x, y, z, game.returnPortal)) return { kind: "spawn" };
   return null;

@@ -1,10 +1,7 @@
 /* Christmas Party — portails et variations (partie qui parle à `api`).
  *
- * Un joueur arrive toujours dans le spawn (variation "default"). Les portails
- * y sont des plaques au sol : en marchant dessus, le joueur est envoyé dans
- * la variation du mini-jeu choisi, où il retrouve les autres joueurs venus
- * pour le même mini-jeu. Dans un mini-jeu, la plaque de retour renvoie au
- * spawn.
+ * Dans la variation "default", les NPC envoient vers les mini-jeux.
+ * Une plaque de retour optionnelle peut être définie pour chaque mini-jeu.
  *
  * Avant chaque envoi, le joueur resynchronise le virus (voir
  * `src/game/virus.js`) : il emporte le top 20 du lobby qu'il quitte, et
@@ -106,8 +103,8 @@ export function arrive(playerId) {
 }
 
 /**
- * Une plaque vient d'être piétinée (`onBlockStandStart`) : envoie le joueur
- * dans le mini-jeu du portail, ou au spawn s'il est sur la plaque de retour.
+ * Une plaque vient d'être piétinée (`onBlockStandStart`) : renvoie au
+ * spawn si une plaque de retour a été définie pour le mini-jeu.
  * Renvoie true si quelque chose a été déclenché.
  */
 export function onStand(playerId, x, y, z) {

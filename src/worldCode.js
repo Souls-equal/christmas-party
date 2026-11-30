@@ -6,21 +6,13 @@
  *   - un callback ne lève JAMAIS : chaque callback est enveloppé, et une
  *     erreur est journalisée une seule fois (`reportError`) ;
  *   - pas de `await`, pas de `setTimeout`/`setInterval` natifs : il n'y a
- *     aucun délai à planifier pour l'instant (l'anti-rebond des portails
- *     passe par un horodatage, pas par un minuteur).
+ *     les vérifications périodiques utilisent tick.
  *
- * Déroulement :
- *   1. `onPlayerJoin` (refire après chaque changement de variation) :
- *      le joueur resynchronise le virus (son score + le top transporté
- *      contaminent le top du lobby, et il repart avec le top fusionné),
- *      il est téléporté au point d'arrivée de la variation, et le top 20
- *      lui est affiché en texte brut.
- *   2. `onBlockStandStart` : une plaque de portail envoie le joueur dans la
- *      variation du mini-jeu (après une dernière resynchronisation).
- *   3. `playerCommand` : `/cp spawn`, `/cp <mini-jeu>`, `/cp top`, `/cp score`.
+ * À l'arrivée : synchronisation, position et affichage du top. Les clics sur
+ * les NPC du spawn envoient vers les variations après synchronisation.
  *
  * API publique (pour les Code Blocks et les futurs mini-jeux) :
- *   ChristmasParty.enter(playerId, "golf")   -> envoie dans un mini-jeu
+ *   ChristmasParty.enter(playerId, "snowball_fight")   -> envoie dans un mini-jeu
  *   ChristmasParty.enterSpawn(playerId)      -> retour au spawn
  *   ChristmasParty.addScore(playerId, 10)    -> ajoute des points (+ virus)
  *   ChristmasParty.setScore(playerId, 120)   -> définit le score (+ virus)
@@ -30,6 +22,7 @@
  */
 
 import * as commands from "./game/commands.js";
+import * as npcs from "./game/npcs.js";
 import * as portals from "./game/portals.js";
 import * as virus from "./game/virus.js";
 import { MINIGAMES, SPAWN } from "./config.js";
@@ -47,9 +40,7 @@ function reportError(where, error) {
 }
 
 tick = () => {
-  /* Aucune boucle pour l'instant : tout est événementiel (arrivées,
-   * plaques, commandes). Ce callback reste défini pour que le moteur ne
-   * s'étonne pas, et pour les futurs systèmes périodiques. */
+  try { npcs.tick(); } catch (error) { reportError("tick NPC", error); }
 };
 
 onPlayerJoin = (playerId) => {
@@ -60,6 +51,7 @@ onPlayerJoin = (playerId) => {
     portals.arrive(playerId);
     /* 3. Le classement, en texte brut (backend seulement pour l'instant). */
     virus.showTop(playerId, top);
+    try { npcs.ensure(); } catch (error) { reportError("NPC", error); }
   } catch (error) {
     reportError("onPlayerJoin", error);
   }
@@ -68,6 +60,7 @@ onPlayerJoin = (playerId) => {
 onPlayerLeave = (playerId) => {
   try {
     portals.forget(playerId);
+    npcs.forget(playerId);
   } catch (error) {
     reportError("onPlayerLeave", error);
   }
@@ -79,6 +72,16 @@ onBlockStandStart = (playerId, x, y, z) => {
   } catch (error) {
     reportError("onBlockStandStart", error);
   }
+};
+
+onPlayerClick = (playerId, wasAltClick, x, y, z, block, targetEId) => {
+  try { npcs.click(playerId, targetEId); }
+  catch (error) { reportError("onPlayerClick", error); }
+};
+
+onPlayerDamagingMob = (playerId, mobId) => {
+  try { if (npcs.isNpc(mobId)) return "preventDamage"; }
+  catch (error) { reportError("onPlayerDamagingMob", error); }
 };
 
 playerCommand = (playerId, command) => {
