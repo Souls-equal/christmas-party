@@ -25,9 +25,11 @@ test("the lobby welcome, leaderboard, commands and NPC labels use English styled
   assert.equal(w.state.mobs.size, 6);
   for (const [id, mob] of w.state.mobs) {
     const tag = w.state.entitySettings.get(id + ":nameTagInfo");
-    assert.equal(tag.content[0].str, mob.name);
+    assert.equal(tag.content[0].str, "✦ " + mob.name + " ✦");
     assert.match(tag.content[0].style.color, /^#[0-9A-F]{6}$/);
-    assert.equal(tag.subtitle[0].str, "Tap or click to join");
+    if (mob.name === "Snowball Fight") assert.match(tag.subtitle[0].str, /snowballs/);
+    else if (mob.name === "Hide & Seek") assert.match(tag.subtitle[0].str, /Seekers/);
+    else assert.equal(tag.subtitle, undefined);
   }
   w.callbacks.playerCommand("p1", "/cp");
   w.callbacks.playerCommand("p1", "/cp something_unknown");
