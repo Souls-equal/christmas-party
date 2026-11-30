@@ -10,16 +10,20 @@ const ROUND = 8 * 60_000;
 const REVEAL_INTERVAL = 60_000;
 const REVEAL_DURATION = 4_000;
 const CLICK_RANGE = 3;
-const CONTACT_HORIZONTAL = 0.8;
-const CONTACT_VERTICAL = 1.8;
+const CAPTURE_RADIUS = 5;
+const FREEZE_MS = 10_000;
+const ROLE_TEXT_MS = 4_000;
+const MARKER_REFRESH_MS = 250;
 const players = new Map(); // id -> { role, updraft, snowdash }
-const arrows = new Map(); // seeker -> Set d'identifiants directionArrow
+const arrows = new Map(); // spectateur -> Set d'identifiants directionArrow
 let state = "waiting";
 let countdown = null;
 let endsAt = 0;
 let nextReveal = 0;
 let revealUntil = 0;
 let nextSidebar = 0;
+let nextMarkers = 0;
+let captureEnabledAt = 0;
 let reported = "";
 
 function inGame() { return currentVariation() === GAME.variation; }
@@ -42,6 +46,40 @@ function setNameTag(id, role) {
     ? { content: [{ str: safe("nom", () => api.getEntityName(id)) || String(id), style: { color: "red" } }] }
     : { content: [{ str: "", style: { color: "rgba(0, 0, 0, 0)" } }], backgroundColor: "rgba(0, 0, 0, 0)", healthbar: { display: "never" } };
   safe("nametag", () => api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", tag, true));
+}
+function saveOption(id, option) {
+  return safe("getClientOption", () => api.getClientOption(id, option));
+}
+function restoreOption(id, option, value) {
+  if (value === null || value === undefined) {
+    safe("reset " + option, () => api.setClientOptionToDefault(id, option));
+  } else safe("restore " + option, () => api.setClientOption(id, option, value));
+}
+function showRole(id, role, now) {
+  const p = players.get(id);
+  p.previousText = saveOption(id, "middleTextUpper");
+  p.textUntil = now + ROLE_TEXT_MS;
+  const text = [{ str: role === "seeker" ? "Seeker" : "Hider", style: { color: role === "seeker" ? "red" : "lightblue" } }];
+  safe("rôle", () => api.setClientOption(id, "middleTextUpper", text));
+}
+function clearRoleText(id, p) {
+  if (!p.textUntil) return;
+  restoreOption(id, "middleTextUpper", p.previousText);
+  p.textUntil = 0;
+}
+function freeze(id, now) {
+  const p = players.get(id);
+  p.freeze = { until: now + FREEZE_MS, speed: saveOption(id, "speedMultiplier"), jump: saveOption(id, "jumpAmount") };
+  safe("immobilisation", () => api.setClientOption(id, "speedMultiplier", 0));
+  safe("saut", () => api.setClientOption(id, "jumpAmount", 0));
+  safe("cécité", () => api.applyEffect(id, "Blindness", FREEZE_MS, {}));
+}
+function unfreeze(id, p, early) {
+  if (!p.freeze) return;
+  restoreOption(id, "speedMultiplier", p.freeze.speed);
+  restoreOption(id, "jumpAmount", p.freeze.jump);
+  if (early) safe("fin cécité", () => api.removeEffect(id, "Blindness"));
+  p.freeze = null;
 }
 function clearArrows() {
   for (const [viewer, ids] of arrows) {
@@ -86,8 +124,15 @@ function begin(now) {
   endsAt = now + ROUND;
   nextReveal = now + REVEAL_INTERVAL;
   revealUntil = 0;
-  for (const id of ids) setRole(id, id === chosen ? "seeker" : "hider", now);
-  tp(chosen);
+  captureEnabledAt = now + FREEZE_MS;
+  for (const id of ids) {
+    const role = id === chosen ? "seeker" : "hider";
+    setRole(id, role, now);
+    tp(id);
+    showRole(id, role, now);
+  }
+  freeze(chosen, now);
+  refreshMarkers(now);
   updateSidebar(now);
 }
 function wait(now, movePlayers, winner = null) {
@@ -97,21 +142,26 @@ function wait(now, movePlayers, winner = null) {
   revealUntil = 0;
   countdown = players.size >= 2 ? now + WAIT : null;
   for (const [id, p] of players) {
+    clearRoleText(id, p);
+    unfreeze(id, p, now < (p.freeze?.until || 0));
     p.role = "waiting";
     setNameTag(id, "waiting");
     if (movePlayers) tp(id);
   }
   updateSidebar(now);
 }
-function refreshReveal() {
+/* Un marqueur permanent par Seeker pour les Hiders, et des marqueurs
+ * temporaires des Hiders pour les Seekers pendant une révélation. */
+function refreshMarkers(now) {
   const wanted = new Map();
   for (const [viewer, player] of players) {
-    if (player.role !== "seeker") continue;
     const targets = new Map();
     for (const [target, other] of players) {
-      if (other.role !== "hider") continue;
+      const permanent = player.role === "hider" && other.role === "seeker";
+      const reveal = player.role === "seeker" && other.role === "hider" && now < revealUntil;
+      if (!permanent && !reveal) continue;
       const pos = safe("position", () => api.getPosition(target));
-      if (Array.isArray(pos)) targets.set("hide-seek-" + String(target), pos);
+      if (Array.isArray(pos)) targets.set("hide-seek-" + (permanent ? "seeker-" : "hider-") + String(target), pos);
     }
     wanted.set(viewer, targets);
   }
@@ -124,6 +174,7 @@ function refreshReveal() {
     if (!arrows.has(viewer)) arrows.set(viewer, new Set());
     arrows.get(viewer).add(id);
   }
+  nextMarkers = now + MARKER_REFRESH_MS;
 }
 function grant(id, name) {
   const display = name === "Updraft" ? "Saut givré" : "Ruée de neige";
@@ -133,11 +184,12 @@ function grant(id, name) {
 function capture(seeker, hider, now) {
   if (state !== "playing" || players.get(seeker)?.role !== "seeker" || players.get(hider)?.role !== "hider") return false;
   if (now >= endsAt) { wait(now, true, "Hiders"); return false; }
+  if (now < captureEnabledAt) return false;
   setRole(hider, "seeker", now);
   tp(hider);
   if (count("hider") === 0) wait(now, true, "Seekers");
   else {
-    if (revealUntil > now) refreshReveal();
+    refreshMarkers(now);
     updateSidebar(now);
   }
   return true;
@@ -161,6 +213,7 @@ export function collision(a, b) {
   if (!capture(a, b, now)) capture(b, a, now);
 }
 function proximity(now) {
+  if (now < captureEnabledAt) return;
   const seekers = [...players].filter(([, p]) => p.role === "seeker").map(([id]) => id);
   const hiders = [...players].filter(([, p]) => p.role === "hider").map(([id]) => id);
   for (const a of seekers) for (const b of hiders) {
@@ -168,8 +221,8 @@ function proximity(now) {
     const pair = positions(a, b);
     if (!pair) continue;
     const [p, q] = pair;
-    const dx = p[0] - q[0], dz = p[2] - q[2];
-    if (dx * dx + dz * dz <= CONTACT_HORIZONTAL * CONTACT_HORIZONTAL && Math.abs(p[1] - q[1]) < CONTACT_VERTICAL) capture(a, b, now);
+    const dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
+    if (dx * dx + dy * dy + dz * dz <= CAPTURE_RADIUS * CAPTURE_RADIUS) capture(a, b, now);
   }
 }
 export function join(id) {
@@ -178,7 +231,7 @@ export function join(id) {
   players.set(id, { role: "waiting", updraft: 0, snowdash: 0 });
   if (state === "playing") {
     setRole(id, "seeker", now);
-    if (revealUntil > now) refreshReveal();
+    refreshMarkers(now);
   } else {
     setNameTag(id, "waiting");
     if (players.size >= 2 && countdown === null) countdown = now + WAIT;
@@ -187,9 +240,12 @@ export function join(id) {
 }
 export function leave(id) {
   if (!inGame() || !players.has(id)) return;
+  const now = Date.now();
+  const player = players.get(id);
+  clearRoleText(id, player);
+  unfreeze(id, player, now < (player.freeze?.until || 0));
   safe("réinitialisation nametag", () => api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", null, true));
   players.delete(id);
-  const now = Date.now();
   if (state === "playing") {
     if (players.size < 2) { wait(now, true); return; }
     if (count("hider") === 0) { wait(now, true, "Seekers"); return; }
@@ -200,13 +256,17 @@ export function leave(id) {
       tp(chosen);
       if (count("hider") === 0) { wait(now, true); return; }
     }
-    if (revealUntil > now) refreshReveal();
+    refreshMarkers(now);
   } else if (players.size < 2) countdown = null;
   updateSidebar(now);
 }
 export function tick() {
   if (!inGame()) return;
   const now = Date.now();
+  for (const [id, p] of players) {
+    if (p.textUntil && now >= p.textUntil) clearRoleText(id, p);
+    if (p.freeze && now >= p.freeze.until) unfreeze(id, p, false);
+  }
   if (state === "waiting") {
     if (countdown !== null && now >= countdown) begin(now);
   } else {
@@ -222,11 +282,14 @@ export function tick() {
     if (now >= nextReveal) {
       revealUntil = now + REVEAL_DURATION;
       nextReveal = now + REVEAL_INTERVAL;
-      refreshReveal();
+      for (const [id, p] of players) if (p.role === "hider") {
+        safe("alerte révélation", () => api.sendMessage(id, "Ta cachette est révélée !"));
+      }
+      refreshMarkers(now);
     } else if (revealUntil && now >= revealUntil) {
-      clearArrows();
       revealUntil = 0;
-    } else if (revealUntil && now >= nextSidebar) refreshReveal();
+      refreshMarkers(now);
+    } else if (now >= nextMarkers) refreshMarkers(now);
   }
   if (now >= nextSidebar) updateSidebar(now);
 }

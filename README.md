@@ -101,13 +101,19 @@ variation sont configurés dans `src/config.js` :
 ### Hide & Seek
 
 Arrivée en `[1130, 1028, 1097]`. Dès deux joueurs : 30 secondes d'attente,
-puis un Seeker et des Hiders, pour 8 minutes maximum. Un clic à 3 blocs ou
-un contact convertit le Hider et le renvoie au canapé. Les arrivées en cours
-sont Seekers ; tous les Hiders trouvés ou la fin du temps terminent la manche.
-Les Seekers ont un nametag rouge ; ceux des Hiders et des joueurs en attente
-sont masqués. La sidebar indique le camp. Les Hiders peuvent se cacher pendant
-l'attente. Les objets arrivent selon les intervalles de chaque rôle. Toutes les minutes, les Seekers voient les Hiders
-pendant 4 secondes, sans distance. Une nouvelle manche suit l'attente.
+puis tous sont téléportés au canapé et voient leur rôle pendant 4 secondes :
+Seeker en rouge, Hider en bleu clair. Le Seeker est immobilisé et aveuglé
+pendant 10 secondes ; aucune capture n'est possible pendant ce délai pour
+laisser les Hiders se cacher. La manche dure 8 minutes maximum. Tous les
+Hiders à 5 blocs ou moins d'un Seeker sont automatiquement convertis et
+renvoyés au canapé ; le clic proche et le contact restent possibles. Les
+arrivées en cours sont Seekers ; tous les Hiders trouvés ou la fin du temps
+terminent la manche. Les Seekers ont un nametag rouge ; ceux des Hiders et
+des joueurs en attente sont masqués. La sidebar indique le camp. Les Hiders
+voient en permanence un marqueur pour chaque Seeker. Toutes les minutes, les
+Seekers voient les Hiders pendant 4 secondes, sans distance ; chaque Hider
+est averti. Les objets arrivent selon les intervalles de chaque rôle. Une
+nouvelle manche suit l'attente.
 
 Tous les joueurs sont en `peacefuladventure` et l'inventaire complet est fermé
 partout (la barre d'objets reste utilisable). Les autres mini-jeux n'ont pas
@@ -149,4 +155,6 @@ NPC : `api.attemptSpawnMob`, `api.getMobIds`, `api.getEntityType`,
 `api.getEntityName`, `api.getPosition`, `api.setMobAiState`.
 
 Hide & Seek : `api.setPlayerGamemode`, `api.giveItem`, `api.getPosition`,
-`api.setDirectionArrow`, `api.clearDirectionArrow` et `RightInfoText`.
+`api.setDirectionArrow`, `api.clearDirectionArrow`, `api.applyEffect`,
+`api.removeEffect`, les client options `speedMultiplier`, `jumpAmount`,
+`middleTextUpper` et `RightInfoText`.

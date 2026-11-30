@@ -41,6 +41,8 @@ export function createWorld(existingMobs = new Map()) {
     clearInventoryCalls: [],
     failClearFor: new Set(),
     arrows: new Map(),
+    effects: [],
+    removedEffects: [],
     clientOptions: [], // [playerId, option, value]
   };
 
@@ -131,6 +133,17 @@ export function createWorld(existingMobs = new Map()) {
       state.arrows.set(playerId + ":" + id, { playerId, id, pos: Array.from(pos), text, showDistance, style });
     },
     clearDirectionArrow(playerId, id) { state.arrows.delete(playerId + ":" + id); },
+    getClientOption(playerId, option) {
+      const options = state.clientOptions.filter(([id, key]) => id === playerId && key === option);
+      if (options.length) return options.at(-1)[2];
+      return option === "speedMultiplier" ? 1 : option === "jumpAmount" ? 8 : "";
+    },
+    setClientOptionToDefault(playerId, option) {
+      const value = option === "speedMultiplier" ? 1 : option === "jumpAmount" ? 8 : "";
+      state.clientOptions.push([playerId, option, value]);
+    },
+    applyEffect(playerId, name, duration, opts) { state.effects.push({ playerId, name, duration, opts }); },
+    removeEffect(playerId, name) { state.removedEffects.push([playerId, name]); },
     setClientOption(playerId, option, value) {
       if (option === "rightInfoText") throw new Error("Option invalide : utiliser RightInfoText");
       state.clientOptions.push([playerId, option, value]);

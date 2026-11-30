@@ -66,6 +66,9 @@ test("la sidebar indique le camp pendant l'attente, la manche et après capture"
   w.advance(30_000);
   assert.match(w.option("p1", "RightInfoText"), /Camp : Seeker/);
   assert.match(w.option("p2", "RightInfoText"), /Camp : Hider/);
+  w.setPosition("p2", [1160, 1028, 1097]);
+  w.setPosition("p3", [1165, 1028, 1097]);
+  w.advance(10_000);
   w.setPosition("p2", [1132, 1028, 1097]);
   w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
   assert.match(w.option("p2", "RightInfoText"), /Camp : Seeker/);
