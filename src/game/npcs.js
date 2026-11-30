@@ -2,14 +2,25 @@
  * docs/api-reference, docs/mob-settings et docs/callbacks de Bloxd. */
 import { MINIGAMES, PORTAL_COOLDOWN_MS, SPAWN_VARIATION } from "../config.js";
 import * as portals from "./portals.js";
+import { C, text } from "./ui.js";
 
 const npcIds = new Map(); // id du mini-jeu -> id d'entité
 const lastClick = new Map();
 let ticks = 0;
 
-function configure(id) {
+function configure(id, game) {
   // L'état disabled maintenu évite que le NPC marche ou attaque.
   api.setMobAiState(id, "disabled", null, { hold: true });
+  // Styling the label must never stop NPC recovery or matchmaking.
+  const colors = [C.ice, C.mint, C.gold, C.coral, C.bronze, C.ice];
+  const color = colors[MINIGAMES.findIndex((entry) => entry.id === game.id)] || C.gold;
+  try {
+    api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", {
+      content: [text(game.title, color, true)], subtitle: [text("Tap or click to join", C.snow)],
+      backgroundColor: "rgba(12, 31, 48, 0.85)", healthbar: { display: "never" },
+    }, true);
+  } catch (_) {}
+
 }
 
 /** Retrouve les NPC déjà présents après rechargement, puis crée les manquants.
@@ -40,7 +51,7 @@ export function ensure() {
       if (id == null) continue;
     }
     npcIds.set(game.id, id);
-    configure(id);
+    configure(id, game);
   }
 }
 

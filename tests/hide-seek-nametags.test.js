@@ -73,5 +73,5 @@ test("les autres variations ne changent pas les nametags", () => {
   const w = createWorld();
   w.addPlayer("p1", "Alice");
   w.callbacks.onPlayerJoin("p1");
-  assert.equal(w.state.entitySettingCalls.length, 0);
+  assert.equal(w.state.entitySettingCalls.filter((call) => call.targetId === "p1").length, 0);
 });

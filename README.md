@@ -1,181 +1,120 @@
 # Christmas Party
 
-Un spawn, des NPC, des mini-jeux — et un classement qui voyage tout seul
-d'un lobby à l'autre, porté par les joueurs eux-mêmes.
+Christmas Party is a Bloxd.io World Code project with a shared spawn, NPC
+mini-game selection, Hide & Seek, Snowball Fight, and a leaderboard that
+travels between lobbies with the players.
 
-Ce dépôt contient le **backend** du jeu pour Bloxd.io (World Code) : le
-système de sélection par NPC et variations, le leaderboard « virus-like »
-et les mini-jeux Hide & Seek et Snowball Fight.
+## How it works
 
-## Reformulation du concept
+Players enter the `default` variation at `[56.5, 140, 82.5]` and click an NPC
+to join its mini-game variation. Each player has one personal score. Each
+lobby keeps its own top 20, and each player carries a copy of the best top 20
+it has encountered. When a player joins a lobby or changes score, those lists
+and the player's own score are merged and saved to both databases. Players
+sync before changing variations, spreading the leaderboard without a central
+server. The merged top is displayed on every arrival, with no placeholder
+players.
 
-Voici le concept, reformulé pour vérifier qu'on est d'accord :
+| Data | Database | Key |
+| --- | --- | --- |
+| Personal score | Player | `cp.score` |
+| Carried top 20 | Player | `cp.top` |
+| Local top 20 | Lobby | `cp.top20` |
 
-1. **Un spawn, des NPC.** Tous les joueurs arrivent dans `default` en
-   `[56.5, 140, 82.5]`. Un clic sur un NPC envoie vers la variation du
-   mini-jeu choisi. Hide & Seek et Snowball Fight sont implémentés.
+## Mini-games
 
-2. **Un seul score par joueur.** Chaque joueur n'a qu'une valeur personnelle
-   sauvegardée : son score (`playerDbValue`, clé `cp.score`).
+| NPC / mini-game | Variation | Status |
+| --- | --- | --- |
+| Snowball Fight | `snowball_fight` | Playable |
+| Christmas Parkour | `christmas_parkour` | Not implemented yet |
+| Ice Floor | `ice_floor` | Not implemented yet |
+| Gift Rain | `gift_rain` | Not implemented yet |
+| Gift Factory | `gift_factory` | Not implemented yet |
+| Hide & Seek | `hide_seek` | Playable |
 
-3. **Le classement voyage avec les joueurs (le « virus »).** Il n'y a pas de
-   serveur central de classement. À la place :
-   - chaque joueur transporte le top 20 qu'il connaît dans sa base
-     (`playerDbValue`, clé `cp.top`) ;
-   - chaque lobby garde son propre top 20 (`lobbyDbValue`, clé `cp.top20`) ;
-   - à chaque arrivée dans un lobby, le joueur fusionne le top du lobby, le
-     top qu'il transporte et son propre score, puis réécrit le résultat aux
-     deux endroits. Le lobby est « contaminé », et le joueur repart avec la
-     version la plus fraîche ;
-   - avant de rejoindre un mini-jeu, le joueur resynchronise une dernière fois :
-     il apporte le top du spawn dans le lobby du mini-jeu.
-
-   Résultat : les champions d'un lobby se répandent dans tous les lobbies
-   visités par les joueurs, sans qu'aucune donnée centrale ne soit nécessaire.
-   C'est indispensable parce que la base du lobby est propre à chaque lobby
-   (chaque variation a la sienne), alors que la base du joueur est partagée
-   entre toutes les variations du jeu : le joueur est le seul pont.
-
-4. **À l'arrivée, on voit le top 20.** Quand un joueur entre dans un lobby
-   (spawn ou mini-jeu), le top 20 fusionné lui est affiché.
-
-## Architecture
-
-```
-src/
-  config.js               Tout ce qui dépend du décor : spawn, mini-jeux,
-                          positions des NPC et clés de base.
-  core/
-    leaderboard.js        Fonctions pures du top 20 (fusion, tri, pack/unpack).
-    portals.js            Fonctions pures : quelle plaque, quel mini-jeu,
-                          quel point d'arrivée.
-  game/
-    virus.js              La synchronisation virus-like (parle à `api`).
-    npcs.js               Création et interaction des six NPC.
-    hideSeek.js           Manches, rôles, objets et révélations.
-    snowballFight.js      Manches, vies et spectateurs de Snowball Fight.
-    portals.js            Les envois vers les variations (parle à `api`).
-    commands.js           Les commandes de test `/cp ...`.
-  worldCode.js            Point d'entrée : les callbacks du moteur.
-tools/build-world-code.mjs  Assemble `src/` en `world-code/worldCode.js`.
-world-code/worldCode.js     Le fichier à coller dans Bloxd (F8). Généré, ne
-                          jamais l'éditer à la main.
-tests/                    Tests unitaires + bout en bout du bundle (vm).
-```
-
-## API publique (Code Blocks et futurs mini-jeux)
-
-```js
-ChristmasParty.enter(playerId, "snowball_fight")   // envoie dans un mini-jeu
-ChristmasParty.enterSpawn(playerId)      // retour au spawn
-ChristmasParty.addScore(playerId, 10)    // ajoute des points (+ resync virus)
-ChristmasParty.setScore(playerId, 120)   // définit le score (+ resync virus)
-ChristmasParty.getScore(playerId)        // score personnel
-ChristmasParty.sync(playerId)            // resynchronise, renvoie le top 20
-ChristmasParty.top(playerId)             // resynchronise et affiche le top 20
-ChristmasParty.currentVariation()        // "default", "snowball_fight", ...
-```
-
-## Commandes de test
-
-```
-/cp spawn       retour au spawn
-/cp <mini-jeu>  envoi dans un mini-jeu (ex. /cp snowball_fight)
-/cp top         resynchronise et affiche le top 20
-/cp score       affiche son score et sa place
-```
-
-## Mettre en jeu
-
-Les NPC sont créés dans `default` aux coordonnées fournies. Leur nom et leur
-variation sont configurés dans `src/config.js` :
-
-| Mini-jeu | ID / variation |
-| --- | --- |
-| Snowball Fight | `snowball_fight` |
-| Christmas Parkour | `christmas_parkour` |
-| Ice Floor | `ice_floor` |
-| Gift Rain | `gift_rain` |
-| Gift Factory | `gift_factory` |
-| Hide & Seek | `hide_seek` |
+NPC locations and variation names live in `src/config.js`. The four games
+marked as not implemented can be entered but have no configured spawn or rules.
+`/cp spawn` returns players to the hub.
 
 ### Snowball Fight
 
-Spawn `[-878, 1052, 1057]`, mode `survivaladventure`. Chaque combattant
-reçoit un Snowball Launcher (tirs illimités) et les dégâts des boules sont
-triplés. Dès deux joueurs, la manche démarre après 30 secondes. Chaque mort
-par boule coûte une vie sur trois ; les autres morts ne retirent pas de vie.
-Après la troisième, le joueur devient spectateur ; le dernier joueur encore
-en lice gagne. Les arrivées tardives attendent la prochaine manche en
-spectateur. Les joueurs réapparaissent automatiquement au spawn ; les vies et
-l'équipement sont réinitialisés au début de la manche suivante. Une sidebar
-minimale montre les vies ou le statut spectateur. Le classement n'est pas
-modifié tant qu'aucun barème n'est défini.
-
-Le lanceur et l'identification exacte de ses projectiles dans les callbacks,
-le respawn automatique et la caméra spectateur restent à vérifier en jeu.
+Spawn: `[-878, 1052, 1057]`. Players use `survivaladventure` and receive one
+Snowball Launcher. Snowball damage is tripled. When at least two players are
+present, the round starts after 30 seconds. Players have three lives; a death
+from a snowball costs one life. Other deaths do not cost a life. Players
+respawn automatically; after the third snowball death they spectate. Late
+arrivals spectate until the next round. The last remaining player wins, and
+lives and equipment reset when the next round starts.
 
 ### Hide & Seek
 
-Arrivée en `[1130, 1028, 1097]`. Dès deux joueurs : 30 secondes d'attente,
-puis tous sont téléportés au canapé et voient leur rôle pendant 4 secondes :
-Seeker en rouge, Hider en bleu clair. Le Seeker est immobilisé et aveuglé
-pendant 10 secondes ; aucune capture n'est possible pendant ce délai pour
-laisser les Hiders se cacher. La manche dure 8 minutes maximum. Tous les
-Hiders à 5 blocs ou moins d'un Seeker sont automatiquement convertis et
-renvoyés au canapé ; le clic proche et le contact restent possibles. Les
-arrivées en cours sont Seekers ; tous les Hiders trouvés ou la fin du temps
-terminent la manche. Les Seekers ont un nametag rouge ; ceux des Hiders et
-des joueurs en attente sont masqués. La sidebar indique le camp. Les Hiders
-voient en permanence un marqueur pour chaque Seeker. Toutes les minutes, les
-Seekers voient les Hiders pendant 4 secondes, sans distance ; chaque Hider
-est averti. Les objets arrivent selon les intervalles de chaque rôle. Une
-nouvelle manche suit l'attente.
+Spawn: `[1130, 1028, 1097]`. At least two players are needed, followed by a
+30-second countdown. Everyone returns to the couch and sees their role for
+four seconds: Seeker in red or Hider in light blue. The Seeker is blind and
+immobilized for 10 seconds; capture is disabled during that time. Hiders
+within five blocks of a Seeker are automatically caught, become Seekers, and
+return to the couch. Close clicks and contact also work. Late arrivals become
+Seekers. A round ends after eight minutes or when all Hiders are caught.
 
-Dans Hide & Seek et les autres variations hors Snowball Fight, les joueurs sont
-en `peacefuladventure`. L'inventaire complet est fermé partout (la barre
-d'objets reste utilisable). Les autres mini-jeux n'ont pas
-encore de point d'arrivée ni de règles. `/cp spawn` permet le retour. Aucun
-point n'est attribué tant que le barème n'a pas été défini. L'inventaire est
-vidé à chaque arrivée dans un lobby, notamment après un changement de
-variation ; il n'est pas vidé à la fin d'une manche.
+Seekers have red nametags; Hider and waiting-player nametags are hidden.
+Hiders continuously see markers for every Seeker. Every minute, Seekers see
+Hider markers for four seconds without distance, and Hiders are warned.
+Seekers receive Updraft every 15 seconds and Snowdash every 8 seconds; Hiders
+receive them every 30 and 10 seconds respectively.
 
-Lancer `npm run build`, puis coller `world-code/worldCode.js` dans le World Code
-(F8). La création, le ciblage et le maintien des NPC doivent être vérifiés en jeu.
+Outside Snowball Fight, players use `peacefuladventure`. The full inventory is
+closed everywhere while the hotbar remains available. Inventory is cleared on
+every lobby arrival, including variation changes, not at the end of a round.
+No points are awarded until a scoring system is defined.
 
-## Développement
+## Interface
+
+Player-facing messages, NPC labels and instructions are in English. Sidebars,
+round notices, role text and leaderboard messages use a shared festive palette
+with Bloxd `CustomTextStyling`; the role colors remain red and light blue.
+The item display name and description and the variation title are plain strings
+because those API fields do not accept `CustomTextStyling`. The styling helpers
+are in `src/game/ui.js`.
+
+## Commands
+
+```text
+/cp spawn        Return to the hub
+/cp <game>       Join a game, e.g. /cp snowball_fight
+/cp top          Sync and show the top 20
+/cp score        Show your score and rank
+```
+
+## Public API
+
+```js
+ChristmasParty.enter(playerId, "snowball_fight") // join a mini-game
+ChristmasParty.enterSpawn(playerId)              // return to the hub
+ChristmasParty.addScore(playerId, 10)            // add points and sync
+ChristmasParty.setScore(playerId, 120)           // set score and sync
+ChristmasParty.getScore(playerId)                // personal score
+ChristmasParty.sync(playerId)                    // sync and return top 20
+ChristmasParty.top(playerId)                     // sync and show top 20
+ChristmasParty.currentVariation()                // current variation name
+```
+
+## Development and deployment
 
 ```sh
 npm install
-npm run build   # régénère world-code/worldCode.js
-npm run check   # vérifie que le bundle est à jour + syntaxe de src/
-npm test        # tests unitaires et bout en bout
+npm run build   # regenerate world-code/worldCode.js
+npm run check   # check the bundle and source syntax
+npm test        # unit and end-to-end tests
 ```
 
-## API Bloxd utilisées (vérifiées dans la doc officielle)
+Edit `src/`, not the generated bundle. After building, paste
+`world-code/worldCode.js` into Bloxd's World Code editor (F8). `src/core/`
+contains pure leaderboard and portal logic; `src/game/` contains game logic,
+UI and API integrations; `src/worldCode.js` wraps engine callbacks; and
+`tests/` exercises the generated bundle with a simulated Bloxd API.
 
-| Appel | Rôle |
-|---|---|
-| `api.getVariation()` | variation courante (`"default"` = spawn) |
-| `api.matchmakeToVariation(playerId, varname)` | envoi vers une variation |
-| `api.getPlayerDbValue` / `setPlayerDbValue` | score + top transporté |
-| `api.getLobbyDbValue` / `setLobbyDbValue` | top 20 du lobby |
-| `api.getPlayerDbId(playerId)` | identifiant permanent (clé du top) |
-| `api.getEntityName(playerId)` | pseudo affiché dans le top |
-| `api.setPosition` | point d'arrivée dans la variation |
-| `api.setClientOption(playerId, "customVariationTitle", …)` | titre de la variation |
-| `api.sendMessage` | affichage du top en texte brut |
-
-Callbacks : `tick`, `onPlayerJoin`, `onPlayerLeave`, `onBlockStandStart`,
-`onPlayerClick`, `onEntityCollision`, `onPlayerDamagingMob`, `playerCommand`.
-
-NPC : `api.attemptSpawnMob`, `api.getMobIds`, `api.getEntityType`,
-`api.getEntityName`, `api.getPosition`, `api.setMobAiState`.
-
-Snowball Fight : `api.setPlayerGamemode`, `api.giveItem`, `api.isAlive`,
-`api.setHealth`, `api.setClientOption` et `api.setTargetedPlayerSettingForEveryone`.
-
-Hide & Seek : `api.setPlayerGamemode`, `api.giveItem`, `api.getPosition`,
-`api.setDirectionArrow`, `api.clearDirectionArrow`, `api.applyEffect`,
-`api.removeEffect`, les client options `speedMultiplier`, `jumpAmount`,
-`middleTextUpper` et `RightInfoText`.
+The official [Bloxd API documentation](https://bloxd.io/docs/) is the source
+of truth for calls, options and callbacks. The actual in-game appearance,
+NPC targeting, Snowball Launcher projectile attribution and infinite firing,
+respawning, spectator camera, Hide & Seek blindness, movement and markers
+still need verification in Bloxd; automated tests cannot simulate its engine.

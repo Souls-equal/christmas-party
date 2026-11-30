@@ -30,6 +30,7 @@
 
 import { LOBBY_TOP_KEY, PLAYER_SCORE_KEY, PLAYER_TOP_KEY } from "../config.js";
 import { mergeTop, normalizeScore, packTop, rankOf, unpackTop } from "../core/leaderboard.js";
+import { C, icon, text } from "./ui.js";
 
 /* ------------------------------------------------------------ lectures db */
 
@@ -141,28 +142,30 @@ export function addScore(playerId, delta) {
 
 /* ------------------------------------------------------------- affichage */
 
-/** Affiche le top en texte brut dans le chat (backend seulement, pas de
- * panneau stylé pour l'instant). */
+/** Show the actual top twenty, without adding placeholder players. */
 export function showTop(playerId, top) {
   const list = Array.isArray(top) ? top : syncPlayer(playerId);
   try {
+    api.sendMessage(playerId, [icon("fa-solid fa-trophy", C.gold), text("  CHRISTMAS PARTY  ", C.gold, true), text("|  Top 20", C.ice, true)]);
     if (list.length === 0) {
-      api.sendMessage(playerId, "Top 20 : personne pour le moment.");
+      api.sendMessage(playerId, [text("No scores yet. Be the first!", C.muted)]);
       return;
     }
-    api.sendMessage(playerId, "Top 20 :");
     for (let i = 0; i < list.length; i++) {
-      api.sendMessage(playerId, (i + 1) + ". " + list[i].name + " - " + list[i].score);
+      const rankColor = [C.gold, C.silver, C.bronze][i] || C.ice;
+      api.sendMessage(playerId, [text((i + 1) + ". ", rankColor, true), text(list[i].name, C.snow, true), text(" - ", C.muted), text(list[i].score, C.mint, true)]);
     }
   } catch (_) {}
 }
 
-/** Affiche le score personnel du joueur et sa place dans le top. */
+/** Show the player's score and their position when present in the top. */
 export function showScore(playerId) {
   const top = syncPlayer(playerId);
   const score = getScore(playerId);
   const rank = rankOf(top, playerKey(playerId));
   try {
-    api.sendMessage(playerId, "Ton score : " + score + (rank > 0 ? " (place " + rank + " du top 20)" : ""));
+    const message = [icon("fa-solid fa-star", C.gold), text("  Your score: ", C.snow), text(score, C.mint, true)];
+    if (rank > 0) message.push(text("  |  Top 20 rank: ", C.muted), text("#" + rank, C.gold, true));
+    api.sendMessage(playerId, message);
   } catch (_) {}
 }

@@ -2,6 +2,7 @@
  * Délais traités dans tick ; API et callbacks : bloxd.io/docs. */
 import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
+import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("snowball_fight");
 const WAIT = 30_000;
@@ -11,6 +12,7 @@ const players = new Map();
 const roundRecords = new Map();
 let phase = "waiting";
 let countdown = null;
+let nextSidebar = 0;
 let reported = "";
 
 function inGame() { return currentVariation() === GAME.variation; }
@@ -39,9 +41,18 @@ function announce(id, text) { safe("message", () => api.sendMessage(id, text)); 
 function living() { return [...players].filter(([, p]) => p.role === "active").map(([id]) => id); }
 function sidebar() {
   for (const [id, p] of players) {
-    const details = p.role === "spectator" ? "Spectateur" : "Vies : " + p.lives;
-    opt(id, "RightInfoText", "Snowball Fight\n" + details + (phase === "waiting" ? "\nEn attente" : ""));
+    const panel = title("SNOWBALL FIGHT", "Snowball");
+    if (p.role === "spectator") panel.push(text("Spectator", C.ice, true));
+    else panel.push(text("Lives: ", C.muted), text(p.lives + " / " + LIVES, p.lives === 1 ? C.coral : C.mint, true));
+    if (phase === "waiting") {
+      panel.push(text("\n", C.snow));
+      if (countdown === null) panel.push(text("Waiting for 2 players", C.muted));
+      else if (Date.now() >= countdown) panel.push(text("Starting soon", C.gold, true));
+      else panel.push(text("Starts in: ", C.muted), text(Math.ceil((countdown - Date.now()) / 1000) + "s", C.gold, true));
+    }
+    opt(id, "RightInfoText", panel);
   }
+  nextSidebar = Date.now() + 1_000;
 }
 function spectator(id, p) {
   if (!p.spectating) {
@@ -76,8 +87,8 @@ function schedule(now) { countdown = players.size >= 2 ? now + WAIT : null; }
 function finish(now) {
   const survivors = living();
   if (survivors.length === 1) {
-    const name = safe("nom", () => api.getEntityName(survivors[0])) || "Joueur";
-    for (const id of players.keys()) announce(id, name + " gagne !");
+    const name = safe("nom", () => api.getEntityName(survivors[0])) || "Player";
+    for (const id of players.keys()) announce(id, notice("fa-solid fa-trophy", "WINNER", name + " wins!", C.gold));
   }
   phase = "waiting";
   roundRecords.clear();
@@ -171,9 +182,9 @@ export function killed(attacker, victim, item) {
     p.lives--;
     if (p.lives <= 0) {
       p.role = "spectator";
-      announce(victim, "Éliminé !");
+      announce(victim, notice("Frozen", "ELIMINATED", "You are now spectating.", C.coral));
       if (living().length <= 1) finish(Date.now());
-    } else announce(victim, "Vies : " + p.lives);
+    } else announce(victim, notice("Pixelated Heart", "LIFE LOST", p.lives + (p.lives === 1 ? " life left." : " lives left."), C.coral));
     sidebar();
   }
   return "keepInventory";
@@ -201,4 +212,5 @@ export function tick() {
   }
   refreshSpectators();
   if (phase === "waiting" && countdown !== null && Date.now() >= countdown) begin(Date.now());
+  if (phase === "waiting" && Date.now() >= nextSidebar) sidebar();
 }

@@ -19,6 +19,14 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const BUNDLE = path.join(ROOT, "world-code", "worldCode.js");
 
+/** Plain visible text for assertions, while retaining the original rich payload. */
+export function visibleText(value) {
+  if (Array.isArray(value)) return value.map(visibleText).join("");
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  if (value && typeof value.str === "string") return value.str;
+  return "";
+}
+
 /** Un monde Bloxd minimal pour le backend Christmas Party. */
 export function createWorld(existingMobs = new Map()) {
   const state = {
@@ -151,10 +159,10 @@ export function createWorld(existingMobs = new Map()) {
       state.clientOptions.push([playerId, option, value]);
     },
     sendMessage(playerId, message) {
-      state.messages.push([playerId, String(message)]);
+      state.messages.push([playerId, message]);
     },
     broadcastMessage(message) {
-      state.messages.push(["*", String(message)]);
+      state.messages.push(["*", message]);
     },
   };
 
@@ -212,7 +220,7 @@ export function createWorld(existingMobs = new Map()) {
     text(playerId) {
       return state.messages
         .filter(([id]) => id === playerId)
-        .map(([, message]) => message)
+        .map(([, message]) => visibleText(message))
         .join("\n");
     },
 

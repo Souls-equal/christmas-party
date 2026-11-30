@@ -3,6 +3,7 @@
  * Horloges en millisecondes, traitées par tick ; aucun timer natif. */
 import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
+import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("hide_seek");
 const WAIT = 30_000;
@@ -59,8 +60,8 @@ function showRole(id, role, now) {
   const p = players.get(id);
   p.previousText = saveOption(id, "middleTextUpper");
   p.textUntil = now + ROLE_TEXT_MS;
-  const text = [{ str: role === "seeker" ? "Seeker" : "Hider", style: { color: role === "seeker" ? "red" : "lightblue" } }];
-  safe("rôle", () => api.setClientOption(id, "middleTextUpper", text));
+  const roleText = [text(role === "seeker" ? "Seeker" : "Hider", role === "seeker" ? C.seeker : C.hider, true)];
+  safe("rôle", () => api.setClientOption(id, "middleTextUpper", roleText));
 }
 function clearRoleText(id, p) {
   if (!p.textUntil) return;
@@ -104,14 +105,17 @@ function updateSidebar(now) {
   const remain = state === "playing" ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
   const timer = Math.floor(remain / 60) + ":" + String(remain % 60).padStart(2, "0");
   for (const [id, player] of players) {
-    let text;
+    const panel = title("HIDE & SEEK", "Frozen");
     if (state === "playing") {
-      text = "Hide & Seek\nCamp : " + (player.role === "seeker" ? "Seeker" : "Hider") +
-        "\nHiders : " + count("hider") + "\n" + timer;
+      panel.push(text("Role: ", C.muted), text(player.role === "seeker" ? "Seeker" : "Hider", player.role === "seeker" ? C.seeker : C.hider, true),
+        text("\nHiders left: ", C.muted), text(count("hider"), C.mint, true),
+        text("\nTime left: ", C.muted), text(timer, C.gold, true));
     } else {
-      text = "Hide & Seek\nCamp : En attente\n" + (countdown === null ? "2 joueurs minimum" : "Départ : " + Math.max(0, Math.ceil((countdown - now) / 1000)) + "s");
+      panel.push(text("Role: ", C.muted), text("Waiting", C.ice, true), text("\n", C.snow));
+      if (countdown === null) panel.push(text("Waiting for 2 players", C.muted));
+      else panel.push(text("Starts in: ", C.muted), text(Math.max(0, Math.ceil((countdown - now) / 1000)) + "s", C.gold, true));
     }
-    safe("sidebar", () => api.setClientOption(id, "RightInfoText", text));
+    safe("sidebar", () => api.setClientOption(id, "RightInfoText", panel));
   }
   nextSidebar = now + 1_000;
 }
@@ -136,7 +140,7 @@ function begin(now) {
   updateSidebar(now);
 }
 function wait(now, movePlayers, winner = null) {
-  if (winner) for (const id of players.keys()) safe("result", () => api.sendMessage(id, winner + " gagnent."));
+  if (winner) for (const id of players.keys()) safe("result", () => api.sendMessage(id, notice("fa-solid fa-trophy", "ROUND OVER", winner + " win!", C.gold)));
   clearArrows();
   state = "waiting";
   revealUntil = 0;
@@ -170,15 +174,15 @@ function refreshMarkers(now) {
   }
   arrows.clear();
   for (const [viewer, targets] of wanted) for (const [id, pos] of targets) {
-    safe("setDirectionArrow", () => api.setDirectionArrow(viewer, id, pos, null, false, null));
+    safe("setDirectionArrow", () => api.setDirectionArrow(viewer, id, pos, null, false, { color: id.startsWith("hide-seek-seeker-") ? C.seeker : C.hider }));
     if (!arrows.has(viewer)) arrows.set(viewer, new Set());
     arrows.get(viewer).add(id);
   }
   nextMarkers = now + MARKER_REFRESH_MS;
 }
 function grant(id, name) {
-  const display = name === "Updraft" ? "Saut givré" : "Ruée de neige";
-  const description = name === "Updraft" ? "Propulse-toi en l'air." : "Fonce rapidement.";
+  const display = name === "Updraft" ? "Frosty Leap" : "Snow Dash";
+  const description = name === "Updraft" ? "Launch yourself into the air." : "Dash forward in a burst of snow.";
   safe("giveItem", () => api.giveItem(id, name, 1, { customDisplayName: display, customDescription: description }));
 }
 function capture(seeker, hider, now) {
@@ -186,6 +190,7 @@ function capture(seeker, hider, now) {
   if (now >= endsAt) { wait(now, true, "Hiders"); return false; }
   if (now < captureEnabledAt) return false;
   setRole(hider, "seeker", now);
+  safe("capture notice", () => api.sendMessage(hider, notice("fa-solid fa-crosshairs", "FOUND", "You are now a Seeker!", C.coral)));
   tp(hider);
   if (count("hider") === 0) wait(now, true, "Seekers");
   else {
@@ -283,7 +288,7 @@ export function tick() {
       revealUntil = now + REVEAL_DURATION;
       nextReveal = now + REVEAL_INTERVAL;
       for (const [id, p] of players) if (p.role === "hider") {
-        safe("alerte révélation", () => api.sendMessage(id, "Ta cachette est révélée !"));
+        safe("alerte révélation", () => api.sendMessage(id, notice("fa-solid fa-eye", "REVEALED", "Seekers can see your position for 4 seconds!", C.coral)));
       }
       refreshMarkers(now);
     } else if (revealUntil && now >= revealUntil) {

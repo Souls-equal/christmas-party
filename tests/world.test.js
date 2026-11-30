@@ -164,10 +164,10 @@ test("commands : /cp snowball_fight, /cp spawn, /cp top, /cp score", () => {
 
   world.api.addScore("p1", 7);
   assert.equal(world.callbacks.playerCommand("p1", "/cp score"), true);
-  assert.match(world.text("p1"), /Ton score : 7/);
+  assert.match(world.text("p1"), /Your score: 7/);
 
   assert.equal(world.callbacks.playerCommand("p1", "/cp mini-jeu-inconnu"), true);
-  assert.match(world.text("p1"), /Mini-jeu inconnu/);
+  assert.match(world.text("p1"), /Unknown game/);
 
   /* Une commande qui n'est pas la nôtre n'est pas consommée. */
   assert.equal(world.callbacks.playerCommand("p1", "/spawn"), false);
