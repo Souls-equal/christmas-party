@@ -16,7 +16,7 @@ import { createWorld } from "./support/harness.js";
 
 test("the bundle loads and defines every expected callback", () => {
   const world = createWorld();
-  for (const name of ["tick", "onPlayerJoin", "onPlayerLeave", "onBlockStandStart", "playerCommand"]) {
+  for (const name of ["tick", "onPlayerJoin", "onPlayerLeave", "onBlockStandStart", "onPlayerChangeBlock", "playerCommand"]) {
     assert.equal(typeof world.callbacks[name], "function", "missing callback: " + name);
   }
   assert.equal(typeof world.api.enter, "function");

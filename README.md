@@ -69,6 +69,9 @@ Outside Snowball Fight, players use `peacefuladventure`. The full inventory is
 closed everywhere while the hotbar remains available. Inventory is cleared on
 every lobby arrival, including variation changes, not at the end of a round.
 No points are awarded until a scoring system is defined.
+Player-initiated block changes are blocked in every variation, including
+placement, breaking, and block-state changes handled by `onPlayerChangeBlock`.
+This does not prevent changes made by other engine events or World Code.
 
 ## Interface
 

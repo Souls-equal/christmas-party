@@ -40,6 +40,7 @@ const CALLBACKS = [
   "onPlayerJoin",
   "onPlayerLeave",
   "onBlockStandStart",
+  "onPlayerChangeBlock",
   "onPlayerClick",
   "onPlayerAltAction",
   "onEntityCollision",
