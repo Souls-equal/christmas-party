@@ -4,9 +4,8 @@ Un spawn, des NPC, des mini-jeux — et un classement qui voyage tout seul
 d'un lobby à l'autre, porté par les joueurs eux-mêmes.
 
 Ce dépôt contient le **backend** du jeu pour Bloxd.io (World Code) : le
-système de sélection par NPC et variations et le leaderboard « virus-like ». Pas de
-mini-jeux, pas de panneau de classement stylé pour l'instant : que du concret
-et testé.
+système de sélection par NPC et variations, le leaderboard « virus-like »
+et le mini-jeu Hide & Seek.
 
 ## Reformulation du concept
 
@@ -14,7 +13,7 @@ Voici le concept, reformulé pour vérifier qu'on est d'accord :
 
 1. **Un spawn, des NPC.** Tous les joueurs arrivent dans `default` en
    `[56.5, 140, 82.5]`. Un clic sur un NPC envoie vers la variation du
-   mini-jeu choisi. Les variations ne contiennent pas encore les mini-jeux.
+   mini-jeu choisi. Seul Hide & Seek est implémenté pour l’instant.
 
 2. **Un seul score par joueur.** Chaque joueur n'a qu'une valeur personnelle
    sauvegardée : son score (`playerDbValue`, clé `cp.score`).
@@ -53,6 +52,7 @@ src/
   game/
     virus.js              La synchronisation virus-like (parle à `api`).
     npcs.js               Création et interaction des six NPC.
+    hideSeek.js           Manches, rôles, objets et révélations.
     portals.js            Les envois vers les variations (parle à `api`).
     commands.js           Les commandes de test `/cp ...`.
   worldCode.js            Point d'entrée : les callbacks du moteur.
@@ -98,11 +98,21 @@ variation sont configurés dans `src/config.js` :
 | Gift Factory | `gift_factory` |
 | Hide & Seek | `hide_seek` |
 
-Les points d'arrivée des joueurs dans ces variations ne sont pas encore définis :
-le moteur conserve sa position d'arrivée. Les plaques de retour ne sont pas
-configurées ; `/cp spawn` reste disponible. Configurer ces positions dans
-`src/config.js` lorsqu'elles seront connues. Le clic envoie vers la variation,
-mais n'implémente pas les règles de chaque mini-jeu.
+### Hide & Seek
+
+Arrivée en `[1130, 1028, 1097]`. Dès deux joueurs : 30 secondes d'attente,
+puis un Seeker et des Hiders, pour 8 minutes maximum. Un clic à 3 blocs ou
+un contact convertit le Hider et le renvoie au canapé. Les arrivées en cours
+sont Seekers ; tous les Hiders trouvés ou la fin du temps terminent la manche.
+Les Hiders peuvent se cacher pendant l'attente. Les objets arrivent selon les
+intervalles de chaque rôle. Toutes les minutes, les Seekers voient les Hiders
+pendant 4 secondes, sans distance. Une nouvelle manche suit l'attente.
+
+Tous les joueurs sont en `peacefuladventure` et l'inventaire complet est fermé
+partout (la barre d'objets reste utilisable). Les autres mini-jeux n'ont pas
+encore de point d'arrivée ni de règles. `/cp spawn` permet le retour. Aucun
+point n'est attribué tant que le barème n'a pas été défini. Les objets reçus
+ne sont pas supprimés automatiquement en fin de manche ou au départ.
 
 Lancer `npm run build`, puis coller `world-code/worldCode.js` dans le World Code
 (F8). La création, le ciblage et le maintien des NPC doivent être vérifiés en jeu.
@@ -131,7 +141,10 @@ npm test        # tests unitaires et bout en bout
 | `api.sendMessage` | affichage du top en texte brut |
 
 Callbacks : `tick`, `onPlayerJoin`, `onPlayerLeave`, `onBlockStandStart`,
-`onPlayerClick`, `onPlayerDamagingMob`, `playerCommand`.
+`onPlayerClick`, `onEntityCollision`, `onPlayerDamagingMob`, `playerCommand`.
 
 NPC : `api.attemptSpawnMob`, `api.getMobIds`, `api.getEntityType`,
 `api.getEntityName`, `api.getPosition`, `api.setMobAiState`.
+
+Hide & Seek : `api.setPlayerGamemode`, `api.giveItem`, `api.getPosition`,
+`api.setDirectionArrow`, `api.clearDirectionArrow` et `rightInfoText`.

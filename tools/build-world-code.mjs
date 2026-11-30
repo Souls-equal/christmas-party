@@ -41,6 +41,7 @@ const CALLBACKS = [
   "onPlayerLeave",
   "onBlockStandStart",
   "onPlayerClick",
+  "onEntityCollision",
   "onPlayerDamagingMob",
   "playerCommand",
 ];

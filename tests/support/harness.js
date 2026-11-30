@@ -32,6 +32,10 @@ export function createWorld(existingMobs = new Map()) {
     matchmakes: [], // [playerId, variation]
     messages: [], // [playerId, message]
     logs: [],
+    now: 1_700_000_000_000,
+    gamemodes: new Map(),
+    items: [],
+    arrows: new Map(),
     clientOptions: [], // [playerId, option, value]
   };
 
@@ -102,6 +106,12 @@ export function createWorld(existingMobs = new Map()) {
       if (Array.isArray(x)) found.pos = [x[0], x[1], x[2]];
       else found.pos = [x, y, z];
     },
+    setPlayerGamemode(playerId, mode) { state.gamemodes.set(playerId, mode); },
+    giveItem(playerId, item, amount, attrs) { state.items.push([playerId, item, amount, attrs]); return amount; },
+    setDirectionArrow(playerId, id, pos, text, showDistance, style) {
+      state.arrows.set(playerId + ":" + id, { playerId, id, pos: Array.from(pos), text, showDistance, style });
+    },
+    clearDirectionArrow(playerId, id) { state.arrows.delete(playerId + ":" + id); },
     setClientOption(playerId, option, value) {
       state.clientOptions.push([playerId, option, value]);
     },
@@ -113,7 +123,10 @@ export function createWorld(existingMobs = new Map()) {
     },
   };
 
-  const sandbox = { api, console };
+  class FakeDate extends Date { static now() { return state.now; } }
+  const fakeMath = Object.create(Math);
+  fakeMath.random = () => 0;
+  const sandbox = { api, console, Date: FakeDate, Math: fakeMath };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(BUNDLE, "utf8"), sandbox, { filename: "worldCode.js" });
 
@@ -121,6 +134,17 @@ export function createWorld(existingMobs = new Map()) {
     state,
     callbacks: sandbox,
     api: sandbox.ChristmasParty,
+
+    advance(ms) { state.now += ms; sandbox.tick(); },
+    setPosition(playerId, pos) { state.players.get(playerId).pos = pos.slice(); },
+    option(playerId, name) {
+      const options = state.clientOptions.filter(([id, option]) => id === playerId && option === name);
+      return options.length ? options[options.length - 1][2] : undefined;
+    },
+    removePlayer(playerId) {
+      sandbox.onPlayerLeave(playerId);
+      state.players.delete(playerId);
+    },
 
     addPlayer(playerId, name, dbId, pos) {
       state.players.set(playerId, {

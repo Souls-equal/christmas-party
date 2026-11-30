@@ -22,6 +22,7 @@
  */
 
 import * as commands from "./game/commands.js";
+import * as hideSeek from "./game/hideSeek.js";
 import * as npcs from "./game/npcs.js";
 import * as portals from "./game/portals.js";
 import * as virus from "./game/virus.js";
@@ -41,14 +42,20 @@ function reportError(where, error) {
 
 tick = () => {
   try { npcs.tick(); } catch (error) { reportError("tick NPC", error); }
+  try { hideSeek.tick(); } catch (error) { reportError("tick Hide & Seek", error); }
 };
 
 onPlayerJoin = (playerId) => {
   try {
+    try { api.setPlayerGamemode(playerId, "peacefuladventure"); }
+    catch (error) { reportError("gamemode", error); }
+    try { api.setClientOption(playerId, "useFullInventory", false); }
+    catch (error) { reportError("inventaire", error); }
     /* 1. Le virus : le joueur contamine ce lobby et repart avec son top. */
     const top = virus.syncPlayer(playerId);
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
     portals.arrive(playerId);
+    try { hideSeek.join(playerId); } catch (error) { reportError("arrivée Hide & Seek", error); }
     /* 3. Le classement, en texte brut (backend seulement pour l'instant). */
     virus.showTop(playerId, top);
     try { npcs.ensure(); } catch (error) { reportError("NPC", error); }
@@ -61,6 +68,7 @@ onPlayerLeave = (playerId) => {
   try {
     portals.forget(playerId);
     npcs.forget(playerId);
+    hideSeek.leave(playerId);
   } catch (error) {
     reportError("onPlayerLeave", error);
   }
@@ -75,8 +83,13 @@ onBlockStandStart = (playerId, x, y, z) => {
 };
 
 onPlayerClick = (playerId, wasAltClick, x, y, z, block, targetEId) => {
-  try { npcs.click(playerId, targetEId); }
+  try { npcs.click(playerId, targetEId); hideSeek.click(playerId, targetEId); }
   catch (error) { reportError("onPlayerClick", error); }
+};
+
+onEntityCollision = (entityId, otherId) => {
+  try { hideSeek.collision(entityId, otherId); }
+  catch (error) { reportError("onEntityCollision", error); }
 };
 
 onPlayerDamagingMob = (playerId, mobId) => {

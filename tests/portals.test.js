@@ -27,7 +27,8 @@ test("chaque mini-jeu configuré a un nom de variation valide et unique", () => 
     assert.equal(isValidVariationName(game.variation), true, game.id);
     assert.equal(seen.has(game.variation), false, "variation en double : " + game.variation);
     seen.add(game.variation);
-    assert.equal(game.spawn, null);
+    if (game.id === "hide_seek") assert.deepEqual(game.spawn, [1130, 1028, 1097]);
+    else assert.equal(game.spawn, null);
     assert.equal(game.returnPortal, null);
     assert.ok(Array.isArray(game.npc) && game.npc.length === 3);
   }
