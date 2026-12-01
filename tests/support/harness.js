@@ -31,6 +31,9 @@ export function visibleText(value) {
 export function createWorld(existingMobs = new Map()) {
   const state = {
     mobs: existingMobs,
+    vehicles: new Map(), nextVehicle: 0, vehicleAttempts: [],
+    failVehicleSpawnFor: new Set(), failMountFor: new Set(), failVehicleDespawn: false,
+    mounted: new Map(), cameraDirections: new Map(), grounded: new Set(), raceFloor: false,
     meshes: new Map(), nextMesh: 0, meshCreateCount: 0,
     failMeshAt: null, failMeshDelete: false, failMeshPosition: false,
     giftFloor: false, sounds: [],
@@ -127,8 +130,42 @@ export function createWorld(existingMobs = new Map()) {
     isBlockInLoadedChunk(x, y, z) { return !state.unloadedNpcPositions.has([x, y, z].join(",")) && !state.unloadedChunks.has([Math.floor(x / 32), Math.floor(y / 32), Math.floor(z / 32)].join(",")); },
     getBlock(x, y, z) {
       if (!api.isBlockInLoadedChunk(x, y, z)) return "Unloaded";
-      return state.blocks.get([x, y, z].join(",")) || (state.giftFloor && y === 1036 ? "Stone" : "Air");
+      return state.blocks.get([x, y, z].join(",")) || ((state.giftFloor && y === 1036) || (state.raceFloor && y === 1058) ? "Stone" : "Air");
     },
+    getBlockTypesPlayerStandingOn(id) { return state.grounded.has(id) ? ["Ice"] : []; },
+    attemptSpawnVehicle(type, x, y, z, opts) {
+      state.vehicleAttempts.push({ type, pos: [x, y, z], opts });
+      if (state.failVehicleSpawnFor.has(opts.spawnerId)) return null;
+      const id = "kart-" + (++state.nextVehicle);
+      state.vehicles.set(id, { type, pos: [x, y, z], owner: opts.spawnerId, heading: 0 });
+      return id;
+    },
+    setPlayerVehicle(id, kart) {
+      if (state.failMountFor.has(id)) throw new Error("mount failed");
+      if (!state.vehicles.has(kart)) throw new Error("missing kart");
+      const previous = state.mounted.get(id);
+      if (previous && previous !== kart) sandbox.onPlayerExitedVehicle?.(id, "White Kart", previous);
+      for (const [occupant, occupiedKart] of state.mounted) if (occupant !== id && occupiedKart === kart) {
+        state.mounted.delete(occupant);
+        sandbox.onPlayerExitedVehicle?.(occupant, "White Kart", kart);
+      }
+      state.mounted.set(id, kart);
+      state.players.get(id).pos = state.vehicles.get(kart).pos.slice();
+      sandbox.onPlayerEnteredVehicle?.(id, "White Kart", kart);
+    },
+    exitPlayerVehicle(id) {
+      const kart = state.mounted.get(id);
+      state.mounted.delete(id);
+      if (kart) sandbox.onPlayerExitedVehicle?.(id, "White Kart", kart);
+    },
+    despawnVehicle(kart) {
+      if (state.failVehicleDespawn) throw new Error("despawn failed");
+      for (const [id, owned] of state.mounted) if (owned === kart) api.exitPlayerVehicle(id);
+      state.vehicles.delete(kart);
+      sandbox.onVehicleDespawned?.(kart, "White Kart");
+    },
+    setCameraDirection(id, dir) { state.cameraDirections.set(id, Array.from(dir)); },
+    getEntityHeading(id) { return state.vehicles.get(id)?.heading ?? 0; },
     getBlockSolidity(x, y, z) { return !["Air", "Water"].includes(api.getBlock(x, y, z)); },
     attemptCreateMeshEntity(type, opts) {
       state.meshCreateCount++;
@@ -168,7 +205,7 @@ export function createWorld(existingMobs = new Map()) {
     setEntityRotation(id, x, y, z) {
       if (state.failRotationFor.has(state.mobs.get(id)?.name)) throw new Error("rotation failed");
       state.rotationCalls.push([id, x, y, z]);
-      const entity = state.mobs.get(id) || state.meshes.get(id);
+      const entity = state.mobs.get(id) || state.meshes.get(id) || state.vehicles.get(id);
       if (entity) entity.rotation = [x, y, z];
     },
     setMobAiState(id, aiState, params, opts) {
@@ -192,15 +229,18 @@ export function createWorld(existingMobs = new Map()) {
       state.matchmakes.push([playerId, varname]);
     },
     getPosition(id) {
-      const found = state.players.get(id) || state.mobs.get(id);
+      const found = state.players.get(id) || state.mobs.get(id) || state.vehicles.get(id);
       return found ? found.pos.slice() : null;
     },
     setPosition(id, x, y, z) {
-      const found = state.players.get(id) || state.meshes.get(id);
+      const found = state.players.get(id) || state.meshes.get(id) || state.vehicles.get(id);
       if (!found) return;
       if (state.meshes.has(id) && state.failMeshPosition) throw new Error("mesh position failed");
       if (Array.isArray(x)) found.pos = [x[0], x[1], x[2]];
       else found.pos = [x, y, z];
+      if (state.vehicles.has(id)) for (const [player, kart] of state.mounted) {
+        if (kart === id && state.players.has(player)) state.players.get(player).pos = found.pos.slice();
+      }
     },
     setPlayerGamemode(playerId, mode) {
       if (state.failGamemodeFor.has(playerId + ":" + mode)) throw new Error("gamemode failed");
@@ -208,6 +248,7 @@ export function createWorld(existingMobs = new Map()) {
     },
     getPlayerGamemode(playerId) { return state.gamemodes.get(playerId) || "survival"; },
     setVelocity(id, x, y, z) { state.velocities.set(id, [x, y, z]); },
+    getVelocity(id) { return state.velocities.get(id) || [0, 0, 0]; },
     applyImpulse(id, x, y, z) {
       if (state.failImpulseFor.has(id)) throw new Error("impulse failed");
       state.impulses.push([id, x, y, z]);

@@ -1,7 +1,7 @@
 # Christmas Party
 
 Christmas Party is a Bloxd.io World Code project with a shared spawn, NPC
-mini-game selection, Hide & Seek, Snowball Fight, Ice Floor, Gift Rain, and a leaderboard that
+mini-game selection, Hide & Seek, Snowball Fight, Ice Floor, Gift Rain, Snow Race, and a leaderboard that
 travels between lobbies with the players.
 
 ## How it works
@@ -50,8 +50,10 @@ In Ice Floor and Snowball Fight, later elimination means a higher place. In Gift
 Rain, gift scores rank the remaining players, with ties shared; leaving early
 counts as an elimination. Each player's net gift score (after crush penalties)
 is credited separately in addition to placement points, at round end or on
-departure. In Hide
-& Seek, the original Seeker is last; Hiders are ranked by survival time,
+departure. In Snow Race, racers are ranked by finish time, with simultaneous
+finishes tied. Those who have not finished within 60 seconds of the first
+finisher share the remaining places; leaving mid-race counts as an elimination.
+In Hide & Seek, the original Seeker is last; Hiders are ranked by survival time,
 including a Hider who is converted to Seeker after a departure. Uncaught Hiders
 share the top places. This survival ranking also applies when the Seeker team wins.
 Each Seeker who actually finds a Hider receives 10 bonus points immediately, in
@@ -78,10 +80,11 @@ these APIs.
 | Ice Floor | `ice_floor` | Playable |
 | Gift Rain | `gift_rain` | Playable |
 | Gift Factory | `gift_factory` | Not implemented yet |
+| Snow Race | `snow_race` | Playable |
 | Hide & Seek | `hide_seek` | Playable |
 
 NPCs are restored after reload and creation is retried when a chunk loads or a
-spawn fails. Their labels describe the four implemented games; the other NPCs
+spawn fails. Their labels describe the five implemented games; the other NPCs
 keep their names without descriptions. Their head and body are aligned and their
 rotation is periodically reapplied toward the spawn while the held disabled AI
 keeps them still. The heading convention and visual result need in-game validation.
@@ -150,9 +153,39 @@ chosen so their footprints fit inside the disk; missing or unloaded ground is
 skipped. The game limits active gifts to 14 (at most 98 Box meshes including
 warnings), and retries failed mesh deletions. No gifts spawn until a round starts.
 
+### Snow Race
+
+The hub host is at `[60.5, 140, 65.5]`; arrivals wait at
+`[-769.5, 1059, -916.5]`. With at least two players, the countdown is 30 seconds.
+At the start, each racer is moved to `[-787.5, 1059, -894.5]`, seated in their
+own White Kart, and faces `[0, -0.2, 1]`. All karts currently start at the same
+point as requested; test collisions and spacing on the actual track. If a kart
+cannot be created or mounted, all partial karts are cleaned up and the start is
+retried. A lost kart is recreated, and racers who dismount are remounted.
+
+The race is one lap with the finish at the start position. In the absence of
+track checkpoints, the current finish detector arms only after a racer has
+travelled 25 blocks from the start, then detects a return within five blocks
+horizontally and five vertically. This prevents finishing at the initial spawn,
+but **does not verify the full circuit or prevent shortcuts**. Checkpoints and
+a precise finish line can be added when their coordinates are available. The
+first finisher starts a 60-second deadline; late arrivals spectate until the
+next race. If an unfinished competitor leaves and only one racer remains before
+anyone finishes, the race ends early. If nobody finishes or leaves, there is no
+race time limit.
+
+A drop of more than 13 blocks below the last safe height returns the kart and
+rider to a recent grounded position and clears their velocity. Brief bumps do
+not reset the fall distance, and a short recovery cooldown prevents repeated
+teleports. A loaded solid surface and either engine contact or close,
+near-stationary proximity are used as the safety heuristic; without a track
+map, solid ground outside the road cannot be distinguished from the road.
+In-game physics, kart seating, exact track bounds, safe-point detection,
+start spacing, finish detection and recovery all require verification in Bloxd.
+
 ### Spectators
 
-Ice Floor, Gift Rain and Snowball Fight use the native spectator gamemode for eliminated
+Ice Floor, Gift Rain, Snow Race and Snowball Fight use the native spectator gamemode for eliminated
 or late players, without a forced follow camera. Spectators are limited to a
 350-block 3D radius around the mini-game spawn and are returned there if they
 leave it. The game mode is restored when they rejoin play or leave the game.
@@ -236,5 +269,6 @@ of truth for calls, options and callbacks. The actual in-game appearance,
 NPC spawning, labels and click/interaction targeting, Snowball Launcher projectile
 attribution and infinite firing,
 respawning, spectator gamemode and boundary, Gift Rain meshes, ground, warning
-markers, squash, scoring and cleanup, Hide & Seek blindness, movement and markers
+markers, squash, scoring and cleanup, Snow Race kart and track physics,
+Hide & Seek blindness, movement and markers
 still need verification in Bloxd; automated tests cannot simulate its engine.

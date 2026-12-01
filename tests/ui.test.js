@@ -22,7 +22,7 @@ test("the lobby welcome, leaderboard, commands and NPC labels use English styled
   assert.match(w.text("p1"), /WELCOME.*Choose a host/);
   assert.match(w.text("p1"), /Top 20/);
   assert.match(w.text("p1"), /1\. p1 - 0/);
-  assert.equal(w.state.mobs.size, 6);
+  assert.equal(w.state.mobs.size, 7);
   for (const [id, mob] of w.state.mobs) {
     const tag = w.state.entitySettings.get(id + ":nameTagInfo");
     assert.equal(tag.content[0].str, "✦ " + mob.name + " ✦");
@@ -30,6 +30,7 @@ test("the lobby welcome, leaderboard, commands and NPC labels use English styled
     if (mob.name === "Snowball Fight") assert.match(tag.subtitle[0].str, /snowballs/);
     else if (mob.name === "Ice Floor") assert.match(tag.subtitle[0].str, /ice/i);
     else if (mob.name === "Gift Rain") assert.match(tag.subtitle[0].str, /gifts/i);
+    else if (mob.name === "Snow Race") assert.match(tag.subtitle[0].str, /kart/i);
     else if (mob.name === "Hide & Seek") assert.match(tag.subtitle[0].str, /Seekers/);
     else assert.equal(tag.subtitle, undefined);
   }

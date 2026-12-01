@@ -1,9 +1,8 @@
 /* Christmas Party — configuration du monde.
  *
  * Tout ce qui dépend du décor (où est le spawn, où sont les portails, où
- * arrive-t-on dans chaque mini-jeu) vit ici, en un seul endroit. Le point
- * d'arrivée au spawn, les positions des NPC et les arrivées de Hide & Seek
- * Snowball Fight et Ice Floor sont définis ; les autres restent à définir.
+ * arrive-t-on dans chaque mini-jeu) vit ici, en un seul endroit. Les
+ * variations non encore implémentées gardent un point d'arrivée null.
  *
  * Rappel des règles Bloxd (vérifiées dans la doc officielle) :
  *   - un nom de variation fait 1 à 32 caractères, [A-Za-z0-9_-] ;
@@ -32,6 +31,7 @@ export const MINIGAMES = [
   { id: "gift_rain", variation: "gift_rain", title: "Gift Rain", npc: [71.5, 140, 71.5], spawn: [1043.5, 1037, 2037.5], returnPortal: null },
   { id: "gift_factory", variation: "gift_factory", title: "Gift Factory", npc: [70.5, 140, 67.5], spawn: null, returnPortal: null },
   { id: "hide_seek", variation: "hide_seek", title: "Hide & Seek", npc: [65.5, 140, 65.5], spawn: [1130, 1028, 1097], returnPortal: null },
+  { id: "snow_race", variation: "snow_race", title: "Snow Race", npc: [60.5, 140, 65.5], spawn: [-769.5, 1059, -916.5], returnPortal: null },
 ];
 
 /* Délai anti-rebond entre deux envois d'un même joueur vers une variation :
