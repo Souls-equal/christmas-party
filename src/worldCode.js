@@ -22,6 +22,7 @@
  */
 
 import * as commands from "./game/commands.js";
+import * as giftRain from "./game/giftRain.js";
 import * as hideSeek from "./game/hideSeek.js";
 import * as iceFloor from "./game/iceFloor.js";
 import * as npcs from "./game/npcs.js";
@@ -48,9 +49,14 @@ function reportError(where, error) {
 tick = () => {
   try { music.tick(); } catch (error) { reportError("tick music", error); }
   try { npcs.tick(); } catch (error) { reportError("tick NPC", error); }
+  try { giftRain.tick(); } catch (error) { reportError("tick Gift Rain", error); }
   try { iceFloor.tick(); } catch (error) { reportError("tick Ice Floor", error); }
   try { hideSeek.tick(); } catch (error) { reportError("tick Hide & Seek", error); }
   try { snowballFight.tick(); } catch (error) { reportError("tick Snowball Fight", error); }
+};
+
+onClose = () => {
+  try { giftRain.close(); } catch (error) { reportError("close Gift Rain", error); }
 };
 
 onPlayerJoin = (playerId) => {
@@ -68,6 +74,7 @@ onPlayerJoin = (playerId) => {
     const top = virus.syncPlayer(playerId);
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
     portals.arrive(playerId);
+    try { giftRain.join(playerId); } catch (error) { reportError("arrival Gift Rain", error); }
     try { snowballFight.join(playerId); } catch (error) { reportError("arrivée Snowball Fight", error); }
     try { iceFloor.join(playerId); } catch (error) { reportError("arrivée Ice Floor", error); }
     try { hideSeek.join(playerId); } catch (error) { reportError("arrivée Hide & Seek", error); }
@@ -88,6 +95,7 @@ onPlayerLeave = (playerId) => {
     music.leave(playerId);
     portals.forget(playerId);
     npcs.forget(playerId);
+    giftRain.leave(playerId);
     iceFloor.leave(playerId);
     hideSeek.leave(playerId);
     snowballFight.leave(playerId);
@@ -148,6 +156,7 @@ onPlayerDamagingMob = (playerId, mobId) => {
 
 onPlayerDamagingOtherPlayer = (attacker, victim, damage, item, bodyPart, dbId, info) => {
   try {
+    if (giftRain.damage() === 0) return 0;
     const iceDamage = iceFloor.damage();
     if (iceDamage === 0) return 0;
     return snowballFight.damage(attacker, victim, damage, item, info);
