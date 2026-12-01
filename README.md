@@ -1,7 +1,7 @@
 # Christmas Party
 
 Christmas Party is a Bloxd.io World Code project with a shared spawn, NPC
-mini-game selection, Hide & Seek, Snowball Fight, Ice Floor, and a leaderboard that
+mini-game selection, Hide & Seek, Snowball Fight, Ice Floor, Gift Rain, and a leaderboard that
 travels between lobbies with the players.
 
 ## How it works
@@ -46,7 +46,11 @@ are credited to the existing global score and top 20 as soon as the place is
 fixed. Leaving while still competing counts as an elimination, and reconnecting
 does not earn a second award.
 
-In Ice Floor and Snowball Fight, later elimination means a higher place. In Hide
+In Ice Floor and Snowball Fight, later elimination means a higher place. In Gift
+Rain, gift scores rank the remaining players, with ties shared; leaving early
+counts as an elimination. Each player's net gift score (after crush penalties)
+is credited separately in addition to placement points, at round end or on
+departure. In Hide
 & Seek, the original Seeker is last; Hiders are ranked by survival time,
 including a Hider who is converted to Seeker after a departure. Uncaught Hiders
 share the top places. This survival ranking also applies when the Seeker team wins.
@@ -72,17 +76,17 @@ these APIs.
 | Snowball Fight | `snowball_fight` | Playable |
 | Christmas Parkour | `christmas_parkour` | Not implemented yet |
 | Ice Floor | `ice_floor` | Playable |
-| Gift Rain | `gift_rain` | Not implemented yet |
+| Gift Rain | `gift_rain` | Playable |
 | Gift Factory | `gift_factory` | Not implemented yet |
 | Hide & Seek | `hide_seek` | Playable |
 
 NPCs are restored after reload and creation is retried when a chunk loads or a
-spawn fails. Their labels describe the three implemented games; the other NPCs
+spawn fails. Their labels describe the four implemented games; the other NPCs
 keep their names without descriptions. Their head and body are aligned and their
 rotation is periodically reapplied toward the spawn while the held disabled AI
 keeps them still. The heading convention and visual result need in-game validation.
 NPC locations and variation names live
-in `src/config.js`. The three games
+in `src/config.js`. The two games
 marked as not implemented can be entered but have no configured spawn or rules.
 `/cp spawn` returns players to the hub. Buying a shop item with the key
 `lobbySpawn` also returns the buyer to the spawn: from other variations it
@@ -128,9 +132,27 @@ respawn automatically; after the third snowball death they enter free spectator
 mode. Late arrivals spectate until the next round. The last remaining player wins, and
 lives and equipment reset when the next round starts.
 
+### Gift Rain
+
+The existing circular arena is centred at `[1043.5, 1037, 2037.5]`, radius 18;
+no terrain is built or destroyed. Two players start a 30-second countdown and
+a round lasts three minutes, or ends early if at most one active player remains
+after a departure. Late arrivals spectate until the next round.
+
+The seven original six-Box gift models fall in waves: small gifts are worth one
+point and giant gifts 3–6 points. A red glass marker warns where each giant gift
+will land. Giants fall faster and squash players they hit, subtracting up to
+three gift points (never below zero) and slowing them for three seconds. The
+previous movement and readable mesh scale settings are restored afterwards.
+Gifts can be collected after landing, and expire after a progressively shorter
+period. Waves intensify, eventually targeting active players. Gift columns are
+chosen so their footprints fit inside the disk; missing or unloaded ground is
+skipped. The game limits active gifts to 14 (at most 98 Box meshes including
+warnings), and retries failed mesh deletions. No gifts spawn until a round starts.
+
 ### Spectators
 
-Ice Floor and Snowball Fight use the native spectator gamemode for eliminated
+Ice Floor, Gift Rain and Snowball Fight use the native spectator gamemode for eliminated
 or late players, without a forced follow camera. Spectators are limited to a
 350-block 3D radius around the mini-game spawn and are returned there if they
 leave it. The game mode is restored when they rejoin play or leave the game.
@@ -213,5 +235,6 @@ The official [Bloxd API documentation](https://bloxd.io/docs/) is the source
 of truth for calls, options and callbacks. The actual in-game appearance,
 NPC spawning, labels and click/interaction targeting, Snowball Launcher projectile
 attribution and infinite firing,
-respawning, spectator gamemode and boundary, Hide & Seek blindness, movement and markers
+respawning, spectator gamemode and boundary, Gift Rain meshes, ground, warning
+markers, squash, scoring and cleanup, Hide & Seek blindness, movement and markers
 still need verification in Bloxd; automated tests cannot simulate its engine.

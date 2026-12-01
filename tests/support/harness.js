@@ -31,6 +31,9 @@ export function visibleText(value) {
 export function createWorld(existingMobs = new Map()) {
   const state = {
     mobs: existingMobs,
+    meshes: new Map(), nextMesh: 0, meshCreateCount: 0,
+    failMeshAt: null, failMeshDelete: false, failMeshPosition: false,
+    giftFloor: false, sounds: [],
     blocks: new Map(),
     blockWrites: [],
     unloadedChunks: new Set(),
@@ -124,8 +127,29 @@ export function createWorld(existingMobs = new Map()) {
     isBlockInLoadedChunk(x, y, z) { return !state.unloadedNpcPositions.has([x, y, z].join(",")) && !state.unloadedChunks.has([Math.floor(x / 32), Math.floor(y / 32), Math.floor(z / 32)].join(",")); },
     getBlock(x, y, z) {
       if (!api.isBlockInLoadedChunk(x, y, z)) return "Unloaded";
-      return state.blocks.get([x, y, z].join(",")) || "Air";
+      return state.blocks.get([x, y, z].join(",")) || (state.giftFloor && y === 1036 ? "Stone" : "Air");
     },
+    getBlockSolidity(x, y, z) { return !["Air", "Water"].includes(api.getBlock(x, y, z)); },
+    attemptCreateMeshEntity(type, opts) {
+      state.meshCreateCount++;
+      if (state.meshCreateCount === state.failMeshAt) return null;
+      const id = "mesh-" + (++state.nextMesh);
+      state.meshes.set(id, { type, opts, pos: [0, 0, 0] });
+      return id;
+    },
+    deleteMeshEntity(id) {
+      if (state.failMeshDelete) throw new Error("mesh delete failed");
+      return state.meshes.delete(id);
+    },
+    getEntitiesInRect(min, max) {
+      return [...state.players].filter(([, p]) => p.pos.every((v, i) => v >= min[i] && v <= max[i])).map(([id]) => id);
+    },
+    broadcastSound(name, volume, rate, settings) { state.sounds.push({ name, volume, rate, settings }); },
+    getOtherEntitySetting(viewer, target, setting) {
+      return state.entitySettings.get(viewer + ":" + target + ":" + setting) ?? state.entitySettings.get(target + ":" + setting) ?? {};
+    },
+    setOtherEntitySetting(viewer, target, setting, value) { state.entitySettings.set(viewer + ":" + target + ":" + setting, value); },
+    scalePlayerMeshNodes(id, map) { state.entitySettings.set(id + ":meshScaling", map); },
     setBlock(x, y, z, block) {
       const key = [x, y, z].join(",");
       if (!api.isBlockInLoadedChunk(x, y, z) || state.failedBlockWrites.has(key)) throw new Error("block write failed");
@@ -144,7 +168,8 @@ export function createWorld(existingMobs = new Map()) {
     setEntityRotation(id, x, y, z) {
       if (state.failRotationFor.has(state.mobs.get(id)?.name)) throw new Error("rotation failed");
       state.rotationCalls.push([id, x, y, z]);
-      state.mobs.get(id).rotation = [x, y, z];
+      const entity = state.mobs.get(id) || state.meshes.get(id);
+      if (entity) entity.rotation = [x, y, z];
     },
     setMobAiState(id, aiState, params, opts) {
       if (state.failAiFor.has(state.mobs.get(id)?.name) || (state.rejectNullAi && params === null)) throw new Error("AI failed");
@@ -171,8 +196,9 @@ export function createWorld(existingMobs = new Map()) {
       return found ? found.pos.slice() : null;
     },
     setPosition(id, x, y, z) {
-      const found = state.players.get(id);
+      const found = state.players.get(id) || state.meshes.get(id);
       if (!found) return;
+      if (state.meshes.has(id) && state.failMeshPosition) throw new Error("mesh position failed");
       if (Array.isArray(x)) found.pos = [x[0], x[1], x[2]];
       else found.pos = [x, y, z];
     },

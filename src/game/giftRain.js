@@ -1,0 +1,324 @@
+/* Gift Rain: tick-driven Present Drop, using the existing arena unchanged. */
+import { minigameById } from "../core/portals.js";
+import { currentVariation } from "./portals.js";
+import { createRound } from "./roundResults.js";
+import * as spectators from "./spectator.js";
+import { PRESENTS } from "./giftModels.js";
+import { C, notice, text, title } from "./ui.js";
+
+const GAME = minigameById("gift_rain");
+const CENTER = GAME.spawn;
+const RADIUS = 18, WAIT = 30_000, ROUND_MS = 180_000;
+const SMALL = [0.5, 0.75, 0.9], BIG = [3, 4, 5, 6];
+const NODES = ["TorsoNode", "HeadMesh", "ArmRightMesh", "ArmLeftMesh", "LegLeftMesh", "LegRightMesh"];
+const players = new Map(), trash = new Set(), reported = new Set();
+let phase = "waiting", countdown = null, round = null, endsAt = 0;
+let gifts = [], queue = [], level = 0, waves = 0, nextWave = 0, nextHud = 0, lastTick = 0, total = 0;
+function inGame() { return currentVariation() === GAME.variation; }
+function log(label, error) {
+  if (reported.has(label)) return;
+  reported.add(label);
+  try { api.log("[Gift Rain] " + label + ": " + (error?.message || String(error))); } catch (_) {}
+}
+function safe(label, fn) { try { return fn(); } catch (error) { log(label, error); return null; } }
+function active() { return [...players].filter(([, p]) => p.role === "active").map(([id]) => id); }
+function say(id, msg) { safe("message", () => api.sendMessage(id, msg)); }
+function everyone(msg) { for (const id of players.keys()) say(id, msg); }
+function sound(name, rate, pos) { safe("sound " + name, () => api.broadcastSound(name, 0.8, rate, { playerIdOrPos: pos, maxHearDist: 40, refDistance: 6 })); }
+function teleport(id) {
+  safe("teleport", () => api.setPosition(id, ...CENTER));
+  safe("velocity", () => api.setVelocity(id, 0, 0, 0));
+}
+function sidebar(now) {
+  for (const [id, p] of players) {
+    const panel = title("GIFT RAIN", "fa-solid fa-gift");
+    if (phase === "playing") {
+      panel.push(text(p.role === "active" ? "Gift points: " : "Spectator\nGift points: ", C.muted),
+        text(p.role === "active" ? p.score : "—", C.gold, true),
+        text("\nTime left: ", C.muted), text(Math.max(0, Math.ceil((endsAt - now) / 1000)) + "s", C.ice, true),
+        text("\nLevel: ", C.muted), text(level, C.coral, true), text("\nTotal collected: " + total, C.mint));
+    } else if (countdown === null) panel.push(text("Waiting for 2 players", C.muted));
+    else panel.push(text("Starts in: ", C.muted), text(Math.max(0, Math.ceil((countdown - now) / 1000)) + "s", C.gold, true));
+    safe("sidebar", () => api.setClientOption(id, "RightInfoText", panel));
+  }
+  nextHud = now + 500;
+}
+function schedule(now) { countdown = players.size >= 2 ? now + WAIT : null; }
+function cleanupId(id) { if (id !== null && id !== undefined) trash.add(id); }
+function flushTrash() {
+  for (const id of trash) {
+    try {
+      if (api.deleteMeshEntity(id)) trash.delete(id);
+      else log("mesh cleanup", "deletion refused; retrying");
+    } catch (error) { log("mesh cleanup", error); }
+  }
+}
+function removeGift(gift) {
+  for (const part of gift.parts) cleanupId(part.id);
+  cleanupId(gift.marker);
+  gift.parts = []; gift.marker = null;
+}
+function clearGifts() {
+  for (const gift of gifts) removeGift(gift);
+  gifts = []; queue = []; flushTrash();
+}
+function unsquash(id, p) {
+  if (!p.squash) return true;
+  const saved = p.squash;
+  let ok = true;
+  try { api.setClientOption(id, "speedMultiplier", saved.speed); }
+  catch (error) { log("restore speed", error); ok = false; }
+  if (saved.scaled) {
+    try { api.scalePlayerMeshNodes(id, saved.mesh); }
+    catch (error) { log("restore mesh", error); ok = false; }
+    // Scaling is an other-entity setting: preserve each existing viewer's
+    // individual override as well as the target's own baseline.
+    for (const [viewer, value] of saved.viewers) if (players.has(viewer)) {
+      try { api.setOtherEntitySetting(viewer, id, "meshScaling", value); }
+      catch (error) { log("restore viewer mesh", error); ok = false; }
+    }
+  }
+  if (ok) p.squash = null;
+  return ok;
+}
+function squash(id, p, now) {
+  if (p.squash) { p.squash.until = now + 3000; return; }
+  const speed = safe("read speed", () => api.getClientOption(id, "speedMultiplier"));
+  const mesh = safe("read mesh scaling", () => api.getOtherEntitySetting(id, id, "meshScaling"));
+  if (typeof speed !== "number" || !Number.isFinite(speed)) return;
+  const viewers = new Map();
+  let meshReadable = mesh && typeof mesh === "object" && !Array.isArray(mesh);
+  if (meshReadable) for (const viewer of players.keys()) {
+    const value = safe("read viewer mesh", () => api.getOtherEntitySetting(viewer, id, "meshScaling"));
+    if (!value || typeof value !== "object" || Array.isArray(value)) { meshReadable = false; break; }
+    viewers.set(viewer, value);
+  }
+  if (!meshReadable) log("read mesh scaling", "unavailable; skipping visual squash to preserve settings");
+  const saved = { speed, mesh, viewers, scaled: false, until: now + 3000 };
+  p.squash = saved;
+  safe("slow", () => api.setClientOption(id, "speedMultiplier", speed * 0.6));
+  // Do not overwrite a custom scaling if it cannot be read for restoration.
+  if (meshReadable) {
+    const map = {};
+    for (const node of NODES) map[node] = [1.15, 0.25, 1.15];
+    saved.scaled = true; // Restore even if the API throws after applying it.
+    try { api.scalePlayerMeshNodes(id, map); }
+    catch (error) { log("squash mesh", error); }
+  }
+}
+function finish(now) {
+  if (phase !== "playing") return;
+  const scores = new Map();
+  for (const [id, p] of players) if (p.role === "active") {
+    scores.set(id, p.score);
+    if (p.score) round?.bonus(id, p.score);
+  }
+  round?.finishByScores(scores, players.keys());
+  round = null; phase = "waiting";
+  clearGifts();
+  for (const [id, p] of players) {
+    unsquash(id, p);
+    spectators.leave(id);
+    p.role = "waiting"; p.score = 0;
+    teleport(id);
+  }
+  schedule(now);
+  sidebar(now);
+}
+function begin(now) {
+  if (players.size < 2) { countdown = null; return; }
+  for (const [id, p] of players) {
+    if (!safe("alive", () => api.isAlive(id)) || !unsquash(id, p) || !spectators.leave(id)) return;
+  }
+  round = createRound([...players.keys()], "gift points");
+  phase = "playing"; countdown = null; endsAt = now + ROUND_MS;
+  level = 0; waves = 0; total = 0; nextWave = now + 2000; lastTick = now;
+  for (const [id, p] of players) {
+    p.role = "active"; p.score = 0; teleport(id);
+    say(id, notice("fa-solid fa-gift", "GO", "Collect presents and dodge the giant ones!", C.gold));
+  }
+  sidebar(now);
+}
+export function join(id) {
+  if (!inGame()) return;
+  if (players.has(id)) return;
+  const p = { role: phase === "playing" ? "spectator" : "waiting", score: 0, squash: null };
+  players.set(id, p);
+  if (phase === "playing") {
+    round?.attach(id);
+    spectators.enter(id, CENTER, "peacefuladventure");
+  }
+  if (phase === "waiting" && players.size >= 2 && countdown === null) schedule(Date.now());
+  sidebar(Date.now());
+}
+export function leave(id) {
+  if (!inGame()) return;
+  const p = players.get(id);
+  if (!p) return;
+  if (phase === "playing") {
+    if (p.role === "active") {
+      if (p.score) round?.bonus(id, p.score);
+      round?.eliminate([id]);
+    }
+    round?.detach(id);
+  }
+  unsquash(id, p);
+  spectators.leave(id); spectators.forget(id);
+  players.delete(id);
+  safe("clear sidebar", () => api.setClientOptionToDefault(id, "RightInfoText"));
+  if (phase === "playing" && active().length <= 1) finish(Date.now());
+  if (phase === "waiting" && players.size < 2) countdown = null;
+  sidebar(Date.now());
+}
+export function damage() { if (inGame()) return 0; }
+export function close() {
+  clearGifts();
+  for (const [id, p] of players) unsquash(id, p);
+}
+function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+// Pick a block-centred column whose whole square footprint fits inside the circle.
+function column(size) {
+  const radius = RADIUS - size * Math.SQRT2 / 2;
+  const columns = [];
+  for (let x = Math.floor(CENTER[0] - radius); x <= Math.floor(CENTER[0] + radius); x++) {
+    for (let z = Math.floor(CENTER[2] - radius); z <= Math.floor(CENTER[2] + radius); z++) {
+      if ((x + 0.5 - CENTER[0]) ** 2 + (z + 0.5 - CENTER[2]) ** 2 <= radius ** 2) columns.push([x, z]);
+    }
+  }
+  return pick(columns);
+}
+function validColumn(x, z, size) {
+  const radius = RADIUS - size * Math.SQRT2 / 2;
+  return (x + 0.5 - CENTER[0]) ** 2 + (z + 0.5 - CENTER[2]) ** 2 <= radius ** 2;
+}
+function ground(x, z) {
+  for (let y = Math.floor(CENTER[1] + 28); y >= Math.floor(CENTER[1] - 48); y--) {
+    const block = api.getBlock(x, y, z);
+    if (block === "Unloaded") return null;
+    if (block !== "Air" && api.getBlockSolidity(x, y, z)) return y;
+  }
+  return null;
+}
+function makePart(opts, pos, rotation) {
+  const id = api.attemptCreateMeshEntity("Box", opts, "");
+  if (id === null || id === undefined) return null;
+  // Queue immediately: even a failed placement must not leak a mesh.
+  trash.add(id);
+  api.setPosition(id, ...pos);
+  if (rotation && rotation.some((n) => n !== 0)) api.setEntityRotation(id, ...rotation);
+  return id;
+}
+function spawn(now) {
+  if (gifts.length >= Math.min(8 + level, 14) || trash.size) return;
+  const big = Math.random() < Math.min(0.28 + 0.035 * level, 0.6);
+  const size = pick(big ? BIG : SMALL), model = PRESENTS[size];
+  let [bx, bz] = column(model.footprint);
+  if (big && level >= 3 && Math.random() < Math.min(0.35 + 0.05 * (level - 3), 0.75)) {
+    const candidates = active().map((id) => safe("target position", () => api.getPosition(id))).filter((pos) =>
+      Array.isArray(pos) && pos.slice(0, 3).every(Number.isFinite) && validColumn(Math.floor(pos[0]), Math.floor(pos[2]), model.footprint));
+    if (candidates.length) { const pos = pick(candidates); bx = Math.floor(pos[0]); bz = Math.floor(pos[2]); }
+  }
+  const floor = ground(bx, bz);
+  if (floor === null) return;
+  const x = bx + 0.5, z = bz + 0.5, restY = floor + 1, y = restY + 20;
+  const made = [], gift = { parts: made, marker: null, x, y, z, restY, floor, size, big,
+    height: model.height, footprint: model.footprint, points: big ? size : 1,
+    speed: (big ? 22 : 10) * (1 + 0.07 * level), restMs: Math.max(9000, 30000 - 1500 * level),
+    landedAt: null, crushed: new Set() };
+  try {
+    for (const p of model.parts) {
+      const id = makePart({ width: p[6], height: p[7], depth: p[8], diffuseColor: [0, 0, 0], emissiveColor: p[9] },
+        [x + p[0], y + p[1], z + p[2]], [p[3], p[4], p[5]]);
+      if (id === null) throw new Error("mesh limit reached");
+      made.push({ id, p });
+    }
+    if (big) {
+      gift.marker = makePart({ width: model.footprint, height: 0.12, depth: model.footprint, texture: "Red Glass" }, [x, restY + 0.07, z]);
+      if (gift.marker === null) throw new Error("warning marker unavailable");
+    }
+    for (const part of made) trash.delete(part.id);
+    if (gift.marker !== null) trash.delete(gift.marker);
+    gifts.push(gift);
+  } catch (error) { log("create gift", error); flushTrash(); }
+}
+function move(gift) { for (const part of gift.parts) api.setPosition(part.id, gift.x + part.p[0], gift.y + part.p[1], gift.z + part.p[2]); }
+function crush(gift, previousY, now) {
+  const r = gift.footprint / 2;
+  const ids = api.getEntitiesInRect([gift.x - r, gift.y - 0.1, gift.z - r], [gift.x + r, previousY + gift.height, gift.z + r]);
+  for (const id of ids) {
+    const p = players.get(id);
+    if (!p || p.role !== "active" || gift.crushed.has(id)) continue;
+    gift.crushed.add(id);
+    const lost = Math.min(3, p.score); p.score -= lost;
+    squash(id, p, now);
+    say(id, notice("fa-solid fa-gift", "SQUASHED", "You lost " + lost + " gift points!", C.coral));
+    sound("gravel1", 0.7, [gift.x, gift.y, gift.z]);
+  }
+}
+function collect(gift) {
+  const r = gift.footprint / 2 + 0.55;
+  const ids = api.getEntitiesInRect([gift.x - r, gift.y - 0.6, gift.z - r], [gift.x + r, gift.y + gift.height + 0.2, gift.z + r]);
+  for (const id of ids) {
+    const p = players.get(id);
+    if (!p || p.role !== "active") continue;
+    p.score += gift.points; total += gift.points;
+    say(id, notice("fa-solid fa-gift", "COLLECTED", "+" + gift.points + " gift points!", C.mint));
+    sound("pickUp", 1.25, [gift.x, gift.y, gift.z]);
+    return true;
+  }
+  return false;
+}
+function wave(now) {
+  if (waves++ > 0) {
+    level = Math.min(level + 1, 12);
+    everyone(notice("fa-solid fa-gift", "LEVEL " + level, "More gifts, faster falls!", C.coral));
+  }
+  queue = [];
+  for (let i = 0; i < Math.min(4 + level, 8); i++) queue.push(now + i * 500);
+  nextWave = now + 12_000;
+}
+export function tick() {
+  if (!inGame()) return;
+  const now = Date.now();
+  flushTrash();
+  for (const [id, p] of players) {
+    if (p.squash && (phase !== "playing" || now >= p.squash.until)) unsquash(id, p);
+    if (p.role === "spectator") { spectators.enter(id, CENTER, "peacefuladventure"); spectators.confine(id); }
+    else if (phase === "waiting") spectators.leave(id);
+  }
+  if (phase === "waiting") {
+    if (countdown !== null && now >= countdown) begin(now);
+  } else {
+    if (now >= endsAt) { finish(now); return; }
+    if (now >= nextWave) wave(now);
+    while (queue.length && queue[0] <= now) { queue.shift(); safe("spawn", () => spawn(now)); }
+    const dt = Math.min(100, Math.max(0, now - lastTick)) / 1000;
+    lastTick = now;
+    for (let i = gifts.length - 1; i >= 0; i--) {
+      const gift = gifts[i];
+      try {
+        if (!api.isBlockInLoadedChunk(Math.floor(gift.x), gift.floor, Math.floor(gift.z))) {
+          removeGift(gift); gifts.splice(i, 1); continue;
+        }
+        if (gift.landedAt === null) {
+          const previousY = gift.y;
+          gift.y = Math.max(gift.restY, gift.y - gift.speed * dt);
+          move(gift);
+          if (gift.big) crush(gift, previousY, now);
+          if (gift.y === gift.restY) {
+            gift.landedAt = now;
+            cleanupId(gift.marker); gift.marker = null;
+            sound("cloth1", gift.big ? 0.6 : 1, [gift.x, gift.y, gift.z]);
+          }
+        }
+        if (gift.landedAt !== null && (now - gift.landedAt >= gift.restMs || collect(gift))) {
+          removeGift(gift); gifts.splice(i, 1);
+        }
+      } catch (error) {
+        log("advance gift", error); removeGift(gift); gifts.splice(i, 1);
+      }
+    }
+    flushTrash();
+  }
+  if (now >= nextHud) sidebar(now);
+}

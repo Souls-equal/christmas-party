@@ -62,7 +62,7 @@ function award(record, points) {
   }
   return defer(record.key, points) ? "pending" : "failed";
 }
-export function createRound(ids) {
+export function createRound(ids, bonusLabel = "capture bonus") {
   const records = new Map();
   const byEntity = new Map();
   for (const id of ids) {
@@ -104,6 +104,17 @@ export function createRound(ids) {
     settle(id) { settle(get(id)); },
     attach(id) { const r = records.get(playerKey(id)); if (r) { r.id = id; byEntity.set(id, r); } },
     detach(id) { const r = get(id); if (r && r.id === id) r.id = null; byEntity.delete(id); },
+    finishByScores(scores, viewers) {
+      const groups = new Map();
+      for (const r of records.values()) {
+        if (r.rank) continue;
+        const score = normalizeScore(scores.get(r.id));
+        if (!groups.has(score)) groups.set(score, []);
+        groups.get(score).push(r);
+      }
+      for (const score of [...groups.keys()].sort((a, b) => a - b)) place(groups.get(score));
+      this.finish(viewers);
+    },
     finish(viewers) {
       place([...records.values()].filter((r) => !r.rank));
       for (const r of records.values()) settle(r);
@@ -112,7 +123,7 @@ export function createRound(ids) {
         api.sendMessage(id, [icon("fa-solid fa-trophy", C.gold), text("  ROUND RESULTS", C.gold, true)]);
         for (const r of list) {
           const line = [text("#" + r.rank + " ", C.ice, true), text(r.name, C.snow, true), text("  +" + r.points + " points", C.mint, true)];
-          if (r.bonus) line.push(text("  (+" + r.bonus + " capture bonus)", C.gold, true));
+          if (r.bonus) line.push(text("  (+" + r.bonus + " " + bonusLabel + ")", C.gold, true));
           api.sendMessage(id, line);
         }
       } catch (error) { report(error); }

@@ -152,7 +152,7 @@ test("un Hider converti reçoit les objets au rythme Seeker", () => {
 
 test("les autres variations ne lancent pas de partie Hide & Seek", () => {
   const w = createWorld();
-  w.setVariation("gift_rain");
+  w.setVariation("gift_factory");
   w.addPlayer("p1", "Alice");
   w.addPlayer("p2", "Bob");
   w.callbacks.onPlayerJoin("p1");
