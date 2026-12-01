@@ -37,7 +37,13 @@ In Ice Floor and Snowball Fight, later elimination means a higher place. In Hide
 & Seek, the original Seeker is last; Hiders are ranked by survival time,
 including a Hider who is converted to Seeker after a departure. Uncaught Hiders
 share the top places. This survival ranking also applies when the Seeker team wins.
-If a player leaves before the round ends, their points are written during the
+Each Seeker who actually finds a Hider receives 10 bonus points immediately, in
+addition to placement points; this includes converted Hiders and late Seekers.
+Only the finder earns the bonus. Automatic proximity, contact and clicks count,
+but departures and automatic Seeker replacement do not. Capture bonuses do not
+change the survival ranking; ranked players' bonuses are shown separately in the
+round results. Late Seekers can earn bonuses but are not added to the ranking.
+If a player leaves before the round ends, their placement points are written during the
 leave callback. Bloxd does not document whether player database access remains
 available at that instant: if it fails, the points are queued in that lobby and
 retried when the player next joins **that same lobby**. They cannot be claimed

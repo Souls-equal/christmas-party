@@ -78,7 +78,7 @@ test("Hide & Seek ranks the initial Seeker last, captured Hiders by survival, an
   w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
   assert.equal(score(w, "p2"), 20);
   w.advance(8 * 60_000);
-  assert.deepEqual([score(w, "p1"), score(w, "p2"), score(w, "p3"), score(w, "p4")], [10, 20, 35, 35]);
+  assert.deepEqual([score(w, "p1"), score(w, "p2"), score(w, "p3"), score(w, "p4")], [20, 20, 35, 35]);
   assert.match(w.text("p1"), /#1 Player3\s+\+35 points/);
   assert.match(w.text("p1"), /#4 Player1\s+\+10 points/);
 });
