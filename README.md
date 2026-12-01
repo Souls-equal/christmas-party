@@ -26,13 +26,14 @@ players.
 
 The lobby uses `TownTheme`; Hide & Seek uses `snowflake-Ethereal-Space`,
 Ice Floor (Spleef) uses `LonePeakMusic-Highway-1`, and Snowball Fight uses
-`Tower of Doom`. Music is set on arrival and checked every five seconds using
-Bloxd's `music` client option, like Dungeon Break; a correct song is not
-restarted on every tick. On arrival in an unconfigured variation, one of
-these managed tracks is reset to that variation's default, while unrelated
-music is left alone. Playback, looping and transitions need verification in
-Bloxd: the harness cannot play audio and the public docs do not explicitly
-specify whether the music option loops.
+`Tower of Doom`. As in Dungeon Break, the `music` client option is checked
+every five seconds. Unlike that check alone, this implementation also stops
+and restarts each player's song after its documented duration (97, 76, 147 and
+153 seconds respectively), on separate ticks, to request a loop. The durations
+in the official catalogue are rounded; exact timing, audible gaps and playback
+still need verification in Bloxd. On arrival in an unconfigured variation, a
+managed track is reset to that variation's default while unrelated music is
+left alone. The test harness cannot play audio.
 
 ## Round scoring
 

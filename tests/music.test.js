@@ -27,7 +27,7 @@ test("each requested variation immediately selects the documented track", () => 
 test("music changes with lobby transitions and is not restarted on repeated checks", () => {
   const w = worldWithPlayer("default");
   w.advance(50); // first periodic scan sees the same track
-  for (let i = 0; i < 60; i++) w.advance(5_000);
+  for (let i = 0; i < 10; i++) w.advance(5_000);
   assert.equal(writes(w, "p1").length, 1);
   w.joinInVariation("p1", "hide_seek");
   assert.equal(w.option("p1", "music"), "snowflake-Ethereal-Space");
@@ -83,6 +83,8 @@ test("failed reads still attempt the desired track; unknown games retry before c
   const w = createWorld(); w.setVariation("default");
   w.addPlayer("p1", "Alice"); w.state.failMusicReadsFor.add("p1");
   w.callbacks.onPlayerJoin("p1");
+  assert.equal(w.option("p1", "music"), null); // unknown current track is stopped first
+  w.advance(50);
   assert.equal(w.option("p1", "music"), "TownTheme");
   w.joinInVariation("p1", "christmas_parkour");
   assert.equal(w.option("p1", "music"), "TownTheme"); // cannot identify safely yet
@@ -100,4 +102,83 @@ test("unknown variations are never mistaken for spawn when the variation API fai
   w.advance(50); w.state.failVariation = false; w.advance(5_000);
   assert.equal(w.option("p1", "music"), "snowflake-Ethereal-Space");
   assert.equal(w.state.logs.filter((s) => s.includes("[Music] variation")).length, 1);
+});
+
+test("all four songs restart after their listed duration, using distinct ticks", () => {
+  const durations = [97_000, 76_000, 147_000, 153_000];
+  for (let i = 0; i < tracks.length; i++) {
+    const [where, track] = tracks[i], duration = durations[i];
+    const w = worldWithPlayer(where);
+    w.advance(duration - 1);
+    assert.deepEqual(writes(w, "p1").map((entry) => entry[2]), [track], where);
+    w.advance(1);
+    assert.deepEqual(writes(w, "p1").map((entry) => entry[2]), [track, null], where);
+    w.advance(50);
+    assert.deepEqual(writes(w, "p1").map((entry) => entry[2]), [track, null, track], where);
+    w.advance(duration - 1);
+    assert.equal(writes(w, "p1").length, 3);
+    w.advance(1); assert.equal(w.option("p1", "music"), null);
+    w.advance(50); assert.equal(w.option("p1", "music"), track);
+    assert.equal(writes(w, "p1").length, 5);
+  }
+});
+
+test("loop timing is independent for each player", () => {
+  const w = worldWithPlayer("default");
+  w.advance(20_000);
+  w.addPlayer("p2", "Bob"); w.callbacks.onPlayerJoin("p2");
+  w.advance(77_000);
+  assert.equal(w.option("p1", "music"), null);
+  assert.equal(w.option("p2", "music"), "TownTheme");
+  w.advance(50);
+  assert.equal(w.option("p1", "music"), "TownTheme");
+  assert.equal(writes(w, "p2").length, 1);
+  w.advance(19_950);
+  assert.equal(w.option("p2", "music"), null);
+  assert.equal(w.option("p1", "music"), "TownTheme");
+  w.advance(50); assert.equal(w.option("p2", "music"), "TownTheme");
+});
+
+test("a player present after a reload restarts a selected track of unknown age", () => {
+  const w = createWorld(); w.addPlayer("p1", "Alice");
+  w.callbacks.api.setClientOption("p1", "music", "TownTheme");
+  w.advance(1);
+  assert.equal(w.option("p1", "music"), null);
+  w.advance(50);
+  assert.equal(w.option("p1", "music"), "TownTheme");
+  assert.deepEqual(writes(w, "p1").map((entry) => entry[2]), ["TownTheme", null, "TownTheme"]);
+});
+
+test("leaving or changing variation cancels a pending restart", () => {
+  const w = worldWithPlayer("default"); w.advance(97_000);
+  assert.equal(w.option("p1", "music"), null);
+  w.callbacks.onPlayerLeave("p1");
+  w.joinInVariation("p1", "hide_seek");
+  assert.equal(w.option("p1", "music"), "snowflake-Ethereal-Space");
+  w.advance(50);
+  assert.equal(w.option("p1", "music"), "snowflake-Ethereal-Space");
+  w.advance(75_950); assert.equal(w.option("p1", "music"), null);
+  w.joinInVariation("p1", "gift_rain"); w.advance(50);
+  assert.equal(w.option("p1", "music"), null);
+  w.advance(200_000); assert.equal(w.option("p1", "music"), null);
+});
+
+test("failed stop and start are retried without repeated resets or affecting other players", () => {
+  const w = worldWithPlayer("default");
+  w.advance(20_000); w.addPlayer("p2", "Bob"); w.callbacks.onPlayerJoin("p2");
+  w.state.failMusicWritesFor.add("p1");
+  w.advance(77_000); // first attempt to stop p1 fails
+  assert.equal(w.option("p1", "music"), "TownTheme");
+  assert.equal(writes(w, "p1").length, 1);
+  w.state.failMusicWritesFor.delete("p1");
+  w.advance(4_999); assert.equal(w.option("p1", "music"), "TownTheme");
+  w.advance(1); assert.equal(w.option("p1", "music"), null);
+  w.state.failMusicWritesFor.add("p1");
+  w.advance(50); assert.equal(w.option("p1", "music"), null); // start fails
+  w.advance(4_950); assert.equal(writes(w, "p1").length, 2);
+  w.state.failMusicWritesFor.delete("p1");
+  w.advance(50); assert.equal(w.option("p1", "music"), "TownTheme");
+  assert.equal(writes(w, "p1").length, 3);
+  assert.equal(w.option("p2", "music"), "TownTheme");
+  assert.equal(w.state.logs.filter((s) => s.includes("[Music] write")).length, 1);
 });
