@@ -48,18 +48,18 @@ test("arrivée : spawn, survivaladventure, un seul lanceur et attente de deux jo
   w.advance(29_999);
   assert.equal(hit(w, "p1", "p2"), "preventDamage");
   w.advance(1);
-  assert.equal(hit(w, "p1", "p2"), 30);
+  assert.equal(hit(w, "p1", "p2"), 150);
   assert.match(lives(w, "p2"), /Lives: 3 \/ 3/);
   assert.equal(inventory(w, "p1").length, 1);
   assert.equal(w.callbacks.onPlayerDropItem("p1", 0, 0, 0, "Snowball Launcher", 1, 0), "preventDrop");
 });
 
-test("dégâts triplés seulement pour les boules ; autres variations inchangées", () => {
+test("dégâts multipliés par quinze seulement pour les boules ; autres variations inchangées", () => {
   const w = setup();
   w.advance(30_000);
-  assert.equal(hit(w, "p1", "p2", "Snowball", "Projectile", 7), 21);
-  assert.equal(hit(w, "p1", "p2", "Snowball Launcher", "Gun", 4), 12);
-  assert.equal(hit(w, "p1", "p2", "Snowball Launcher", null, 4), 12);
+  assert.equal(hit(w, "p1", "p2", "Snowball", "Projectile", 7), 105);
+  assert.equal(hit(w, "p1", "p2", "Snowball Launcher", "Gun", 4), 60);
+  assert.equal(hit(w, "p1", "p2", "Snowball Launcher", null, 4), 60);
   assert.equal(hit(w, "p1", "p2", "Snowball Launcher", "Melee", 4), undefined);
   assert.equal(hit(w, "p1", "p2", "Diamond Sword", "Melee", 5), undefined);
   w.setVariation("default");
@@ -107,7 +107,7 @@ test("victoire du dernier survivant, nouvelle manche et retour des spectateurs",
   assert.match(lives(w, "p2"), /Lives: 3 \/ 3/);
   assert.equal(w.state.gamemodes.get("p2"), "survivaladventure");
   assert.equal(inventory(w, "p2").length, 1);
-  assert.equal(hit(w, "p2", "p1"), 30);
+  assert.equal(hit(w, "p2", "p1"), 150);
 });
 
 test("les autres morts ne retirent pas de vie et le lanceur est restauré après respawn", () => {
@@ -161,5 +161,44 @@ test("la prochaine manche attend le respawn réel, même après le compte à reb
   assert.equal(hit(w, "p1", "p2"), "preventDamage");
   respawn(w, "p2");
   assert.match(lives(w, "p2"), /Lives: 3 \/ 3/);
-  assert.equal(hit(w, "p1", "p2"), 30);
+  assert.equal(hit(w, "p1", "p2"), 150);
+});
+
+
+test("natural health regeneration is disabled on entry, through respawns and rounds, and restored on departure", () => {
+  const w = createWorld();
+  w.setVariation("snowball_fight");
+  w.addPlayer("p1", "p1");
+  w.callbacks.api.setClientOption("p1", "healthRegenAmount", 0.2);
+  w.callbacks.onPlayerJoin("p1");
+  join(w, "p2");
+  assert.equal(w.option("p1", "healthRegenAmount"), 0);
+  assert.equal(w.option("p2", "healthRegenAmount"), 0);
+  w.advance(30_000);
+  kill(w, "p2"); respawn(w, "p2");
+  assert.equal(w.option("p2", "healthRegenAmount"), 0);
+  kill(w, "p2"); respawn(w, "p2"); kill(w, "p2");
+  assert.equal(w.option("p2", "healthRegenAmount"), 0);
+  join(w, "late");
+  assert.equal(w.option("late", "healthRegenAmount"), 0);
+  respawn(w, "p2");
+  w.advance(30_000);
+  assert.equal(w.option("p2", "healthRegenAmount"), 0);
+  w.removePlayer("late");
+  assert.equal(w.option("late", "healthRegenAmount"), 0.05);
+  w.removePlayer("p1");
+  w.removePlayer("p2");
+  assert.equal(w.option("p1", "healthRegenAmount"), 0.2);
+  assert.equal(w.option("p2", "healthRegenAmount"), 0.05);
+});
+
+test("other variations do not modify natural health regeneration", () => {
+  const w = createWorld();
+  w.setVariation("default");
+  w.addPlayer("p1", "p1");
+  w.callbacks.api.setClientOption("p1", "healthRegenAmount", 0.3);
+  w.callbacks.onPlayerJoin("p1");
+  assert.equal(w.option("p1", "healthRegenAmount"), 0.3);
+  w.removePlayer("p1");
+  assert.equal(w.option("p1", "healthRegenAmount"), 0.3);
 });

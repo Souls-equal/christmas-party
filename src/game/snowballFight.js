@@ -9,6 +9,8 @@ import { C, notice, text, title } from "./ui.js";
 const GAME = minigameById("snowball_fight");
 const WAIT = 30_000;
 const LIVES = 3;
+// Five times the previous 3x projectile damage.
+const SNOWBALL_DAMAGE_MULTIPLIER = 15;
 const players = new Map();
 // Empêche un joueur éliminé de revenir en jeu par reconnexion au même lobby.
 const roundRecords = new Map();
@@ -106,11 +108,12 @@ export function join(id) {
   const p = { dbId, role: record?.role || (phase === "playing" ? "spectator" : "waiting"),
     lives: record?.lives ?? LIVES, dead: false, deathCounted: false,
     autoRespawn: previous(id, "autoRespawn"), secsToRespawn: previous(id, "secsToRespawn"),
-    canPickUpItems: previous(id, "canPickUpItems") };
+    canPickUpItems: previous(id, "canPickUpItems"), healthRegenAmount: previous(id, "healthRegenAmount") };
   players.set(id, p);
   if (phase === "playing") { roundRecords.set(dbId, p); round?.attach(id); }
   safe("gamemode", () => api.setPlayerGamemode(id, "survivaladventure"));
   opt(id, "canPickUpItems", false);
+  opt(id, "healthRegenAmount", 0);
   opt(id, "autoRespawn", true);
   opt(id, "secsToRespawn", 2);
   if (p.role === "spectator") spectator(id); else kit(id);
@@ -130,6 +133,7 @@ export function leave(id) {
   restore(id, "autoRespawn", p.autoRespawn);
   restore(id, "secsToRespawn", p.secsToRespawn);
   restore(id, "canPickUpItems", p.canPickUpItems);
+  restore(id, "healthRegenAmount", p.healthRegenAmount);
   safe("sidebar", () => api.setClientOptionToDefault(id, "RightInfoText"));
   players.delete(id);
   if (phase === "playing") {
@@ -144,7 +148,7 @@ export function damage(attacker, victim, dmg, item, info) {
   // On accepte les deux noms documentés ; un coup de mêlée n'est pas un tir.
   const shot = isSnowball(item) && (!info?.cause || info.cause === "Projectile" || info.cause === "Gun");
   v.lastHit = { attacker, item, shot };
-  if (shot) return dmg * 3;
+  if (shot) return dmg * SNOWBALL_DAMAGE_MULTIPLIER;
 }
 export function damageMob(id) {
   if (inGame() && players.get(id)?.role === "spectator") return "preventDamage";
