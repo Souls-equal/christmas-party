@@ -29,6 +29,24 @@ provide a global way to verify or erase every offline copy.
 | Local top 20 | Lobby | `cp.top20` |
 | Unpaid round points | Lobby | `cp.pendingScores` |
 
+## Lobby podium
+
+The lobby displays statues for its three highest known positive scores: gold
+at `[47, 142, 82]`, silver at `[49, 141, 82]`, and bronze at `[45, 140, 82]`.
+Their name tags show rank, name, and points; missing places stay empty. The
+ranking is the lobby's virus-synchronized top, not a central global database,
+so offline players can appear and different lobbies may temporarily disagree.
+Ties follow the leaderboard's alphabetical order. Online players' equipped
+cosmetics are used when available; offline or unavailable cosmetics use the
+Person mesh defaults and are not stored. The podium refreshes on arrival and
+approximately every five seconds, and retries failed operations when possible.
+
+Rendering, nametags, default appearance, position and reload recovery depend
+on the Bloxd engine and should be verified in-game. A World Code reload after
+an unsuccessful initial positioning may leave an unlocated mesh at the engine's
+creation position if cleanup also fails; the podium never deletes unrelated
+entities by scanning arbitrary locations.
+
 ## Music
 
 The lobby uses `TownTheme`; Hide & Seek uses `snowflake-Ethereal-Space`,

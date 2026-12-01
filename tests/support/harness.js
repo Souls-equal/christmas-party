@@ -35,7 +35,8 @@ export function createWorld(existingMobs = new Map()) {
     failVehicleSpawnFor: new Set(), failMountFor: new Set(), failVehicleDespawn: false,
     mounted: new Map(), cameraDirections: new Map(), grounded: new Set(), raceFloor: false,
     meshes: new Map(), nextMesh: 0, meshCreateCount: 0,
-    failMeshAt: null, failMeshDelete: false, failMeshPosition: false,
+    failMeshAt: null, failMeshDelete: false, failMeshPosition: false, failMeshUpdate: false,
+    failEntityScan: false, failLobbyDbReads: false, cosmetics: new Map(),
     giftFloor: false, sounds: [],
     blocks: new Map(),
     blockWrites: [],
@@ -96,6 +97,7 @@ export function createWorld(existingMobs = new Map()) {
 
     /* --- bases --- */
     getLobbyDbValue(k) {
+      if (state.failLobbyDbReads) throw new Error("lobby db read failed");
       return state.lobbyDb.has(k) ? state.lobbyDb.get(k) : null;
     },
     setLobbyDbValue(k, v) {
@@ -167,19 +169,27 @@ export function createWorld(existingMobs = new Map()) {
     setCameraDirection(id, dir) { state.cameraDirections.set(id, Array.from(dir)); },
     getEntityHeading(id) { return state.vehicles.get(id)?.heading ?? 0; },
     getBlockSolidity(x, y, z) { return !["Air", "Water"].includes(api.getBlock(x, y, z)); },
-    attemptCreateMeshEntity(type, opts) {
+    getPlayerCosmetic(id, part) { return state.cosmetics.get(id)?.[part] || null; },
+    attemptCreateMeshEntity(type, opts, name) {
       state.meshCreateCount++;
       if (state.meshCreateCount === state.failMeshAt) return null;
       const id = "mesh-" + (++state.nextMesh);
-      state.meshes.set(id, { type, opts, pos: [0, 0, 0] });
+      state.meshes.set(id, { type, opts, name, pos: [0, 0, 0] });
       return id;
+    },
+    updateMeshEntity(id, type, opts) {
+      if (state.failMeshUpdate) throw new Error("mesh update failed");
+      const mesh = state.meshes.get(id); if (mesh) { mesh.type = type; mesh.opts = opts; }
     },
     deleteMeshEntity(id) {
       if (state.failMeshDelete) throw new Error("mesh delete failed");
-      return state.meshes.delete(id);
+      const result = state.meshes.delete(id);
+      if (result) sandbox.onEntityDeleted?.(id, "MeshEntity");
+      return result;
     },
     getEntitiesInRect(min, max) {
-      return [...state.players].filter(([, p]) => p.pos.every((v, i) => v >= min[i] && v <= max[i])).map(([id]) => id);
+      if (state.failEntityScan) throw new Error("entity scan failed");
+      return [...state.players, ...state.meshes, ...state.mobs].filter(([, p]) => p.pos.every((v, i) => v >= min[i] && v <= max[i])).map(([id]) => id);
     },
     broadcastSound(name, volume, rate, settings) { state.sounds.push({ name, volume, rate, settings }); },
     getOtherEntitySetting(viewer, target, setting) {
@@ -218,7 +228,7 @@ export function createWorld(existingMobs = new Map()) {
       return Array.from(state.players.keys());
     },
     getEntityName(id) {
-      const found = state.players.get(id) || state.mobs.get(id);
+      const found = state.players.get(id) || state.mobs.get(id) || state.meshes.get(id);
       return found ? found.name : String(id);
     },
     getVariation() {
@@ -262,7 +272,7 @@ export function createWorld(existingMobs = new Map()) {
     isAlive(id) { return state.players.get(id)?.alive ?? false; },
     setHealth(id, health) { state.players.get(id).health = health; return true; },
     setTargetedPlayerSettingForEveryone(targetId, setting, value, includeNewJoiners) {
-      if (state.failSettingFor.has(state.mobs.get(targetId)?.name + ":" + setting)) throw new Error("setting failed");
+      if (state.failSettingFor.has((state.mobs.get(targetId)?.name || state.meshes.get(targetId)?.name) + ":" + setting)) throw new Error("setting failed");
       state.entitySettings.set(targetId + ":" + setting, value);
       state.entitySettingCalls.push({ targetId, setting, value, includeNewJoiners });
     },
@@ -333,6 +343,7 @@ export function createWorld(existingMobs = new Map()) {
     api: sandbox.ChristmasParty,
 
     advance(ms) { state.now += ms; sandbox.tick(); },
+    reload() { vm.runInContext(fs.readFileSync(BUNDLE, "utf8"), sandbox, { filename: "worldCode.js" }); },
     setPosition(playerId, pos) { state.players.get(playerId).pos = pos.slice(); },
     option(playerId, name) {
       const options = state.clientOptions.filter(([id, option]) => id === playerId && option === name);

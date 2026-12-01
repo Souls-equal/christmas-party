@@ -30,6 +30,7 @@ import * as music from "./game/music.js";
 import * as snowRace from "./game/snowRace.js";
 import * as snowballFight from "./game/snowballFight.js";
 import * as portals from "./game/portals.js";
+import * as podium from "./game/podium.js";
 import * as roundResults from "./game/roundResults.js";
 import * as virus from "./game/virus.js";
 import { C, notice } from "./game/ui.js";
@@ -49,6 +50,7 @@ function reportError(where, error) {
 
 tick = () => {
   try { music.tick(); } catch (error) { reportError("tick music", error); }
+  try { podium.tick(); } catch (error) { reportError("tick podium", error); }
   try { npcs.tick(); } catch (error) { reportError("tick NPC", error); }
   try { snowRace.tick(); } catch (error) { reportError("tick Snow Race", error); }
   try { giftRain.tick(); } catch (error) { reportError("tick Gift Rain", error); }
@@ -58,6 +60,7 @@ tick = () => {
 };
 
 onClose = () => {
+  try { podium.close(); } catch (error) { reportError("close podium", error); }
   try { snowRace.close(); } catch (error) { reportError("close Snow Race", error); }
   try { giftRain.close(); } catch (error) { reportError("close Gift Rain", error); }
 };
@@ -88,6 +91,7 @@ onPlayerJoin = (playerId) => {
       catch (error) { reportError("welcome", error); }
     }
     virus.showTop(playerId, top);
+    try { podium.ensure(); } catch (error) { reportError("podium", error); }
     try { npcs.ensure(); } catch (error) { reportError("NPC", error); }
   } catch (error) {
     reportError("onPlayerJoin", error);
@@ -157,6 +161,10 @@ onPlayerEnteredVehicle = (playerId, vehicleType, vehicleId) => {
 };
 onVehicleDespawned = (vehicleId, vehicleType) => {
   try { snowRace.despawned(vehicleId); } catch (error) { reportError("Snow Race kart removed", error); }
+};
+
+onEntityDeleted = (entityId) => {
+  try { podium.deleted(entityId); } catch (error) { reportError("podium entity deleted", error); }
 };
 
 onEntityCollision = (entityId, otherId) => {
