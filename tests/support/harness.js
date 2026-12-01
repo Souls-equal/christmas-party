@@ -54,6 +54,10 @@ export function createWorld(existingMobs = new Map()) {
     messages: [], // [playerId, message]
     logs: [],
     now: 1_700_000_000_000,
+    random: 0,
+    failPlayerDbFor: new Set(),
+    failLobbyDbWrites: false,
+    unavailablePlayerDbId: new Set(),
     gamemodes: new Map(),
     failGamemodeFor: new Set(),
     ignoreGamemodeFor: new Set(),
@@ -80,16 +84,19 @@ export function createWorld(existingMobs = new Map()) {
       return state.lobbyDb.has(k) ? state.lobbyDb.get(k) : null;
     },
     setLobbyDbValue(k, v) {
+      if (state.failLobbyDbWrites) throw new Error("lobby db failed");
       state.lobbyDb.set(k, v);
     },
     deleteLobbyDbValue(k) {
       state.lobbyDb.delete(k);
     },
     getPlayerDbValue(playerId, k) {
+      if (state.failPlayerDbFor.has(playerId)) throw new Error("player db failed");
       const bucket = state.playerDb.get(playerId);
       return bucket && bucket.has(k) ? bucket.get(k) : null;
     },
     setPlayerDbValue(playerId, k, v) {
+      if (state.failPlayerDbFor.has(playerId)) throw new Error("player db failed");
       if (!state.playerDb.has(playerId)) state.playerDb.set(playerId, new Map());
       state.playerDb.get(playerId).set(k, v);
     },
@@ -98,6 +105,7 @@ export function createWorld(existingMobs = new Map()) {
       if (bucket) bucket.delete(k);
     },
     getPlayerDbId(playerId) {
+      if (state.unavailablePlayerDbId.has(playerId)) return null;
       const found = state.players.get(playerId);
       return found ? found.dbId : null;
     },
@@ -211,7 +219,7 @@ export function createWorld(existingMobs = new Map()) {
 
   class FakeDate extends Date { static now() { return state.now; } }
   const fakeMath = Object.create(Math);
-  fakeMath.random = () => 0;
+  fakeMath.random = () => state.random;
   const sandbox = { api, console, Date: FakeDate, Math: fakeMath };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(BUNDLE, "utf8"), sandbox, { filename: "worldCode.js" });

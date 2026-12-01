@@ -27,6 +27,7 @@ import * as iceFloor from "./game/iceFloor.js";
 import * as npcs from "./game/npcs.js";
 import * as snowballFight from "./game/snowballFight.js";
 import * as portals from "./game/portals.js";
+import * as roundResults from "./game/roundResults.js";
 import * as virus from "./game/virus.js";
 import { C, notice } from "./game/ui.js";
 import { MINIGAMES, SPAWN } from "./config.js";
@@ -60,6 +61,7 @@ onPlayerJoin = (playerId) => {
     try { api.setClientOption(playerId, "useFullInventory", false); }
     catch (error) { reportError("inventaire", error); }
     /* 1. Le virus : le joueur contamine ce lobby et repart avec son top. */
+    roundResults.claimPending(playerId);
     const top = virus.syncPlayer(playerId);
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
     portals.arrive(playerId);
@@ -178,6 +180,7 @@ export const ChristmasParty = {
   getScore: virus.getScore,
   sync: virus.syncPlayer,
   top(playerId) {
+    roundResults.claimPending(playerId);
     const top = virus.syncPlayer(playerId);
     virus.showTop(playerId, top);
     return top;

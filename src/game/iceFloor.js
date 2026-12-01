@@ -2,6 +2,7 @@
  * The configured spawn is the centre of the first floor, not standing height. */
 import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
+import { createRound } from "./roundResults.js";
 import * as spectators from "./spectator.js";
 import { C, notice, text, title } from "./ui.js";
 
@@ -18,6 +19,7 @@ const BUILD_BUDGET = 160;
 const players = new Map();
 const cracked = new Map();
 const reported = new Set();
+let round = null;
 let phase = "waiting", countdown = null, buildIndex = 0, warmTicks = 0, ready = false, nextSidebar = 0;
 
 // Circle membership uses the centre of each block, preserving symmetry around
@@ -51,7 +53,25 @@ function rescueWaiting(id) {
   // Cancel fall momentum to prevent immediately falling back down again.
   attempt("waiting stop fall", () => api.setVelocity(id, 0, 0, 0));
 }
-function playingPosition(id) { attempt("starting teleport", () => api.setPosition(id, GAME.spawn[0], GAME.spawn[1] + 1, GAME.spawn[2])); }
+function startingPositions(count) {
+  // Stay one block away from the edge and prefer well separated ice tiles.
+  const pool = tiles.filter(([, y]) => y === GAME.spawn[1]).filter(([x, , z]) =>
+    (x + 0.5 - GAME.spawn[0]) ** 2 + (z + 0.5 - GAME.spawn[2]) ** 2 <= (RADIUS - 1.5) ** 2);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const selected = [];
+  for (const [x, , z] of pool) {
+    if (selected.length >= count) break;
+    if (selected.every(([sx, , sz]) => (x + 0.5 - sx) ** 2 + (z + 0.5 - sz) ** 2 >= 9)) selected.push([x + 0.5, GAME.spawn[1] + 1, z + 0.5]);
+  }
+  for (const [x, , z] of pool) {
+    if (selected.length >= count) break;
+    if (!selected.some(([sx, , sz]) => sx === x + 0.5 && sz === z + 0.5)) selected.push([x + 0.5, GAME.spawn[1] + 1, z + 0.5]);
+  }
+  return selected;
+}
 function alive() { return [...players].filter(([, p]) => p.role === "active").map(([id]) => id); }
 function announce(id, message) { attempt("message", () => api.sendMessage(id, message)); }
 function sidebar() {
@@ -103,6 +123,8 @@ function finish(now) {
     const name = attempt("winner name", () => api.getEntityName(survivors[0])) || "Player";
     for (const id of players.keys()) announce(id, notice("fa-solid fa-trophy", "WINNER", name + " wins!", C.gold));
   } else for (const id of players.keys()) announce(id, notice("Frozen", "ROUND OVER", "No winner this round.", C.ice));
+  round?.finish(players.keys());
+  round = null;
   phase = "waiting";
   for (const [id, p] of players) { spectators.leave(id); p.role = "waiting"; spectatorPosition(id); }
   resetBuild();
@@ -114,11 +136,17 @@ function start() {
   if (!loaded()) { resetBuild(); return; }
   for (const id of players.keys()) if (!attempt("alive check", () => api.isAlive(id))) return;
   for (const id of players.keys()) if (!spectators.leave(id)) return;
+  const positions = startingPositions(players.size);
+  if (positions.length < players.size) return;
+  round = createRound([...players.keys()]);
   phase = "playing";
   countdown = null;
+  let i = 0;
   for (const [id, p] of players) {
     p.role = "active";
-    playingPosition(id);
+    const pos = positions[i++];
+    attempt("starting teleport", () => api.setPosition(id, ...pos));
+    attempt("starting stop fall", () => api.setVelocity(id, 0, 0, 0));
     announce(id, notice("Frozen", "GO", "Keep moving — the ice will break!", C.ice));
   }
   sidebar();
@@ -127,12 +155,17 @@ export function join(id) {
   if (!inGame()) return;
   players.set(id, { role: phase === "playing" ? "spectator" : "waiting" });
   spectatorPosition(id);
+  if (phase === "playing") round?.attach(id);
   if (phase === "playing") spectators.enter(id, GAME.spawn, "peacefuladventure");
   if (phase === "waiting" && players.size >= 2 && countdown === null) countdown = Date.now() + WAIT;
   sidebar();
 }
 export function leave(id) {
   if (!inGame() || !players.has(id)) return;
+  if (phase === "playing") {
+    if (players.get(id).role === "active") round?.eliminate([id]);
+    round?.detach(id);
+  }
   spectators.leave(id);
   spectators.forget(id);
   players.delete(id);
@@ -190,10 +223,12 @@ export function tick() {
   } else {
     advanceCracks(now);
     // Evaluate all falls before declaring a winner, so simultaneous falls tie.
+    const fallen = [];
     for (const [id, p] of players) {
       const pos = attempt("player position", () => api.getPosition(id));
       if (!Array.isArray(pos) || !Number.isFinite(pos[1])) continue;
       if (p.role === "active" && pos[1] < FALL_Y) {
+        fallen.push(id);
         p.role = "spectator";
         spectatorPosition(id);
         spectators.enter(id, GAME.spawn, "peacefuladventure");
@@ -204,6 +239,7 @@ export function tick() {
         spectators.confine(id);
       }
     }
+    round?.eliminate(fallen);
     if (alive().length <= 1) finish(now);
   }
   if (now >= nextSidebar) sidebar();
