@@ -13,6 +13,7 @@ const REVEAL_INTERVAL = 60_000;
 const REVEAL_DURATION = 4_000;
 const CLICK_RANGE = 3;
 const CAPTURE_RADIUS = 5;
+const CAPTURE_BONUS = 10;
 const FREEZE_MS = 10_000;
 const ROLE_TEXT_MS = 4_000;
 const MARKER_REFRESH_MS = 250;
@@ -197,6 +198,11 @@ function capture(seeker, hider, now) {
   if (now < captureEnabledAt) return false;
   round?.eliminate([hider]);
   setRole(hider, "seeker", now);
+  const status = round?.bonus(seeker, CAPTURE_BONUS);
+  const reward = status === "paid" ? "+10 points for finding a Hider!"
+    : status === "pending" ? "10 points pending — rejoin this lobby to claim them."
+    : "Capture points could not be saved.";
+  safe("capture reward", () => api.sendMessage(seeker, notice("fa-solid fa-star", "HIDER FOUND", reward, status === "paid" ? C.mint : C.coral)));
   safe("capture notice", () => api.sendMessage(hider, notice("fa-solid fa-crosshairs", "FOUND", "You are now a Seeker!", C.coral)));
   tp(hider);
   if (count("hider") === 0) wait(now, true, "Seekers");

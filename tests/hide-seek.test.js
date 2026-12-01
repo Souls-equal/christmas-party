@@ -277,3 +277,96 @@ test("fin prématurée et départ du Seeker restaurent options, cécité et marq
   assert.ok(![...w2.state.arrows.values()].some((a) => a.playerId === "p1" || a.id === "hide-seek-seeker-p1"));
   assert.match(role(w2, "p2"), /Role: Seeker/);
 });
+
+const personalScore = (w, id) => w.playerDb(id, "cp.score") || 0;
+
+test("capture bonuses reward only the finding Seeker, once per Hider, plus placement points", () => {
+  const w = setup(4); start(w);
+  w.setPosition("p2", [1131, 1028, 1097]);
+  w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
+  w.callbacks.onEntityCollision("p1", "p2");
+  assert.equal(personalScore(w, "p1"), 0); // still in the initial freeze
+  w.setPosition("p2", [1170, 1028, 1097]); w.advance(10_000);
+  w.setPosition("p2", [1131, 1028, 1097]);
+  w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
+  assert.equal(personalScore(w, "p1"), 10);
+  assert.equal(personalScore(w, "p2"), 20); // placement, not the finder's bonus
+  assert.match(w.text("p1"), /\+10 points for finding a Hider/);
+  assert.match(w.lobbyDb("cp.top20"), /Player1.*,10/);
+  w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
+  w.callbacks.onEntityCollision("p1", "p2");
+  assert.equal(personalScore(w, "p1"), 10);
+  w.callbacks.onEntityCollision("p2", "p3"); // converted Hider is now a Seeker
+  assert.equal(personalScore(w, "p2"), 30); // 20 placement + 10 capture
+  w.callbacks.onEntityCollision("p1", "p4");
+  assert.deepEqual(["p1", "p2", "p3", "p4"].map((id) => personalScore(w, id)), [30, 30, 30, 40]);
+  assert.match(w.text("p1"), /#4 Player1\s+\+10 points\s+\(\+20 capture bonus\)/);
+  assert.match(w.text("p1"), /#3 Player2\s+\+20 points\s+\(\+10 capture bonus\)/);
+  w.callbacks.onEntityCollision("p1", "p4"); // round ended
+  assert.equal(personalScore(w, "p1"), 30);
+});
+
+test("automatic proximity credits a late Seeker, without adding them to placement ranking", () => {
+  const w = setup(3); start(w);
+  w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late");
+  w.setPosition("late", [1200, 1028, 1097]);
+  w.advance(10_000);
+  w.setPosition("p2", [1201, 1028, 1097]); w.advance(50);
+  assert.equal(personalScore(w, "late"), 10);
+  assert.equal(personalScore(w, "p1"), 0);
+  w.callbacks.onEntityCollision("late", "p3");
+  assert.equal(personalScore(w, "late"), 20);
+  assert.match(w.text("p1"), /ROUND RESULTS/);
+  assert.doesNotMatch(w.text("p1"), /#\d+ Late/);
+  assert.equal(personalScore(w, "p1"), 10); // original Seeker's last-place award
+});
+
+test("departures and automatic Seeker replacement do not count as finds", () => {
+  const w = setup(4); start(w);
+  w.removePlayer("p4");
+  assert.equal(personalScore(w, "p1"), 0);
+  w.removePlayer("p1");
+  assert.equal(personalScore(w, "p1"), 10); // last-place award only
+  assert.equal(personalScore(w, "p2"), 30); // converted by replacement, no capture bonus
+  assert.doesNotMatch(w.text("p2"), /HIDER FOUND/);
+});
+
+test("failed capture bonus writes are queued and recovered along with placement points", () => {
+  const w = setup(3); start(w); w.advance(10_000);
+  w.state.failPlayerDbFor.add("p1");
+  w.callbacks.onEntityCollision("p1", "p2");
+  assert.equal(personalScore(w, "p1"), 0);
+  assert.match(w.text("p1"), /10 points pending/);
+  w.callbacks.onEntityCollision("p1", "p3");
+  assert.equal(personalScore(w, "p1"), 0);
+  assert.match(w.lobbyDb("cp.pendingScores"), /"db-p1":30/);
+  w.state.failPlayerDbFor.delete("p1");
+  w.callbacks.onPlayerJoin("p1");
+  assert.equal(personalScore(w, "p1"), 30);
+  w.callbacks.onPlayerJoin("p1");
+  assert.equal(personalScore(w, "p1"), 30);
+});
+
+test("nearby Seekers cannot both claim the same Hider", () => {
+  const w = setup(3); start(w);
+  w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late");
+  w.advance(10_000);
+  w.setPosition("p2", [1131, 1028, 1097]);
+  w.advance(50); // p1 and late are both next to p2
+  assert.equal(personalScore(w, "p1"), 10);
+  assert.equal(personalScore(w, "late"), 0);
+  w.advance(50);
+  assert.equal(personalScore(w, "p1"), 10);
+  assert.equal(personalScore(w, "late"), 0);
+});
+
+test("expired rounds and invalid captures never award a find bonus", () => {
+  const w = setup(3); start(w); w.advance(10_000);
+  w.callbacks.onPlayerClick("p2", false, 0, 0, 0, "Air", "p1");
+  w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2"); // too far
+  assert.equal(personalScore(w, "p1"), 0);
+  w.state.now += 480_000; // clock reaches the end before another tick
+  w.callbacks.onEntityCollision("p1", "p2");
+  assert.equal(personalScore(w, "p1"), 10); // last place only
+  assert.doesNotMatch(w.text("p1"), /HIDER FOUND/);
+});

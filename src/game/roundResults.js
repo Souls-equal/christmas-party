@@ -67,7 +67,7 @@ export function createRound(ids) {
   const byEntity = new Map();
   for (const id of ids) {
     const key = playerKey(id);
-    if (!records.has(key)) records.set(key, { key, id, name: playerName(id) || "Player", rank: 0, points: 0, paid: false });
+    if (!records.has(key)) records.set(key, { key, id, name: playerName(id) || "Player", rank: 0, points: 0, bonus: 0, paid: false });
     byEntity.set(id, records.get(key));
   }
   const total = records.size;
@@ -92,6 +92,14 @@ export function createRound(ids) {
   }
   return {
     eliminate(ids) { place(ids.map(get)); },
+    bonus(id, points) {
+      const r = get(id);
+      // Late Seekers can earn capture bonuses even though they are not ranked.
+      const recipient = r || { id, key: playerKey(id) };
+      const status = award(recipient, points);
+      if (r && status !== "failed") r.bonus += points;
+      return status;
+    },
     reserveLast(id) { const r = get(id); if (r && !r.rank) { r.rank = total; r.points = 10; } },
     settle(id) { settle(get(id)); },
     attach(id) { const r = records.get(playerKey(id)); if (r) { r.id = id; byEntity.set(id, r); } },
@@ -102,7 +110,11 @@ export function createRound(ids) {
       const list = [...records.values()].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
       for (const id of viewers) try {
         api.sendMessage(id, [icon("fa-solid fa-trophy", C.gold), text("  ROUND RESULTS", C.gold, true)]);
-        for (const r of list) api.sendMessage(id, [text("#" + r.rank + " ", C.ice, true), text(r.name, C.snow, true), text("  +" + r.points + " points", C.mint, true)]);
+        for (const r of list) {
+          const line = [text("#" + r.rank + " ", C.ice, true), text(r.name, C.snow, true), text("  +" + r.points + " points", C.mint, true)];
+          if (r.bonus) line.push(text("  (+" + r.bonus + " capture bonus)", C.gold, true));
+          api.sendMessage(id, line);
+        }
       } catch (error) { report(error); }
     },
   };
