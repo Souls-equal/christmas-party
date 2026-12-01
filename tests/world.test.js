@@ -31,11 +31,12 @@ test("joining the spawn : virus sync, teleport to spawn, top shown", () => {
   /* Le joueur est téléporté au spawn et le top lui est affiché. */
   assert.deepEqual(world.state.players.get("p1").pos, [56.5, 140, 82.5]);
   assert.match(world.text("p1"), /Top 20/);
-  assert.match(world.text("p1"), /Alice/);
+  assert.match(world.text("p1"), /No scores yet/);
+  assert.doesNotMatch(world.text("p1"), /Alice - 0/);
 
   /* Le lobby est contaminé et le joueur transporte le top. */
   const lobbyTop = unpackTop(world.lobbyDb("cp.top20"));
-  assert.deepEqual(lobbyTop, [{ id: "db-p1", name: "Alice", score: 0 }]);
+  assert.deepEqual(lobbyTop, []);
   assert.equal(world.playerDb("p1", "cp.top"), world.lobbyDb("cp.top20"));
 });
 
@@ -141,7 +142,7 @@ test("création refusée : nouvelle tentative sans interrompre le classement", (
   world.state.failSpawns = true;
   world.addPlayer("p1", "Alice");
   world.callbacks.onPlayerJoin("p1");
-  assert.match(world.text("p1"), /Alice/);
+  assert.match(world.text("p1"), /No scores yet/);
   assert.equal(world.state.mobs.size, 0);
   world.state.failSpawns = false;
   for (let i = 0; i < 100; i++) world.callbacks.tick();
@@ -202,7 +203,7 @@ test("a corrupt database never breaks a join", () => {
   world.state.playerDb.set("p1", new Map([["cp.top", "[1,2,3]"], ["cp.score", "abc"]]));
 
   world.callbacks.onPlayerJoin("p1");
-  assert.deepEqual(unpackTop(world.lobbyDb("cp.top20")), [{ id: "db-p1", name: "Alice", score: 0 }]);
+  assert.deepEqual(unpackTop(world.lobbyDb("cp.top20")), []);
   assert.deepEqual(world.state.logs, [], "no error should have been logged");
 });
 
