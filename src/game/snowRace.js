@@ -10,7 +10,8 @@ const GAME = minigameById("snow_race");
 const START = [-787.5, 1059, -894.5];
 const CAMERA = [0, -0.2, 1];
 const WAIT = 30_000, FINISH_GRACE = 60_000, RETRY = 1000;
-const ARM_RADIUS = 25, FINISH_RADIUS = 5, FINISH_HEIGHT = 5, FALL = 13;
+const MIN_TRAVEL = 200, MIN_DISTANCE = 100;
+const FINISH_RADIUS = 5, FINISH_HEIGHT = 5, FALL = 13;
 const SAFE_DELAY = 350, SAFE_SAMPLE = 150, RESCUE_COOLDOWN = 1000;
 const players = new Map(), pendingVehicles = new Set(), reported = new Set();
 let phase = "waiting", countdown = null, round = null, deadline = null;
@@ -41,6 +42,8 @@ function sidebar(now) {
       else panel.push(text("Starts in: ", C.muted), text(Math.ceil((countdown - now) / 1000) + "s", C.gold, true));
     } else {
       panel.push(text(p.role === "active" ? "Race to the finish!" : p.role === "finished" ? "Finished!" : "Spectator", C.ice, true));
+      if (p.role === "active") panel.push(text("\nTravel: ", C.muted), text(Math.min(MIN_TRAVEL, Math.floor(p.distance)) + " / " + MIN_TRAVEL, C.gold, true),
+        text("\nOver 100 blocks away: ", C.muted), text(p.farAway ? "Done" : "Not yet", p.farAway ? C.mint : C.coral, true));
       panel.push(text("\nFinishers: ", C.muted), text(finishCount, C.gold, true));
       if (deadline !== null) panel.push(text("\nTime left: ", C.muted), text(Math.max(0, Math.ceil((deadline - now) / 1000)) + "s", C.coral, true));
     }
@@ -98,16 +101,18 @@ function start(now) {
   round = createRound([...players.keys()]);
   phase = "playing"; countdown = null; deadline = null; finishCount = 0;
   for (const [id, p] of players) {
-    p.role = "active"; p.armed = false; p.lastPos = START.slice();
+    p.role = "active"; p.distance = 0; p.farAway = false; p.rebase = false; p.lastPos = START.slice();
     p.lastSafe = { pos: START.slice(), heading: null }; p.samples = [];
     p.nextSample = now; p.rescueUntil = 0; p.nextRetry = 0;
     say(id, notice("Frozen", "GO", "Complete one lap and return to the start!", C.ice));
   }
   sidebar(now);
 }
-function finish(now) {
+function finish(now, canceled = false) {
   if (phase !== "playing") return;
-  round?.finishRace(players.keys()); round = null;
+  if (canceled) announce(notice("Frozen", "RACE CANCELED", "No one completed the race.", C.coral));
+  else round?.finishRace(players.keys());
+  round = null;
   phase = "waiting"; deadline = null;
   for (const [id, p] of players) {
     removeKart(id, p); spectators.leave(id);
@@ -130,13 +135,14 @@ export function leave(id) {
   const p = players.get(id);
   if (!p) return;
   if (phase === "playing") {
-    if (p.role === "active") round?.eliminate([id]);
+    // A race cannot have a winner when everyone leaves before finishing.
+    if (p.role === "active" && (finishCount > 0 || active().length > 1)) round?.eliminate([id]);
     round?.detach(id);
   }
   removeKart(id, p); spectators.leave(id); spectators.forget(id);
   players.delete(id);
   safe("clear sidebar", () => api.setClientOptionToDefault(id, "RightInfoText"));
-  if (phase === "playing" && (active().length === 0 || (finishCount === 0 && active().length <= 1))) finish(Date.now());
+  if (phase === "playing" && active().length === 0) finish(Date.now(), finishCount === 0);
   if (phase === "waiting" && players.size < 2) countdown = null;
   sidebar(Date.now());
 }
@@ -148,21 +154,21 @@ export function damage() { if (inGame()) return 0; }
 export function exited(id, kart) {
   if (!inGame()) return;
   const p = players.get(id);
-  if (p && p.role === "active" && p.kart === kart) { p.mounted = false; p.nextRetry = 0; }
+  if (p && p.role === "active" && p.kart === kart) { p.mounted = false; p.rebase = true; p.nextRetry = 0; }
 }
 export function entered(id, kart) {
   if (!inGame()) return;
   const p = players.get(id);
   if (phase !== "playing" || !p) return;
   if (p.role === "active" && p.kart === kart) { p.mounted = true; return; }
-  if (p.role === "active") { p.mounted = false; p.nextRetry = 0; }
+  if (p.role === "active") { p.mounted = false; p.rebase = true; p.nextRetry = 0; }
   // Do not let spectators or other racers take someone else's kart.
   safe("exit wrong kart", () => api.exitPlayerVehicle(id));
 }
 export function despawned(kart) {
   if (!inGame()) return;
   pendingVehicles.delete(kart);
-  for (const p of players.values()) if (p.kart === kart) { p.kart = null; p.mounted = false; p.nextRetry = 0; }
+  for (const p of players.values()) if (p.kart === kart) { p.kart = null; p.mounted = false; p.rebase = true; p.nextRetry = 0; }
 }
 // Require a loaded solid surface close beneath the kart. Contact is preferred;
 // near-stationary proximity is a fallback if the engine omits vehicle contacts.
@@ -198,6 +204,8 @@ function rescue(id, p, now) {
       report("fall recovery", "last safe chunk is unloaded; waiting for it to load");
       return false;
     }
+    // Ignore any movement caused by this recovery, even if a later API call fails.
+    p.rebase = true;
     api.setPosition(p.kart, ...saved.pos);
     api.setVelocity(p.kart, 0, 0, 0);
     if (saved.heading !== null) api.setEntityRotation(p.kart, 0, saved.heading, 0);
@@ -208,23 +216,39 @@ function rescue(id, p, now) {
     return true;
   } catch (error) { report("fall recovery", error); return false; }
 }
-// Swept intersection prevents fast karts skipping the finish area between ticks.
-function crossed(from, to) {
-  if (!point(from) || !point(to)) return false;
-  // Being teleported or remaining inside the finish must not count as entry.
-  if (distance2(from) <= FINISH_RADIUS ** 2 && Math.abs(from[1] - START[1]) <= FINISH_HEIGHT) return false;
-  const dx = to[0] - from[0], dz = to[2] - from[2];
-  const len = dx * dx + dz * dz;
-  const t = len ? Math.max(0, Math.min(1, ((START[0] - from[0]) * dx + (START[2] - from[2]) * dz) / len)) : 0;
-  const x = from[0] + t * dx, z = from[2] + t * dz, y = from[1] + t * (to[1] - from[1]);
-  return (x - START[0]) ** 2 + (z - START[2]) ** 2 <= FINISH_RADIUS ** 2 && Math.abs(y - START[1]) <= FINISH_HEIGHT;
+// Return the first entry fraction into the horizontal finish circle and the
+// vertical height band. This keeps fast crossings accurate without awarding
+// distance travelled only after passing the line.
+function finishEntry(from, to) {
+  if (!point(from) || !point(to)) return null;
+  if (distance2(from) <= FINISH_RADIUS ** 2 && Math.abs(from[1] - START[1]) <= FINISH_HEIGHT) return null;
+  const dx = to[0] - from[0], dz = to[2] - from[2], dy = to[1] - from[1];
+  const ox = from[0] - START[0], oz = from[2] - START[2];
+  const a = dx * dx + dz * dz, b = 2 * (ox * dx + oz * dz), c = ox * ox + oz * oz - FINISH_RADIUS ** 2;
+  let low = 0, high = 1;
+  if (a === 0) { if (c > 0) return null; }
+  else {
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) return null;
+    const root = Math.sqrt(disc);
+    low = Math.max(low, (-b - root) / (2 * a));
+    high = Math.min(high, (-b + root) / (2 * a));
+  }
+  if (dy === 0) { if (Math.abs(from[1] - START[1]) > FINISH_HEIGHT) return null; }
+  else {
+    const t1 = (START[1] - FINISH_HEIGHT - from[1]) / dy;
+    const t2 = (START[1] + FINISH_HEIGHT - from[1]) / dy;
+    low = Math.max(low, Math.min(t1, t2));
+    high = Math.min(high, Math.max(t1, t2));
+  }
+  return low <= high && low >= 0 && low <= 1 ? low : null;
 }
 function racer(id, p, now) {
   if (p.kart === null) {
     if (now >= p.nextRetry && !pendingVehicles.size) {
       p.nextRetry = now + RETRY;
       teleport(id, p.lastSafe.pos);
-      if (makeKart(id, p, p.lastSafe.pos)) { p.lastPos = p.lastSafe.pos.slice(); p.rescueUntil = now + RESCUE_COOLDOWN; }
+      if (makeKart(id, p, p.lastSafe.pos)) { p.lastPos = p.lastSafe.pos.slice(); p.rebase = true; p.rescueUntil = now + RESCUE_COOLDOWN; }
     }
     return;
   }
@@ -236,9 +260,14 @@ function racer(id, p, now) {
   if (!point(pos)) return;
   if (pos[1] < p.lastSafe.pos[1] - FALL) { rescue(id, p, now); return; }
   safe("safe surface", () => sampleSafe(id, p, pos, now));
-  const wasArmed = p.armed;
-  if (distance2(pos) >= ARM_RADIUS ** 2) p.armed = true;
-  if (wasArmed && crossed(p.lastPos, pos)) {
+  if (p.rebase) { p.lastPos = pos.slice(); p.rebase = false; return; }
+  const from = p.lastPos;
+  const step = Math.hypot(pos[0] - from[0], pos[1] - from[1], pos[2] - from[2]);
+  const entry = finishEntry(from, pos);
+  const qualified = entry !== null && p.farAway && p.distance + step * entry >= MIN_TRAVEL;
+  p.distance += step;
+  if ((pos[0] - START[0]) ** 2 + (pos[1] - START[1]) ** 2 + (pos[2] - START[2]) ** 2 > MIN_DISTANCE ** 2) p.farAway = true;
+  if (qualified) {
     p.role = "finished"; finishCount++;
     round?.recordFinish(id, now);
     removeKart(id, p);

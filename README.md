@@ -164,15 +164,18 @@ cannot be created or mounted, all partial karts are cleaned up and the start is
 retried. A lost kart is recreated, and racers who dismount are remounted.
 
 The race is one lap with the finish at the start position. In the absence of
-track checkpoints, the current finish detector arms only after a racer has
-travelled 25 blocks from the start, then detects a return within five blocks
-horizontally and five vertically. This prevents finishing at the initial spawn,
-but **does not verify the full circuit or prevent shortcuts**. Checkpoints and
+track checkpoints, a racer must travel at least 200 blocks in their kart and
+reach more than 100 blocks from the start before crossing the finish area,
+within five blocks horizontally and five vertically. Travel is the accumulated
+3D distance between sampled kart positions; recovery and remount teleports do
+not count. Both conditions must be met when entering the finish area, not after
+passing it. This prevents finishing at the initial spawn, but **does not verify
+the full circuit or prevent shortcuts**. Checkpoints and
 a precise finish line can be added when their coordinates are available. The
 first finisher starts a 60-second deadline; late arrivals spectate until the
-next race. If an unfinished competitor leaves and only one racer remains before
-anyone finishes, the race ends early. If nobody finishes or leaves, there is no
-race time limit.
+next race. If competitors leave, the last racer can still finish, but nobody
+is declared a winner when all racers leave without finishing. If nobody finishes
+or leaves, there is no race time limit.
 
 A drop of more than 13 blocks below the last safe height returns the kart and
 rider to a recent grounded position and clears their velocity. Brief bumps do
