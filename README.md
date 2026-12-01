@@ -102,10 +102,18 @@ Two players start a 30-second countdown, and play starts when rebuilding is
 complete. Waiting players start on the existing invisible block at Y 1223
 and can drop onto the main ice floor; they return to the waiting point only
 when falling more than 10 blocks below it (below Y 1213). Spectators can fly. Active players start at Y 1219, above the top ice layer (Y 1218). When an active player
-stands on Ice, it turns into Ice Bricks, then Ice Bricks Slab 0.75 seconds later,
-then Air after another 0.75 seconds. Falling below Y 1153 eliminates a player;
+stands on Ice, it turns into Ice Bricks, then Ice Bricks Slab and finally Air.
+Each transition starts at 0.75 seconds and accelerates linearly over the first
+120 seconds of the round, down to a minimum of 0.25 seconds per transition.
+A tile keeps the interval it had when first stepped on; each visible stage lasts
+at least that interval even if a tick or chunk load is delayed. Active players
+receive a Frosty Push Stick: click a nearby active player to push them without
+damage. The stick has a 0.6-second cooldown and works only during a round;
+spectators and waiting players cannot push or be pushed. All PvP damage in this
+variation returns zero. Falling below Y 1153 eliminates a player;
 the last survivor wins. Late joiners spectate until the next round.
-The platform, chunk loading, teleport collision and timing must be checked in Bloxd.
+The platform, chunk loading, teleport collision, stick targeting and push strength,
+zero-damage PvP behaviour and ice timing must be checked in Bloxd.
 
 ### Snowball Fight
 

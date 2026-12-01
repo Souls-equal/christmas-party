@@ -63,6 +63,12 @@ export function createWorld(existingMobs = new Map()) {
     failGamemodeFor: new Set(),
     ignoreGamemodeFor: new Set(),
     velocities: new Map(),
+    impulses: [],
+    heldItems: new Map(),
+    facing: new Map(),
+    failGiveFor: new Set(),
+    failRemoveFor: new Set(),
+    failImpulseFor: new Set(),
     entitySettings: new Map(),
     entitySettingCalls: [],
     items: [],
@@ -176,6 +182,16 @@ export function createWorld(existingMobs = new Map()) {
     },
     getPlayerGamemode(playerId) { return state.gamemodes.get(playerId) || "survival"; },
     setVelocity(id, x, y, z) { state.velocities.set(id, [x, y, z]); },
+    applyImpulse(id, x, y, z) {
+      if (state.failImpulseFor.has(id)) throw new Error("impulse failed");
+      state.impulses.push([id, x, y, z]);
+    },
+    getHeldItem(id) {
+      if (state.heldItems.has(id)) return state.heldItems.get(id);
+      const item = (state.inventories.get(id) || [])[0];
+      return item ? { name: item.item, amount: item.amount } : null;
+    },
+    getPlayerFacingInfo(id) { return { dir: state.facing.get(id) || [1, 0, 0] }; },
     isAlive(id) { return state.players.get(id)?.alive ?? false; },
     setHealth(id, health) { state.players.get(id).health = health; return true; },
     setTargetedPlayerSettingForEveryone(targetId, setting, value, includeNewJoiners) {
@@ -189,10 +205,22 @@ export function createWorld(existingMobs = new Map()) {
       state.inventories.set(playerId, []);
     },
     giveItem(playerId, item, amount, attrs) {
+      if (state.failGiveFor.has(playerId)) throw new Error("give item failed");
       state.items.push([playerId, item, amount, attrs]);
       if (!state.inventories.has(playerId)) state.inventories.set(playerId, []);
       state.inventories.get(playerId).push({ item, amount, attrs });
       return amount;
+    },
+    removeItemName(playerId, itemName, amount) {
+      if (state.failRemoveFor.has(playerId)) throw new Error("remove item failed");
+      const items = state.inventories.get(playerId) || [];
+      for (let i = 0; i < items.length && amount > 0;) {
+        const item = items[i];
+        if (item.item !== itemName) { i++; continue; }
+        const removed = Math.min(amount, item.amount);
+        item.amount -= removed; amount -= removed;
+        if (item.amount <= 0) items.splice(i, 1); else i++;
+      }
     },
     setDirectionArrow(playerId, id, pos, text, showDistance, style) {
       state.arrows.set(playerId + ":" + id, { playerId, id, pos: Array.from(pos), text, showDistance, style });
@@ -203,11 +231,11 @@ export function createWorld(existingMobs = new Map()) {
       const options = state.clientOptions.filter(([id, key]) => id === playerId && key === option);
       if (options.length) return options.at(-1)[2];
       if (option === "music") return null;
-      return ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
+      return ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, horizontalKnockbackMultiplier: 1, verticalKnockbackMultiplier: 1, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
     },
     setClientOptionToDefault(playerId, option) {
       if (option === "music" && state.failMusicWritesFor.has(playerId)) throw new Error("music write failed");
-      const value = option === "music" ? null : ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
+      const value = option === "music" ? null : ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, horizontalKnockbackMultiplier: 1, verticalKnockbackMultiplier: 1, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
       state.clientOptions.push([playerId, option, value]);
     },
     applyEffect(playerId, name, duration, opts) { state.effects.push({ playerId, name, duration, opts }); },
