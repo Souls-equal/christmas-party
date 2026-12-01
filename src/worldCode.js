@@ -27,6 +27,7 @@ import * as hideSeek from "./game/hideSeek.js";
 import * as iceFloor from "./game/iceFloor.js";
 import * as npcs from "./game/npcs.js";
 import * as music from "./game/music.js";
+import * as snowRace from "./game/snowRace.js";
 import * as snowballFight from "./game/snowballFight.js";
 import * as portals from "./game/portals.js";
 import * as roundResults from "./game/roundResults.js";
@@ -49,6 +50,7 @@ function reportError(where, error) {
 tick = () => {
   try { music.tick(); } catch (error) { reportError("tick music", error); }
   try { npcs.tick(); } catch (error) { reportError("tick NPC", error); }
+  try { snowRace.tick(); } catch (error) { reportError("tick Snow Race", error); }
   try { giftRain.tick(); } catch (error) { reportError("tick Gift Rain", error); }
   try { iceFloor.tick(); } catch (error) { reportError("tick Ice Floor", error); }
   try { hideSeek.tick(); } catch (error) { reportError("tick Hide & Seek", error); }
@@ -56,6 +58,7 @@ tick = () => {
 };
 
 onClose = () => {
+  try { snowRace.close(); } catch (error) { reportError("close Snow Race", error); }
   try { giftRain.close(); } catch (error) { reportError("close Gift Rain", error); }
 };
 
@@ -74,6 +77,7 @@ onPlayerJoin = (playerId) => {
     const top = virus.syncPlayer(playerId);
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
     portals.arrive(playerId);
+    try { snowRace.join(playerId); } catch (error) { reportError("arrival Snow Race", error); }
     try { giftRain.join(playerId); } catch (error) { reportError("arrival Gift Rain", error); }
     try { snowballFight.join(playerId); } catch (error) { reportError("arrivée Snowball Fight", error); }
     try { iceFloor.join(playerId); } catch (error) { reportError("arrivée Ice Floor", error); }
@@ -95,6 +99,7 @@ onPlayerLeave = (playerId) => {
     music.leave(playerId);
     portals.forget(playerId);
     npcs.forget(playerId);
+    snowRace.leave(playerId);
     giftRain.leave(playerId);
     iceFloor.leave(playerId);
     hideSeek.leave(playerId);
@@ -144,6 +149,16 @@ onPlayerAltAction = (playerId, x, y, z, block, targetEId) => {
   catch (error) { reportError("onPlayerAltAction", error); }
 };
 
+onPlayerExitedVehicle = (playerId, vehicleType, vehicleId) => {
+  try { snowRace.exited(playerId, vehicleId); } catch (error) { reportError("Snow Race exit kart", error); }
+};
+onPlayerEnteredVehicle = (playerId, vehicleType, vehicleId) => {
+  try { snowRace.entered(playerId, vehicleId); } catch (error) { reportError("Snow Race enter kart", error); }
+};
+onVehicleDespawned = (vehicleId, vehicleType) => {
+  try { snowRace.despawned(vehicleId); } catch (error) { reportError("Snow Race kart removed", error); }
+};
+
 onEntityCollision = (entityId, otherId) => {
   try { hideSeek.collision(entityId, otherId); }
   catch (error) { reportError("onEntityCollision", error); }
@@ -156,6 +171,7 @@ onPlayerDamagingMob = (playerId, mobId) => {
 
 onPlayerDamagingOtherPlayer = (attacker, victim, damage, item, bodyPart, dbId, info) => {
   try {
+    if (snowRace.damage() === 0) return 0;
     if (giftRain.damage() === 0) return 0;
     const iceDamage = iceFloor.damage();
     if (iceDamage === 0) return 0;

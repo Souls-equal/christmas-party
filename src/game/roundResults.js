@@ -104,6 +104,22 @@ export function createRound(ids, bonusLabel = "capture bonus") {
     settle(id) { settle(get(id)); },
     attach(id) { const r = records.get(playerKey(id)); if (r) { r.id = id; byEntity.set(id, r); } },
     detach(id) { const r = get(id); if (r && r.id === id) r.id = null; byEntity.delete(id); },
+    recordFinish(id, time) {
+      const r = get(id);
+      if (r && !r.rank && r.finishTime === undefined) r.finishTime = time;
+    },
+    finishRace(viewers) {
+      const remaining = [...records.values()].filter((r) => !r.rank);
+      // Unfinished players tie behind finishers; later finishers settle first.
+      place(remaining.filter((r) => r.finishTime === undefined));
+      const groups = new Map();
+      for (const r of remaining) if (r.finishTime !== undefined) {
+        if (!groups.has(r.finishTime)) groups.set(r.finishTime, []);
+        groups.get(r.finishTime).push(r);
+      }
+      for (const time of [...groups.keys()].sort((a, b) => b - a)) place(groups.get(time));
+      this.finish(viewers);
+    },
     finishByScores(scores, viewers) {
       const groups = new Map();
       for (const r of records.values()) {

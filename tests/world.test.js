@@ -69,21 +69,21 @@ test("the virus spreads : a champion contaminates a fresh lobby, then a newcomer
   assert.deepEqual(unpackTop(world.lobbyDb("cp.top20"))[0], { id: "db-p1", name: "Alice", score: 500 });
 });
 
-test("six NPC aux positions données, sans doublons ni NPC dans les jeux", () => {
+test("seven NPC aux positions données, sans doublons ni NPC dans les jeux", () => {
   const world = createWorld();
   world.addPlayer("p1", "Alice");
   world.callbacks.onPlayerJoin("p1");
-  assert.equal(world.state.mobs.size, 6);
-  const positions = [[67.5,140,83.5],[69.5,140,79.5],[70.5,140,75.5],[71.5,140,71.5],[70.5,140,67.5],[65.5,140,65.5]];
+  assert.equal(world.state.mobs.size, 7);
+  const positions = [[67.5,140,83.5],[69.5,140,79.5],[70.5,140,75.5],[71.5,140,71.5],[70.5,140,67.5],[65.5,140,65.5],[60.5,140,65.5]];
   const mobs = Array.from(world.state.mobs.values());
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < MINIGAMES.length; i++) {
     assert.equal(mobs[i].name, MINIGAMES[i].title);
     assert.deepEqual(mobs[i].pos, positions[i]);
     assert.equal(mobs[i].ai[0], "disabled");
   }
   world.callbacks.onPlayerJoin("p1");
   for (let i = 0; i < 100; i++) world.callbacks.tick();
-  assert.equal(world.state.mobs.size, 6);
+  assert.equal(world.state.mobs.size, 7);
   world.setVariation(MINIGAMES[0].variation);
   world.state.mobs.clear();
   for (let i = 0; i < 100; i++) world.callbacks.tick();
@@ -119,7 +119,7 @@ test("clics hors NPC ignorés et NPC manquant recréé", () => {
   const id = Array.from(world.state.mobs.keys())[0];
   world.state.mobs.delete(id);
   for (let i = 0; i < 100; i++) world.callbacks.tick();
-  assert.equal(world.state.mobs.size, 6);
+  assert.equal(world.state.mobs.size, 7);
   assert.notEqual(Array.from(world.state.mobs.keys()).at(-1), id);
 });
 
@@ -130,7 +130,7 @@ test("rechargement : récupération des NPC présents sans doublons", () => {
   const second = createWorld(first.state.mobs);
   second.addPlayer("p2", "Bob");
   second.callbacks.onPlayerJoin("p2");
-  assert.equal(second.state.mobs.size, 6);
+  assert.equal(second.state.mobs.size, 7);
   const npc = Array.from(second.state.mobs.keys())[3];
   second.callbacks.onPlayerClick("p2", false, 0, 0, 0, "Air", npc);
   assert.deepEqual(second.state.matchmakes, [["p2", "gift_rain"]]);
@@ -145,7 +145,7 @@ test("création refusée : nouvelle tentative sans interrompre le classement", (
   assert.equal(world.state.mobs.size, 0);
   world.state.failSpawns = false;
   for (let i = 0; i < 100; i++) world.callbacks.tick();
-  assert.equal(world.state.mobs.size, 6);
+  assert.equal(world.state.mobs.size, 7);
 });
 
 test("commands : /cp snowball_fight, /cp spawn, /cp top, /cp score", () => {
