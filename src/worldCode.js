@@ -114,6 +114,8 @@ onBlockStandStart = (playerId, x, y, z) => {
 onPlayerClick = (playerId, wasAltClick, x, y, z, block, targetEId) => {
   try { npcs.click(playerId, targetEId); hideSeek.click(playerId, targetEId); }
   catch (error) { reportError("onPlayerClick", error); }
+  try { iceFloor.click(playerId, targetEId); }
+  catch (error) { reportError("Ice Floor click", error); }
 };
 
 // The shop item key (not its display name) selects the return action.
@@ -145,7 +147,11 @@ onPlayerDamagingMob = (playerId, mobId) => {
 };
 
 onPlayerDamagingOtherPlayer = (attacker, victim, damage, item, bodyPart, dbId, info) => {
-  try { return snowballFight.damage(attacker, victim, damage, item, info); }
+  try {
+    const iceDamage = iceFloor.damage();
+    if (iceDamage === 0) return 0;
+    return snowballFight.damage(attacker, victim, damage, item, info);
+  }
   catch (error) { reportError("onPlayerDamagingOtherPlayer", error); }
 };
 onAttemptKillPlayer = (id, attacker) => {
@@ -161,7 +167,7 @@ onRespawnRequest = (id) => {
   catch (error) { reportError("onRespawnRequest", error); }
 };
 onPlayerDropItem = (id, x, y, z, item) => {
-  try { return snowballFight.drop(id, item); }
+  try { return iceFloor.drop(id, item) || snowballFight.drop(id, item); }
   catch (error) { reportError("onPlayerDropItem", error); }
 };
 

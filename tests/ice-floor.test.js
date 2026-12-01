@@ -175,3 +175,135 @@ test("waiting fall protection also applies during countdown, never during the ro
   assert.deepEqual(w.state.players.get("p1").pos, [1087.5, 1212.9, -920.5]);
   step(w); assert.equal(block(w), "Ice Bricks");
 });
+
+const inventory = (w, id) => w.state.inventories.get(id) || [];
+function click(w, id, target) { w.callbacks.onPlayerClick(id, false, 0, 0, 0, "Air", target); }
+function pvp(w, a, b, item = "Stick") {
+  return w.callbacks.onPlayerDamagingOtherPlayer(a, b, 27, item, "Body", "db-" + a, { cause: "Melee" });
+}
+
+test("the push stick is supplied only to active players and removed at elimination and round end", () => {
+  const w = setup(3); build(w);
+  assert.equal(inventory(w, "p1").length, 0);
+  w.advance(30_000);
+  for (const id of ["p1", "p2", "p3"]) {
+    assert.equal(inventory(w, id).length, 1);
+    assert.equal(inventory(w, id)[0].item, "Stick");
+    assert.equal(inventory(w, id)[0].attrs.customDisplayName, "Frosty Push");
+    assert.equal(w.callbacks.onPlayerDropItem(id, 0, 0, 0, "Stick", 1, 0), "preventDrop");
+  }
+  w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late");
+  assert.equal(inventory(w, "late").length, 0);
+  w.callbacks.api.giveItem("p1", "Diamond", 1);
+  w.setPosition("p2", [1088, 1152, -920]); w.advance(50);
+  assert.equal(inventory(w, "p2").length, 0);
+  w.setPosition("p3", [1088, 1152, -920]); w.advance(50);
+  assert.deepEqual(inventory(w, "p1").map((x) => x.item), ["Diamond"]);
+  assert.equal(inventory(w, "p3").length, 0);
+  build(w); w.advance(30_000);
+  assert.equal(inventory(w, "p1").filter((x) => x.item === "Stick").length, 1);
+});
+
+test("PvP damage is zero everywhere in Ice Floor but unchanged in other variations", () => {
+  const w = setup(2);
+  assert.equal(pvp(w, "p1", "p2", "Diamond Sword"), 0);
+  assert.equal(pvp(w, "unknown", "p2", "Snowball"), 0);
+  play(w);
+  assert.equal(pvp(w, "p1", "p2"), 0);
+  w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late");
+  assert.equal(pvp(w, "late", "p1"), 0);
+  assert.equal(pvp(w, "p1", "late"), 0);
+  w.setVariation("default"); assert.equal(pvp(w, "p1", "p2"), undefined);
+  const snow = createWorld(); snow.setVariation("snowball_fight");
+  for (const id of ["p1", "p2"]) { snow.addPlayer(id, id); snow.callbacks.onPlayerJoin(id); }
+  snow.advance(30_000);
+  assert.equal(snow.callbacks.onPlayerDamagingOtherPlayer("p1", "p2", 10, "Snowball", "Body", "db-p1", { cause: "Projectile" }), 30);
+});
+
+test("only active players holding the stick can push a nearby active target, with cooldown", () => {
+  const w = setup(3); build(w);
+  w.callbacks.api.giveItem("p1", "Stick", 1);
+  w.setPosition("p1", [1088, 1219, -920]); w.setPosition("p2", [1090, 1219, -920]);
+  click(w, "p1", "p2"); assert.equal(w.state.impulses.length, 0); // waiting
+  w.state.inventories.set("p1", []); w.advance(30_000);
+  w.setPosition("p1", [1088, 1219, -920]); w.setPosition("p2", [1090, 1219, -920]);
+  w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late");
+  click(w, "p1", "p2"); assert.deepEqual(w.state.impulses[0], ["p2", 8, 3, 0]);
+  click(w, "p1", "p2"); assert.equal(w.state.impulses.length, 1);
+  w.advance(599); click(w, "p1", "p2"); assert.equal(w.state.impulses.length, 1);
+  w.advance(1); click(w, "p1", "p2"); assert.equal(w.state.impulses.length, 2);
+  w.advance(600); w.state.heldItems.set("p1", { name: "Diamond Sword", amount: 1 });
+  click(w, "p1", "p2"); assert.equal(w.state.impulses.length, 2);
+  w.state.heldItems.delete("p1");
+  w.setPosition("p2", [1092, 1219, -920]); click(w, "p1", "p2");
+  click(w, "p1", "late"); click(w, "late", "p1"); click(w, "p1", "p1");
+  assert.equal(w.state.impulses.length, 2);
+  w.setPosition("p2", [1088, 1219, -920]); w.state.facing.set("p1", [0, 0, -1]);
+  click(w, "p1", "p2");
+  assert.deepEqual(w.state.impulses[2], ["p2", 0, 3, -8]);
+  w.setPosition("p3", [1088, 1152, -920]); w.advance(50);
+  w.advance(600); click(w, "p3", "p1"); click(w, "p1", "p3");
+  assert.equal(w.state.impulses.length, 3);
+});
+
+test("stick failures retry and native knockback options are restored on leave", () => {
+  const w = createWorld(); w.setVariation("ice_floor");
+  w.addPlayer("p1", "Player1"); w.state.clientOptions.push(["p1", "horizontalKnockbackMultiplier", 2], ["p1", "verticalKnockbackMultiplier", 1.5]);
+  w.callbacks.onPlayerJoin("p1"); w.addPlayer("p2", "Player2"); w.callbacks.onPlayerJoin("p2");
+  assert.equal(w.option("p1", "horizontalKnockbackMultiplier"), 0);
+  assert.equal(w.option("p1", "verticalKnockbackMultiplier"), 0);
+  w.state.failGiveFor.add("p1"); play(w); assert.equal(inventory(w, "p1").length, 0);
+  w.state.failGiveFor.delete("p1"); w.advance(999); assert.equal(inventory(w, "p1").length, 0);
+  w.advance(1); assert.equal(inventory(w, "p1")[0].item, "Stick");
+  w.state.failRemoveFor.add("p1");
+  w.setPosition("p2", [1088, 1152, -920]); w.advance(50);
+  assert.equal(inventory(w, "p1")[0].item, "Stick");
+  w.state.failRemoveFor.delete("p1"); w.advance(50); assert.equal(inventory(w, "p1").length, 0);
+  w.callbacks.onPlayerLeave("p1");
+  assert.equal(w.option("p1", "horizontalKnockbackMultiplier"), 2);
+  assert.equal(w.option("p1", "verticalKnockbackMultiplier"), 1.5);
+});
+
+test("ice accelerates from 750ms to 500ms and 250ms per stage as the round progresses", () => {
+  for (const [elapsed, duration] of [[0, 750], [60_000, 500], [120_000, 250], [600_000, 250]]) {
+    const w = setup(); play(w); if (elapsed) w.advance(elapsed);
+    step(w); assert.equal(block(w), "Ice Bricks");
+    w.advance(duration - 1); assert.equal(block(w), "Ice Bricks");
+    w.advance(1); assert.equal(block(w), "Ice Bricks Slab");
+    w.advance(duration - 1); assert.equal(block(w), "Ice Bricks Slab");
+    w.advance(1); assert.equal(block(w), "Air");
+  }
+});
+
+test("each stage lasts its full interval after a late tick, and the next round resets the speed", () => {
+  const w = setup(); play(w); w.advance(120_000); step(w);
+  w.advance(2_000); assert.equal(block(w), "Ice Bricks Slab");
+  w.advance(249); assert.equal(block(w), "Ice Bricks Slab");
+  w.advance(1); assert.equal(block(w), "Air");
+  w.setPosition("p2", [1088, 1152, -920]); w.advance(50);
+  build(w); w.advance(30_000); step(w);
+  w.advance(749); assert.equal(block(w), "Ice Bricks");
+  w.advance(1); assert.equal(block(w), "Ice Bricks Slab");
+});
+
+test("stick impulse failures are contained and a later attempt can succeed", () => {
+  const w = setup(); play(w);
+  w.setPosition("p1", [1088, 1219, -920]); w.setPosition("p2", [1088, 1219, -918]);
+  w.state.failImpulseFor.add("p2"); click(w, "p1", "p2");
+  assert.equal(w.state.impulses.length, 0);
+  assert.equal(pvp(w, "p1", "p2"), 0);
+  assert.ok(w.state.logs.some((message) => message.includes("stick push")));
+  w.state.failImpulseFor.delete("p2");
+  w.setPosition("p2", [1088, 1219]); click(w, "p1", "p2");
+  assert.equal(w.state.impulses.length, 0);
+  w.setPosition("p2", [1088, 1219, -918]); click(w, "p1", "p2");
+  assert.deepEqual(w.state.impulses[0], ["p2", 0, 3, 8]);
+});
+
+test("each ice tile keeps the same interval for both stages even across a speed change", () => {
+  const w = setup(); play(w); w.advance(59_999); step(w);
+  w.advance(500); assert.equal(block(w), "Ice Bricks");
+  w.advance(1); assert.equal(block(w), "Ice Bricks Slab");
+  w.advance(500); assert.equal(block(w), "Ice Bricks Slab");
+  w.advance(1); assert.equal(block(w), "Air");
+});

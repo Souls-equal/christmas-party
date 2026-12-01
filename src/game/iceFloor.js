@@ -15,11 +15,19 @@ const WAITING_Y = GAME.spawn[1] + 5;
 const WAITING_MIN_Y = WAITING_Y - 10;
 const WAIT = 30_000;
 const STEP_MS = 750;
+const MIN_STEP_MS = 250;
+const ACCELERATION_MS = 120_000;
+const PUSH_RANGE = 3.5;
+const PUSH_HORIZONTAL = 8;
+const PUSH_VERTICAL = 3;
+const PUSH_COOLDOWN_MS = 600;
+const KIT_RETRY_MS = 1_000;
 const BUILD_BUDGET = 160;
 const players = new Map();
 const cracked = new Map();
 const reported = new Set();
 let round = null;
+let roundStartedAt = 0;
 let phase = "waiting", countdown = null, buildIndex = 0, warmTicks = 0, ready = false, nextSidebar = 0;
 
 // Circle membership uses the centre of each block, preserving symmetry around
@@ -71,6 +79,34 @@ function startingPositions(count) {
     if (!selected.some(([sx, , sz]) => sx === x + 0.5 && sz === z + 0.5)) selected.push([x + 0.5, GAME.spawn[1] + 1, z + 0.5]);
   }
   return selected;
+}
+function giveStick(id, p, now) {
+  if (p.stickGiven || now < p.nextKitRetry) return;
+  p.nextKitRetry = now + KIT_RETRY_MS;
+  try {
+    const added = api.giveItem(id, "Stick", 1, { customDisplayName: "Frosty Push", customDescription: "Push other players without dealing damage." });
+    if (added === 1) p.stickGiven = true;
+    else report("stick", "Could not give the stick; retrying");
+  } catch (error) { report("stick", error); }
+}
+function removeStick(id, p) {
+  if (!p.stickGiven) return;
+  try { api.removeItemName(id, "Stick", 1); p.stickGiven = false; }
+  catch (error) { report("remove stick", error); }
+}
+function setNoNativeKnockback(id, p) {
+  p.knockback = {};
+  for (const option of ["horizontalKnockbackMultiplier", "verticalKnockbackMultiplier"]) {
+    p.knockback[option] = attempt("read " + option, () => api.getClientOption(id, option));
+    attempt("disable " + option, () => api.setClientOption(id, option, 0));
+  }
+}
+function restoreKnockback(id, p) {
+  for (const option of ["horizontalKnockbackMultiplier", "verticalKnockbackMultiplier"]) {
+    const previous = p.knockback?.[option];
+    if (previous === null || previous === undefined) attempt("restore " + option, () => api.setClientOptionToDefault(id, option));
+    else attempt("restore " + option, () => api.setClientOption(id, option, previous));
+  }
 }
 function alive() { return [...players].filter(([, p]) => p.role === "active").map(([id]) => id); }
 function announce(id, message) { attempt("message", () => api.sendMessage(id, message)); }
@@ -126,7 +162,8 @@ function finish(now) {
   round?.finish(players.keys());
   round = null;
   phase = "waiting";
-  for (const [id, p] of players) { spectators.leave(id); p.role = "waiting"; spectatorPosition(id); }
+  roundStartedAt = 0;
+  for (const [id, p] of players) { removeStick(id, p); spectators.leave(id); p.role = "waiting"; spectatorPosition(id); }
   resetBuild();
   countdown = players.size >= 2 ? now + WAIT : null;
   sidebar();
@@ -140,10 +177,14 @@ function start() {
   if (positions.length < players.size) return;
   round = createRound([...players.keys()]);
   phase = "playing";
+  roundStartedAt = Date.now();
   countdown = null;
   let i = 0;
   for (const [id, p] of players) {
     p.role = "active";
+    p.nextPush = 0;
+    p.nextKitRetry = 0;
+    giveStick(id, p, roundStartedAt);
     const pos = positions[i++];
     attempt("starting teleport", () => api.setPosition(id, ...pos));
     attempt("starting stop fall", () => api.setVelocity(id, 0, 0, 0));
@@ -153,7 +194,9 @@ function start() {
 }
 export function join(id) {
   if (!inGame()) return;
-  players.set(id, { role: phase === "playing" ? "spectator" : "waiting" });
+  const p = { role: phase === "playing" ? "spectator" : "waiting", stickGiven: false, nextKitRetry: 0, nextPush: 0 };
+  players.set(id, p);
+  setNoNativeKnockback(id, p);
   spectatorPosition(id);
   if (phase === "playing") round?.attach(id);
   if (phase === "playing") spectators.enter(id, GAME.spawn, "peacefuladventure");
@@ -166,6 +209,9 @@ export function leave(id) {
     if (players.get(id).role === "active") round?.eliminate([id]);
     round?.detach(id);
   }
+  const p = players.get(id);
+  removeStick(id, p);
+  restoreKnockback(id, p);
   spectators.leave(id);
   spectators.forget(id);
   players.delete(id);
@@ -174,6 +220,39 @@ export function leave(id) {
   if (phase === "waiting" && players.size < 2) countdown = null;
   if (players.size === 0) resetBuild();
   sidebar();
+}
+// Returning zero applies to all PvP in this variation, including spectators.
+export function damage() { if (inGame()) return 0; }
+export function drop(id, item) {
+  if (inGame() && item === "Stick" && players.get(id)?.stickGiven) return "preventDrop";
+}
+export function click(id, target) {
+  if (!inGame() || phase !== "playing" || id === target) return;
+  const attacker = players.get(id), victim = players.get(target);
+  if (attacker?.role !== "active" || victim?.role !== "active" || !attacker.stickGiven) return;
+  const now = Date.now();
+  if (now < attacker.nextPush) return;
+  try {
+    if (api.getHeldItem(id)?.name !== "Stick") return;
+    const a = api.getPosition(id), b = api.getPosition(target);
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length < 3 || b.length < 3 || !a.slice(0, 3).every(Number.isFinite) || !b.slice(0, 3).every(Number.isFinite)) return;
+    let dx = b[0] - a[0], dz = b[2] - a[2];
+    const dy = b[1] - a[1];
+    if (dx * dx + dy * dy + dz * dz > PUSH_RANGE * PUSH_RANGE) return;
+    let length = Math.hypot(dx, dz);
+    if (length < 0.001) {
+      const dir = api.getPlayerFacingInfo(id)?.dir;
+      if (!Array.isArray(dir) || !Number.isFinite(dir[0]) || !Number.isFinite(dir[2])) return;
+      dx = dir[0]; dz = dir[2]; length = Math.hypot(dx, dz);
+      if (length < 0.001) return;
+    }
+    api.applyImpulse(target, dx / length * PUSH_HORIZONTAL, PUSH_VERTICAL, dz / length * PUSH_HORIZONTAL);
+    attacker.nextPush = now + PUSH_COOLDOWN_MS;
+  } catch (error) { report("stick push", error); }
+}
+function stepDuration(now) {
+  const fraction = Math.min(1, Math.max(0, (now - roundStartedAt) / ACCELERATION_MS));
+  return Math.max(MIN_STEP_MS, Math.ceil(STEP_MS - (STEP_MS - MIN_STEP_MS) * fraction));
 }
 function isTile(x, y, z) {
   const delta = GAME.spawn[1] - y;
@@ -188,20 +267,22 @@ export function stand(id, x, y, z) {
   try {
     if (api.getBlock(x, y, z) !== "Ice") return;
     api.setBlock(x, y, z, "Ice Bricks");
-    cracked.set(key, { x, y, z, at: Date.now(), stage: 0 });
+    const now = Date.now();
+    cracked.set(key, { x, y, z, at: now, duration: stepDuration(now), stage: 0 });
   } catch (error) { report("crack ice", error); }
 }
 function advanceCracks(now) {
   for (const [key, tile] of cracked) {
-    if (now < tile.at + (tile.stage === 0 ? STEP_MS : STEP_MS * 2)) continue;
+    if (now < tile.at + tile.duration) continue;
     try {
       const current = api.getBlock(tile.x, tile.y, tile.z);
       if (current === "Unloaded") continue;
       const expected = tile.stage === 0 ? "Ice Bricks" : "Ice Bricks Slab";
       if (current !== expected) { cracked.delete(key); continue; }
-      if (tile.stage === 0 && now < tile.at + STEP_MS * 2) {
+      if (tile.stage === 0) {
         api.setBlock(tile.x, tile.y, tile.z, "Ice Bricks Slab");
         tile.stage = 1;
+        tile.at = now;
       } else {
         api.setBlock(tile.x, tile.y, tile.z, "Air");
         cracked.delete(key);
@@ -215,6 +296,7 @@ export function tick() {
   if (phase === "waiting") {
     build();
     for (const [id] of players) {
+      removeStick(id, players.get(id)); // Retry cleanup before the next round.
       spectators.leave(id); // Retry restoring a spectator before the next round.
       const pos = attempt("player position", () => api.getPosition(id));
       if (Array.isArray(pos) && Number.isFinite(pos[1]) && pos[1] < WAITING_MIN_Y) rescueWaiting(id);
@@ -225,11 +307,14 @@ export function tick() {
     // Evaluate all falls before declaring a winner, so simultaneous falls tie.
     const fallen = [];
     for (const [id, p] of players) {
+      if (p.role === "active") giveStick(id, p, now);
+      else removeStick(id, p);
       const pos = attempt("player position", () => api.getPosition(id));
       if (!Array.isArray(pos) || !Number.isFinite(pos[1])) continue;
       if (p.role === "active" && pos[1] < FALL_Y) {
         fallen.push(id);
         p.role = "spectator";
+        removeStick(id, p);
         spectatorPosition(id);
         spectators.enter(id, GAME.spawn, "peacefuladventure");
         announce(id, notice("Frozen", "ELIMINATED", "You are now spectating.", C.coral));
