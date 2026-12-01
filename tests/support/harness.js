@@ -213,7 +213,7 @@ export function createWorld(existingMobs = new Map()) {
       return id;
     },
     setEntityRotation(id, x, y, z) {
-      if (state.failRotationFor.has(state.mobs.get(id)?.name)) throw new Error("rotation failed");
+      if (state.failRotationFor.has((state.mobs.get(id) || state.meshes.get(id))?.name)) throw new Error("rotation failed");
       state.rotationCalls.push([id, x, y, z]);
       const entity = state.mobs.get(id) || state.meshes.get(id) || state.vehicles.get(id);
       if (entity) entity.rotation = [x, y, z];
