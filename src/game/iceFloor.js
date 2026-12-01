@@ -10,6 +10,8 @@ const RADIUS = 25.5;
 const FLOORS = 4;
 const FLOOR_GAP = 20;
 const FALL_Y = GAME.spawn[1] - (FLOORS - 1) * FLOOR_GAP - 5;
+const WAITING_Y = GAME.spawn[1] + 5;
+const WAITING_MIN_Y = WAITING_Y - 10;
 const WAIT = 30_000;
 const STEP_MS = 750;
 const BUILD_BUDGET = 160;
@@ -43,7 +45,12 @@ function report(label, error) {
 function attempt(label, fn) {
   try { return fn(); } catch (error) { report(label, error); return null; }
 }
-function spectatorPosition(id) { attempt("spectator teleport", () => api.setPosition(id, GAME.spawn[0], GAME.spawn[1] + 5, GAME.spawn[2])); }
+function spectatorPosition(id) { attempt("spectator teleport", () => api.setPosition(id, GAME.spawn[0], WAITING_Y, GAME.spawn[2])); }
+function rescueWaiting(id) {
+  spectatorPosition(id);
+  // Cancel fall momentum to prevent immediately falling back down again.
+  attempt("waiting stop fall", () => api.setVelocity(id, 0, 0, 0));
+}
 function playingPosition(id) { attempt("starting teleport", () => api.setPosition(id, GAME.spawn[0], GAME.spawn[1] + 1, GAME.spawn[2])); }
 function alive() { return [...players].filter(([, p]) => p.role === "active").map(([id]) => id); }
 function announce(id, message) { attempt("message", () => api.sendMessage(id, message)); }
@@ -177,7 +184,7 @@ export function tick() {
     for (const [id] of players) {
       spectators.leave(id); // Retry restoring a spectator before the next round.
       const pos = attempt("player position", () => api.getPosition(id));
-      if (Array.isArray(pos) && Number.isFinite(pos[1]) && pos[1] < GAME.spawn[1] + 4) spectatorPosition(id);
+      if (Array.isArray(pos) && Number.isFinite(pos[1]) && pos[1] < WAITING_MIN_Y) rescueWaiting(id);
     }
     if (countdown !== null && now >= countdown && ready) start();
   } else {

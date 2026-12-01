@@ -52,8 +52,9 @@ of radius 25.5 at Y 1218, 1198, 1178 and 1158. Each disk uses block-centre
 distance and overwrites existing blocks within it. The disks are rebuilt in
 bounded tick batches before each round; all arena chunks must load first.
 Two players start a 30-second countdown, and play starts when rebuilding is
-complete. Waiting players use the existing invisible block at Y 1223;
-spectators can fly. Active players start at Y 1219, above the top ice layer (Y 1218). When an active player
+complete. Waiting players start on the existing invisible block at Y 1223
+and can drop onto the main ice floor; they return to the waiting point only
+when falling more than 10 blocks below it (below Y 1213). Spectators can fly. Active players start at Y 1219, above the top ice layer (Y 1218). When an active player
 stands on Ice, it turns into Ice Bricks, then Ice Bricks Slab 0.75 seconds later,
 then Air after another 0.75 seconds. Falling below Y 1153 eliminates a player;
 the last survivor wins. Late joiners spectate until the next round.
