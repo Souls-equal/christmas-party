@@ -133,11 +133,39 @@ test("losing a chunk during construction or before start forces a complete rebui
 
 test("waiting players are returned to the platform while spectators can fly", () => {
   const w = setup();
-  w.setPosition("p1", [1088, 1221, -920]); w.advance(50);
+  w.setPosition("p1", [1088, 1212.9, -920]); w.advance(50);
   assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
   play(w); w.addPlayer("p3", "Late"); w.callbacks.onPlayerJoin("p3");
   w.setPosition("p3", [1088, 1200, -920]); w.advance(50);
   assert.deepEqual(w.state.players.get("p3").pos, [1088, 1200, -920]);
   assert.equal(w.state.gamemodes.get("p3"), "spectator");
   assert.doesNotMatch(w.text("p3"), /ELIMINATED/);
+});
+
+
+test("waiting players can reach the ice, but are rescued below ten blocks of the waiting point", () => {
+  const w = setup(1); build(w);
+  for (const y of [1222, 1219, 1213]) {
+    w.setPosition("p1", [1087.5, y, -920.5]); w.advance(50);
+    assert.deepEqual(w.state.players.get("p1").pos, [1087.5, y, -920.5]);
+  }
+  step(w); assert.equal(block(w), "Ice");
+  w.setPosition("p1", [1087.5, 1212.99, -920.5]); w.advance(50);
+  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+  assert.deepEqual(w.state.velocities.get("p1"), [0, 0, 0]);
+  assert.equal(w.state.gamemodes.get("p1"), "peacefuladventure");
+  assert.doesNotMatch(w.text("p1"), /ELIMINATED/);
+});
+
+test("waiting fall protection also applies during countdown, never during the round", () => {
+  const w = setup(2); build(w);
+  w.setPosition("p1", [1087.5, 1219, -920.5]); w.advance(50);
+  step(w); assert.equal(block(w), "Ice");
+  assert.deepEqual(w.state.players.get("p1").pos, [1087.5, 1219, -920.5]);
+  w.setPosition("p1", [1087.5, 1212.9, -920.5]); w.advance(50);
+  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+  w.advance(30_000);
+  w.setPosition("p1", [1087.5, 1212.9, -920.5]); w.advance(50);
+  assert.deepEqual(w.state.players.get("p1").pos, [1087.5, 1212.9, -920.5]);
+  step(w); assert.equal(block(w), "Ice Bricks");
 });
