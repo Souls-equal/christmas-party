@@ -93,3 +93,34 @@ test("empty slots remove a failed-position mesh and do not adopt a same-named mo
   top(w, []); refresh(w); assert.equal(w.state.meshes.size, 0);
   assert.ok(w.state.mobs.has("unrelated-mob"));
 });
+
+
+test("only podium statues get a 180-degree rotation, including after reload and updates", () => {
+  const w = createWorld();
+  top(w, [["a", "Alice", 100], ["b", "Bob", 50], ["c", "Carol", 10]]);
+  w.state.meshes.set("other", { name: "Other", type: "Person", pos: [47,142,82], opts: {}, rotation: [0, 0.7, 0] });
+  refresh(w);
+  for (let i = 1; i <= 3; i++) {
+    const [id, mesh] = podium(w, i);
+    assert.deepEqual(mesh.rotation, [0, Math.PI, 0]);
+    assert.equal(w.state.entitySettings.get(id + ":lockHeadToBody"), true);
+    assert.ok(w.state.entitySettingCalls.some(c => c.targetId === id && c.setting === "lockHeadToBody" && c.includeNewJoiners));
+  }
+  assert.deepEqual(w.state.meshes.get("other").rotation, [0, 0.7, 0]);
+  const first = podium(w, 1)[0]; podium(w, 1)[1].rotation = [0, 0, 0];
+  w.reload(); refresh(w);
+  assert.equal(podium(w, 1)[0], first);
+  assert.deepEqual(podium(w, 1)[1].rotation, [0, Math.PI, 0]);
+  top(w, [["b", "Bob", 150], ["a", "Alice", 100]]); refresh(w);
+  assert.deepEqual(podium(w, 1)[1].rotation, [0, Math.PI, 0]);
+});
+
+test("a failed podium rotation does not block labels or other statues and is retried", () => {
+  const w = createWorld(); top(w, [["a", "Alice", 100], ["b", "Bob", 50]]);
+  w.state.failRotationFor.add("ChristmasPartyPodium:1"); refresh(w);
+  assert.match(visibleText(label(w, 1).content), /Alice/);
+  assert.equal(podium(w, 1)[1].rotation, undefined);
+  assert.deepEqual(podium(w, 2)[1].rotation, [0, Math.PI, 0]);
+  w.state.failRotationFor.clear(); refresh(w);
+  assert.deepEqual(podium(w, 1)[1].rotation, [0, Math.PI, 0]);
+});

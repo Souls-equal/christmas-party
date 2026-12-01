@@ -96,6 +96,13 @@ export function ensure() {
         }, true);
         signatures[i] = signature;
       }
+      // Person meshes start at rotation zero. A fixed half-turn reverses their
+      // original direction, including after a reload or a mesh update. Lock the
+      // head to the body first, as required for player-shaped entities.
+      try {
+        api.setTargetedPlayerSettingForEveryone(id, "lockHeadToBody", true, true);
+        api.setEntityRotation(id, 0, Math.PI, 0);
+      } catch (error) { report("orientation " + (i + 1), error); }
     } catch (error) { report("slot " + (i + 1), error); }
   }
 }
