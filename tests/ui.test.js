@@ -21,7 +21,8 @@ test("the lobby welcome, leaderboard, commands and NPC labels use English styled
   for (const [, message] of w.state.messages) assertRich(message);
   assert.match(w.text("p1"), /WELCOME.*Choose a host/);
   assert.match(w.text("p1"), /Top 20/);
-  assert.match(w.text("p1"), /1\. p1 - 0/);
+  assert.match(w.text("p1"), /No scores yet/);
+  assert.doesNotMatch(w.text("p1"), /1\. p1 - 0/);
   assert.equal(w.state.mobs.size, 7);
   for (const [id, mob] of w.state.mobs) {
     const tag = w.state.entitySettings.get(id + ":nameTagInfo");
@@ -39,7 +40,8 @@ test("the lobby welcome, leaderboard, commands and NPC labels use English styled
   w.callbacks.playerCommand("p1", "/cp score");
   assert.match(w.text("p1"), /Commands:/);
   assert.match(w.text("p1"), /Unknown game: something_unknown/);
-  assert.match(w.text("p1"), /Your score: 0.*#1/);
+  assert.match(w.text("p1"), /Your score: 0/);
+  assert.doesNotMatch(w.text("p1"), /Top 20 rank: #1/);
   for (const [, message] of w.state.messages) assertRich(message);
 });
 

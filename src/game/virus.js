@@ -113,7 +113,22 @@ export function lobbyTop() {
  */
 export function syncPlayer(playerId) {
   const self = { id: playerKey(playerId), name: playerName(playerId), score: getScore(playerId) };
-  const merged = mergeTop(lobbyTop(), carriedTop(playerId), [self]);
+  // A live player's own score is authoritative when it is known to be zero.
+  // Remove stale positive copies from both sources; never infer zero from a
+  // failed DB read, as that would erase a valid existing record.
+  const zeroIds = new Set();
+  let ids = [playerId];
+  try {
+    const online = api.getPlayerIds();
+    if (Array.isArray(online)) ids = [...new Set([playerId, ...online])];
+  } catch (_) {}
+  for (const id of ids) try {
+    if (normalizeScore(api.getPlayerDbValue(id, PLAYER_SCORE_KEY)) !== 0) continue;
+    const key = id === playerId ? self.id : playerKey(id);
+    if (key !== "name:") zeroIds.add(key);
+  } catch (_) {} // Unavailable player DB is not evidence of a zero score.
+  const eligible = (top) => top.filter((entry) => !zeroIds.has(entry.id));
+  const merged = mergeTop(eligible(lobbyTop()), eligible(carriedTop(playerId)), eligible([self]));
   const packed = packTop(merged);
   lobbyDbSet(LOBBY_TOP_KEY, packed);
   playerDbSet(playerId, PLAYER_TOP_KEY, packed);
@@ -144,7 +159,7 @@ export function addScore(playerId, delta) {
 
 /** Show the actual top twenty, without adding placeholder players. */
 export function showTop(playerId, top) {
-  const list = Array.isArray(top) ? top : syncPlayer(playerId);
+  const list = Array.isArray(top) ? mergeTop(top) : syncPlayer(playerId);
   try {
     api.sendMessage(playerId, [icon("fa-solid fa-trophy", C.gold), text("  CHRISTMAS PARTY  ", C.gold, true), text("|  Top 20", C.ice, true)]);
     if (list.length === 0) {

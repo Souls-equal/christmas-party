@@ -50,7 +50,7 @@ test("une erreur du clear n'interrompt pas l'arrivée", () => {
   w.callbacks.onPlayerJoin("p1");
   assert.match(w.state.logs.join("\n"), /clearInventory/);
   assert.deepEqual(w.state.players.get("p1").pos, [56.5, 140, 82.5]);
-  assert.match(w.text("p1"), /Alice/);
+  assert.match(w.text("p1"), /No scores yet/);
 });
 
 test("la sidebar indique le camp pendant l'attente, la manche et après capture", () => {

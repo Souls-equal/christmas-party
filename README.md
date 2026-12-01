@@ -13,7 +13,14 @@ it has encountered. When a player joins a lobby or changes score, those lists
 and the player's own score are merged and saved to both databases. Players
 sync before changing variations, spreading the leaderboard without a central
 server. The merged top is displayed on every arrival, with no placeholder
-players.
+players. Only positive scores appear in the leaderboard or its lobby and
+carried snapshots; a player can still view their own zero score with `/cp score`.
+Legacy zero-score entries are removed on the next synchronization. When an
+online player's score is known to be zero, stale positive entries for that
+player are also removed on synchronization. The virus shares historical
+snapshots, so a stale positive score belonging to an offline player can still
+reappear until that player's score is observed in a lobby; the API does not
+provide a global way to verify or erase every offline copy.
 
 | Data | Database | Key |
 | --- | --- | --- |

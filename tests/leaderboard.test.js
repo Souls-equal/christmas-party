@@ -86,3 +86,29 @@ test("rankOf : place 1-based, 0 si absent", () => {
   assert.equal(rankOf(top, "db-z"), 0);
   assert.equal(rankOf(null, "db-a"), 0);
 });
+
+test("zero and invalid scores are omitted on merge, packing, unpacking and updates", () => {
+  const values = [
+    { id: "a", name: "Zero", score: 0 },
+    { id: "b", name: "Negative", score: -10 },
+    { id: "c", name: "Invalid", score: "bad" },
+    { id: "d", name: "Fraction", score: 0.9 },
+    { id: "e", name: "Winner", score: 10 },
+  ];
+  const positive = [{ id: "e", name: "Winner", score: 10 }];
+  assert.deepEqual(mergeTop(values), positive);
+  assert.deepEqual(JSON.parse(packTop(values)), [["e", "Winner", 10]]);
+  assert.deepEqual(unpackTop(JSON.stringify(values)), positive);
+  assert.deepEqual(upsertTop([], values[0]), []);
+  // Filtering a zero copy must not erase a positive historical copy.
+  assert.deepEqual(mergeTop(values, [{ id: "a", name: "Former", score: 5 }]), [positive[0], { id: "a", name: "Former", score: 5 }]);
+});
+
+test("zero scores never consume one of the twenty available places", () => {
+  const entries = Array.from({ length: 21 }, (_, i) => ({ id: "p" + i, name: "Player" + i, score: i + 1 }));
+  entries.push({ id: "zero", name: "Zero", score: 0 });
+  const top = mergeTop(entries);
+  assert.equal(top.length, 20);
+  assert.ok(top.every((entry) => entry.score > 0));
+  assert.equal(top[19].score, 2);
+});

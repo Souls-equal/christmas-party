@@ -6,7 +6,7 @@
  *               déduplication : un même joueur ne peut pas apparaître deux
  *               fois dans le top, même s'il a changé de pseudo entre-temps ;
  *   - `name`  : le pseudo au moment de la dernière synchronisation ;
- *   - `score` : le score personnel du joueur (entier, >= 0).
+ *   - `score` : le score personnel du joueur (entier strictement positif).
  *
  * Le top est stocké en base sous forme d'une chaîne JSON compacte :
  *   [["db-abc","Alice",120],["db-def","Bob",45]]
@@ -67,7 +67,8 @@ export function mergeTop() {
     if (!Array.isArray(list)) continue;
     for (let j = 0; j < list.length; j++) {
       const entry = normalizeEntry(list[j]);
-      if (!entry) continue;
+      // Zero, negative and invalid scores never occupy the leaderboard.
+      if (!entry || entry.score === 0) continue;
       const existing = byId.get(entry.id);
       if (!existing || entry.score >= existing.score) byId.set(entry.id, entry);
     }
