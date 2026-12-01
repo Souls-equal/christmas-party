@@ -50,6 +50,7 @@ export function createWorld(existingMobs = new Map()) {
     lobbyDb: new Map(),
     playerDb: new Map(), // playerId -> Map(key -> value)
     variation: "default",
+    failVariation: false,
     matchmakes: [], // [playerId, variation]
     messages: [], // [playerId, message]
     logs: [],
@@ -72,6 +73,8 @@ export function createWorld(existingMobs = new Map()) {
     effects: [],
     removedEffects: [],
     clientOptions: [], // [playerId, option, value]
+    failMusicReadsFor: new Set(),
+    failMusicWritesFor: new Set(),
   };
 
   const api = {
@@ -151,6 +154,7 @@ export function createWorld(existingMobs = new Map()) {
       return found ? found.name : String(id);
     },
     getVariation() {
+      if (state.failVariation) throw new Error("variation failed");
       return state.variation;
     },
     matchmakeToVariation(playerId, varname) {
@@ -195,17 +199,21 @@ export function createWorld(existingMobs = new Map()) {
     },
     clearDirectionArrow(playerId, id) { state.arrows.delete(playerId + ":" + id); },
     getClientOption(playerId, option) {
+      if (option === "music" && state.failMusicReadsFor.has(playerId)) throw new Error("music read failed");
       const options = state.clientOptions.filter(([id, key]) => id === playerId && key === option);
       if (options.length) return options.at(-1)[2];
+      if (option === "music") return null;
       return ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
     },
     setClientOptionToDefault(playerId, option) {
-      const value = ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
+      if (option === "music" && state.failMusicWritesFor.has(playerId)) throw new Error("music write failed");
+      const value = option === "music" ? null : ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
       state.clientOptions.push([playerId, option, value]);
     },
     applyEffect(playerId, name, duration, opts) { state.effects.push({ playerId, name, duration, opts }); },
     removeEffect(playerId, name) { state.removedEffects.push([playerId, name]); },
     setClientOption(playerId, option, value) {
+      if (option === "music" && state.failMusicWritesFor.has(playerId)) throw new Error("music write failed");
       if (option === "rightInfoText") throw new Error("Option invalide : utiliser RightInfoText");
       state.clientOptions.push([playerId, option, value]);
     },
