@@ -22,6 +22,18 @@ players.
 | Local top 20 | Lobby | `cp.top20` |
 | Unpaid round points | Lobby | `cp.pendingScores` |
 
+## Music
+
+The lobby uses `TownTheme`; Hide & Seek uses `snowflake-Ethereal-Space`,
+Ice Floor (Spleef) uses `LonePeakMusic-Highway-1`, and Snowball Fight uses
+`Tower of Doom`. Music is set on arrival and checked every five seconds using
+Bloxd's `music` client option, like Dungeon Break; a correct song is not
+restarted on every tick. On arrival in an unconfigured variation, one of
+these managed tracks is reset to that variation's default, while unrelated
+music is left alone. Playback, looping and transitions need verification in
+Bloxd: the harness cannot play audio and the public docs do not explicitly
+specify whether the music option loops.
+
 ## Round scoring
 
 Each round ranks the players present at its start. For N players, first place

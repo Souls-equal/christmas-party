@@ -25,6 +25,7 @@ import * as commands from "./game/commands.js";
 import * as hideSeek from "./game/hideSeek.js";
 import * as iceFloor from "./game/iceFloor.js";
 import * as npcs from "./game/npcs.js";
+import * as music from "./game/music.js";
 import * as snowballFight from "./game/snowballFight.js";
 import * as portals from "./game/portals.js";
 import * as roundResults from "./game/roundResults.js";
@@ -45,6 +46,7 @@ function reportError(where, error) {
 }
 
 tick = () => {
+  try { music.tick(); } catch (error) { reportError("tick music", error); }
   try { npcs.tick(); } catch (error) { reportError("tick NPC", error); }
   try { iceFloor.tick(); } catch (error) { reportError("tick Ice Floor", error); }
   try { hideSeek.tick(); } catch (error) { reportError("tick Hide & Seek", error); }
@@ -54,6 +56,7 @@ tick = () => {
 onPlayerJoin = (playerId) => {
   try {
     /* Chaque entrée en lobby, y compris après un changement de variation. */
+    try { music.join(playerId); } catch (error) { reportError("arrivée musique", error); }
     try { api.clearInventory(playerId); }
     catch (error) { reportError("clearInventory", error); }
     try { api.setPlayerGamemode(playerId, "peacefuladventure"); }
@@ -82,6 +85,7 @@ onPlayerJoin = (playerId) => {
 
 onPlayerLeave = (playerId) => {
   try {
+    music.leave(playerId);
     portals.forget(playerId);
     npcs.forget(playerId);
     iceFloor.leave(playerId);
