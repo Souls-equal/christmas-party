@@ -14,7 +14,7 @@ function start(w) { w.advance(30_000); }
 function kart(w, id) { return w.state.mounted.get(id); }
 function drive(w, id, pos) { const vehicle = kart(w, id); assert.ok(vehicle); w.callbacks.api.setPosition(vehicle, ...pos); }
 function score(w, id) { return w.playerDb(id, "cp.score") || 0; }
-function arm(w, ...ids) { for (const id of ids) drive(w, id, [START[0] + 30, START[1], START[2]]); w.advance(50); }
+function arm(w, ...ids) { for (const id of ids) drive(w, id, [START[0] + 110, START[1], START[2]]); w.advance(50); }
 function finish(w, ...ids) { for (const id of ids) drive(w, id, [START[0] - 10, START[1], START[2]]); w.advance(50); }
 
 test("NPC configuration, waiting spawn, countdown, exact kart spawns and camera direction", () => {
@@ -129,7 +129,8 @@ test("dismounts remount the owner, lost karts respawn, and cleanup retries failu
   assert.ok(kart(w, "p1")); assert.notEqual(kart(w, "p1"), old);
   w.state.failVehicleDespawn = true; w.removePlayer("p2");
   assert.equal(w.state.vehicles.size, 2);
-  w.state.failVehicleDespawn = false; w.advance(50); assert.equal(w.state.vehicles.size, 0);
+  w.state.failVehicleDespawn = false; w.advance(50); assert.equal(w.state.vehicles.size, 1);
+  w.removePlayer("p1"); assert.equal(w.state.vehicles.size, 0);
 });
 
 test("departure is ranked last; a finisher who leaves remains ranked and can claim pending points", () => {
@@ -183,4 +184,92 @@ test("a fall rescue to the start never counts as crossing the finish", () => {
   assert.deepEqual(w.state.players.get("p1").pos, START);
   w.advance(100); assert.equal(w.state.vehicles.size, 2);
   assert.doesNotMatch(w.text("p1"), /FIRST FINISH/);
+});
+
+test("a racer cannot finish until both 200 travelled and more than 100 away are met", () => {
+  const w = setup(); start(w);
+  // Exactly 100 away is not more than 100, even after driving 400 blocks.
+  for (let i = 0; i < 2; i++) {
+    drive(w, "p1", [START[0] + 100, START[1], START[2]]); w.advance(50);
+    drive(w, "p1", START); w.advance(50);
+  }
+  assert.equal(w.state.vehicles.size, 2);
+  assert.doesNotMatch(w.text("p1"), /FIRST FINISH/);
+  drive(w, "p1", [START[0] + 100.1, START[1], START[2]]); w.advance(50);
+  drive(w, "p1", START); w.advance(50);
+  assert.equal(w.state.gamemodes.get("p1"), "spectator");
+});
+
+test("100.1 away is insufficient when 200 blocks have not been travelled at finish entry", () => {
+  const w = setup(); start(w);
+  drive(w, "p1", [START[0] + 100.1, START[1], START[2]]); w.advance(50);
+  // Entry is at radius 5: distance at entry is 195.2, although the full
+  // segment ending at the centre totals 200.2.
+  drive(w, "p1", START); w.advance(50);
+  assert.equal(w.state.vehicles.size, 2);
+  assert.doesNotMatch(w.text("p1"), /FIRST FINISH/);
+  drive(w, "p1", [START[0] + 10, START[1], START[2]]); w.advance(50);
+  drive(w, "p1", START); w.advance(50);
+  assert.equal(w.state.gamemodes.get("p1"), "spectator");
+});
+
+test("exactly 200 blocks travelled at finish entry qualifies if more than 100 away", () => {
+  const w = setup(); start(w);
+  drive(w, "p1", [START[0] + 102.5, START[1], START[2]]); w.advance(50);
+  drive(w, "p1", [START[0] + 5, START[1], START[2]]); w.advance(50);
+  assert.equal(w.state.gamemodes.get("p1"), "spectator");
+});
+
+test("staying at the line or being the sole remaining racer cannot cause an unqualified victory", () => {
+  const w = setup(); start(w);
+  w.advance(60_000); assert.equal(w.state.vehicles.size, 2);
+  w.removePlayer("p2"); w.advance(60_000);
+  assert.ok(kart(w, "p1")); assert.equal(score(w, "p1"), 0);
+  assert.doesNotMatch(w.text("p1"), /FIRST FINISH|ROUND RESULTS/);
+  arm(w, "p1"); finish(w, "p1");
+  assert.equal(score(w, "p1"), 20);
+});
+
+test("a race with no finishers is canceled without awarding the last departing racer first place", () => {
+  const w = setup(); start(w); join(w, "late");
+  w.removePlayer("p2"); w.removePlayer("p1");
+  assert.equal(score(w, "p1"), 0);
+  assert.equal(score(w, "p2"), 10);
+  assert.match(w.text("late"), /RACE CANCELED/);
+  assert.doesNotMatch(w.text("late"), /FIRST FINISH|ROUND RESULTS/);
+});
+
+test("fall recovery and recreating a kart never count teleport distance toward qualification", () => {
+  const w = setup(); start(w);
+  drive(w, "p1", [START[0] + 110, START[1], START[2]]); w.advance(50);
+  drive(w, "p1", [START[0] + 110, 1045, START[2]]); w.advance(50);
+  assert.deepEqual(w.state.players.get("p1").pos, START);
+  w.advance(50); // rebase after the recovery
+  drive(w, "p1", [START[0] + 10, START[1], START[2]]); w.advance(50);
+  drive(w, "p1", START); w.advance(50);
+  assert.doesNotMatch(w.text("p1"), /FIRST FINISH/);
+  const w2 = setup(); start(w2); const old = kart(w2, "p1");
+  w2.callbacks.api.exitPlayerVehicle("p1");
+  w2.callbacks.api.setPosition(old, START[0] + 150, START[1], START[2]);
+  w2.advance(50); w2.advance(50); // remount, then rebase at the kart's position
+  drive(w2, "p1", START); w2.advance(50);
+  assert.doesNotMatch(w2.text("p1"), /FIRST FINISH/);
+});
+
+test("qualification is per racer, progress is visible, and progress resets for the next race", () => {
+  const w = setup(); start(w);
+  drive(w, "p1", [START[0] + 110, START[1], START[2]]); w.advance(1000);
+  const panel = visibleText(w.option("p1", "RightInfoText"));
+  assert.match(panel, /Travel: 110 \/ 200/);
+  assert.match(panel, /Over 100 blocks away: Done/);
+  assert.match(visibleText(w.option("p2", "RightInfoText")), /Travel: 0 \/ 200/);
+  finish(w, "p1");
+  w.advance(60_000);
+  assert.deepEqual([score(w, "p1"), score(w, "p2")], [20, 10]);
+  start(w);
+  assert.match(visibleText(w.option("p1", "RightInfoText")), /Travel: 0 \/ 200/);
+  assert.match(visibleText(w.option("p1", "RightInfoText")), /Over 100 blocks away: Not yet/);
+  drive(w, "p1", [START[0] + 10, START[1], START[2]]); w.advance(50);
+  drive(w, "p1", START); w.advance(50);
+  assert.equal(w.state.vehicles.size, 2);
 });
