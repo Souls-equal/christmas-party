@@ -3,6 +3,7 @@
  * Horloges en millisecondes, traitées par tick ; aucun timer natif. */
 import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
+import { createRound } from "./roundResults.js";
 import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("hide_seek");
@@ -17,6 +18,7 @@ const ROLE_TEXT_MS = 4_000;
 const MARKER_REFRESH_MS = 250;
 const players = new Map(); // id -> { role, updraft, snowdash }
 const arrows = new Map(); // spectateur -> Set d'identifiants directionArrow
+let round = null;
 let state = "waiting";
 let countdown = null;
 let endsAt = 0;
@@ -123,6 +125,8 @@ function begin(now) {
   const ids = [...players.keys()];
   if (ids.length < 2) return;
   const chosen = ids[Math.floor(Math.random() * ids.length)];
+  round = createRound(ids);
+  round.reserveLast(chosen);
   state = "playing";
   countdown = null;
   endsAt = now + ROUND;
@@ -141,6 +145,8 @@ function begin(now) {
 }
 function wait(now, movePlayers, winner = null) {
   if (winner) for (const id of players.keys()) safe("result", () => api.sendMessage(id, notice("fa-solid fa-trophy", "ROUND OVER", winner + " win!", C.gold)));
+  if (state === "playing") round?.finish(players.keys());
+  round = null;
   clearArrows();
   state = "waiting";
   revealUntil = 0;
@@ -189,6 +195,7 @@ function capture(seeker, hider, now) {
   if (state !== "playing" || players.get(seeker)?.role !== "seeker" || players.get(hider)?.role !== "hider") return false;
   if (now >= endsAt) { wait(now, true, "Hiders"); return false; }
   if (now < captureEnabledAt) return false;
+  round?.eliminate([hider]);
   setRole(hider, "seeker", now);
   safe("capture notice", () => api.sendMessage(hider, notice("fa-solid fa-crosshairs", "FOUND", "You are now a Seeker!", C.coral)));
   tp(hider);
@@ -235,6 +242,7 @@ export function join(id) {
   const now = Date.now();
   players.set(id, { role: "waiting", updraft: 0, snowdash: 0 });
   if (state === "playing") {
+    round?.attach(id);
     setRole(id, "seeker", now);
     refreshMarkers(now);
   } else {
@@ -247,6 +255,11 @@ export function leave(id) {
   if (!inGame() || !players.has(id)) return;
   const now = Date.now();
   const player = players.get(id);
+  if (state === "playing") {
+    if (player.role === "hider") round?.eliminate([id]);
+    round?.settle(id);
+    round?.detach(id);
+  }
   clearRoleText(id, player);
   unfreeze(id, player, now < (player.freeze?.until || 0));
   safe("réinitialisation nametag", () => api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", null, true));
@@ -257,6 +270,7 @@ export function leave(id) {
     if (count("seeker") === 0) {
       const candidates = [...players].filter(([, p]) => p.role === "hider").map(([pid]) => pid);
       const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      round?.eliminate([chosen]);
       setRole(chosen, "seeker", now);
       tp(chosen);
       if (count("hider") === 0) { wait(now, true); return; }

@@ -1,7 +1,8 @@
-/* Snowball Fight : état local au lobby, aucune donnée du classement modifiée.
+/* Snowball Fight : état local au lobby et résultats ajoutés au score global.
  * Délais traités dans tick ; API et callbacks : bloxd.io/docs. */
 import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
+import { createRound } from "./roundResults.js";
 import * as spectators from "./spectator.js";
 import { C, notice, text, title } from "./ui.js";
 
@@ -11,6 +12,7 @@ const LIVES = 3;
 const players = new Map();
 // Empêche un joueur éliminé de revenir en jeu par reconnexion au même lobby.
 const roundRecords = new Map();
+let round = null;
 let phase = "waiting";
 let countdown = null;
 let nextSidebar = 0;
@@ -66,6 +68,8 @@ function finish(now) {
     const name = safe("nom", () => api.getEntityName(survivors[0])) || "Player";
     for (const id of players.keys()) announce(id, notice("fa-solid fa-trophy", "WINNER", name + " wins!", C.gold));
   }
+  round?.finish(players.keys());
+  round = null;
   phase = "waiting";
   roundRecords.clear();
   schedule(now);
@@ -76,6 +80,7 @@ function begin(now) {
   // Attendre le respawn réel avant de rendre une arme ou de débuter.
   for (const id of players.keys()) if (!safe("isAlive", () => api.isAlive(id))) return;
   for (const id of players.keys()) if (!spectators.leave(id)) return;
+  round = createRound([...players.keys()]);
   phase = "playing";
   countdown = null;
   roundRecords.clear();
@@ -103,7 +108,7 @@ export function join(id) {
     autoRespawn: previous(id, "autoRespawn"), secsToRespawn: previous(id, "secsToRespawn"),
     canPickUpItems: previous(id, "canPickUpItems") };
   players.set(id, p);
-  if (phase === "playing") roundRecords.set(dbId, p);
+  if (phase === "playing") { roundRecords.set(dbId, p); round?.attach(id); }
   safe("gamemode", () => api.setPlayerGamemode(id, "survivaladventure"));
   opt(id, "canPickUpItems", false);
   opt(id, "autoRespawn", true);
@@ -116,6 +121,10 @@ export function leave(id) {
   if (!inGame()) return;
   const p = players.get(id);
   if (!p) return;
+  if (phase === "playing") {
+    if (p.role === "active") { round?.eliminate([id]); p.role = "spectator"; }
+    round?.detach(id);
+  }
   spectators.leave(id);
   spectators.forget(id);
   restore(id, "autoRespawn", p.autoRespawn);
@@ -158,6 +167,7 @@ export function killed(attacker, victim, item) {
     p.lives--;
     if (p.lives <= 0) {
       p.role = "spectator";
+      round?.eliminate([victim]);
       safe("inventaire spectateur", () => api.clearInventory(victim));
       announce(victim, notice("Frozen", "ELIMINATED", "You are now spectating.", C.coral));
       if (living().length <= 1) finish(Date.now());

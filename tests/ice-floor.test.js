@@ -10,6 +10,12 @@ function setup(n = 2) {
 }
 function build(w) { tick(w, 80); }
 function play(w) { build(w); w.advance(30_000); }
+function assertStartingPosition(w, id) {
+  const [x, y, z] = w.state.players.get(id).pos;
+  assert.equal(y, 1219);
+  assert.ok((x - 1088) ** 2 + (z + 920) ** 2 <= 24 ** 2);
+  assert.equal(w.callbacks.api.getBlock(Math.floor(x), 1218, Math.floor(z)), "Ice");
+}
 function block(w, x = 1087, y = 1218, z = -921) { return w.callbacks.api.getBlock(x, y, z); }
 function step(w, id = "p1", x = 1087, y = 1218, z = -921) { w.callbacks.onBlockStandStart(id, x, y, z, "Ice"); }
 
@@ -40,7 +46,7 @@ test("no game starts or blocks are written when an arena chunk is unloaded; buil
   assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
   w.state.unloadedChunks.clear(); build(w);
   assert.equal(w.state.blocks.size, 8128);
-  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1219, -920]);
+  assertStartingPosition(w, "p1");
 });
 
 test("starts only with two players after countdown and ice only cracks during a round", () => {
@@ -48,7 +54,7 @@ test("starts only with two players after countdown and ice only cracks during a 
   step(w); assert.equal(block(w), "Ice");
   w.addPlayer("p2", "Player2"); w.callbacks.onPlayerJoin("p2");
   w.advance(29_999); step(w); assert.equal(block(w), "Ice");
-  w.advance(1); assert.deepEqual(w.state.players.get("p1").pos, [1088, 1219, -920]);
+  w.advance(1); assertStartingPosition(w, "p1");
   step(w); assert.equal(block(w), "Ice Bricks");
 });
 
@@ -128,7 +134,7 @@ test("losing a chunk during construction or before start forces a complete rebui
   step(w); assert.equal(block(w), "Ice");
   assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
   w.state.unloadedChunks.clear(); build(w);
-  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1219, -920]);
+  assertStartingPosition(w, "p1");
 });
 
 test("waiting players are returned to the platform while spectators can fly", () => {

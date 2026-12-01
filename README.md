@@ -20,6 +20,31 @@ players.
 | Personal score | Player | `cp.score` |
 | Carried top 20 | Player | `cp.top` |
 | Local top 20 | Lobby | `cp.top20` |
+| Unpaid round points | Lobby | `cp.pendingScores` |
+
+## Round scoring
+
+Each round ranks the players present at its start. For N players, first place
+receives N × 10 points, second (N − 1) × 10, down to 10 for last place. A tie
+shares the points for its occupied places equally: for example, a tie for
+second and third in a three-player round earns 15 points each. Late joiners
+are not ranked. Rankings and points are shown in English at the end; points
+are credited to the existing global score and top 20 as soon as the place is
+fixed. Leaving while still competing counts as an elimination, and reconnecting
+does not earn a second award.
+
+In Ice Floor and Snowball Fight, later elimination means a higher place. In Hide
+& Seek, the original Seeker is last; Hiders are ranked by survival time,
+including a Hider who is converted to Seeker after a departure. Uncaught Hiders
+share the top places. This survival ranking also applies when the Seeker team wins.
+If a player leaves before the round ends, their points are written during the
+leave callback. Bloxd does not document whether player database access remains
+available at that instant: if it fails, the points are queued in that lobby and
+retried when the player next joins **that same lobby**. They cannot be claimed
+from a different lobby, so this is not a guaranteed cross-lobby offline payout.
+Database and disconnect behaviour must be verified in Bloxd; a lobby failure
+between clearing a pending credit and writing it also cannot be made atomic with
+these APIs.
 
 ## Mini-games
 
@@ -46,6 +71,9 @@ syncs the leaderboard and requests `default`; in `default` it teleports them
 directly to the spawn point. The item must be configured in the shop separately.
 
 ### Ice Floor
+
+At the start of each round, players are scattered on random distinct tiles,
+away from the edge and preferably at least three blocks apart.
 
 The arena is centred at `[1088, 1218, -920]`, with four horizontal Ice disks
 of radius 25.5 at Y 1218, 1198, 1178 and 1158. Each disk uses block-centre
@@ -100,7 +128,7 @@ receive them every 30 and 10 seconds respectively.
 Outside Snowball Fight, players use `peacefuladventure`. The full inventory is
 closed everywhere while the hotbar remains available. Inventory is cleared on
 every lobby arrival, including variation changes, not at the end of a round.
-No points are awarded until a scoring system is defined.
+
 Player-initiated block changes are blocked in every variation, including
 placement, breaking, and block-state changes handled by `onPlayerChangeBlock`.
 This does not prevent changes made by other engine events or World Code.
