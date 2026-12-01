@@ -93,7 +93,7 @@ test("a failed restore blocks starting a Snowball round until mode is restored",
   assert.equal(w.callbacks.onPlayerDamagingOtherPlayer("p1", "p2", 10, "Snowball", "Body", "db-p1", {}), "preventDamage");
   w.state.failGamemodeFor.clear(); w.advance(50);
   assert.equal(w.state.gamemodes.get("p2"), "survivaladventure");
-  assert.equal(w.callbacks.onPlayerDamagingOtherPlayer("p1", "p2", 10, "Snowball", "Body", "db-p1", {}), 30);
+  assert.equal(w.callbacks.onPlayerDamagingOtherPlayer("p1", "p2", 10, "Snowball", "Body", "db-p1", {}), 150);
 });
 
 test("failed Ice Floor spectator restore prevents the next round until it succeeds", () => {

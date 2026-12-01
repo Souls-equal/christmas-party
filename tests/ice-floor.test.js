@@ -217,7 +217,7 @@ test("PvP damage is zero everywhere in Ice Floor but unchanged in other variatio
   const snow = createWorld(); snow.setVariation("snowball_fight");
   for (const id of ["p1", "p2"]) { snow.addPlayer(id, id); snow.callbacks.onPlayerJoin(id); }
   snow.advance(30_000);
-  assert.equal(snow.callbacks.onPlayerDamagingOtherPlayer("p1", "p2", 10, "Snowball", "Body", "db-p1", { cause: "Projectile" }), 30);
+  assert.equal(snow.callbacks.onPlayerDamagingOtherPlayer("p1", "p2", 10, "Snowball", "Body", "db-p1", { cause: "Projectile" }), 150);
 });
 
 test("only active players holding the stick can push a nearby active target, with cooldown", () => {

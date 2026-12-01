@@ -118,7 +118,10 @@ zero-damage PvP behaviour and ice timing must be checked in Bloxd.
 ### Snowball Fight
 
 Spawn: `[-878, 1052, 1057]`. Players use `survivaladventure` and receive one
-Snowball Launcher. Snowball damage is tripled. When at least two players are
+Snowball Launcher. Snowball projectile damage is multiplied by 15 (five times
+its previous value), and natural health regeneration is disabled while in this
+variation. Health is restored at the start of each round and on respawn; the
+previous regeneration setting is restored on departure. When at least two players are
 present, the round starts after 30 seconds. Players have three lives; a death
 from a snowball costs one life. Other deaths do not cost a life. Players
 respawn automatically; after the third snowball death they enter free spectator

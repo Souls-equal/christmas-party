@@ -231,11 +231,11 @@ export function createWorld(existingMobs = new Map()) {
       const options = state.clientOptions.filter(([id, key]) => id === playerId && key === option);
       if (options.length) return options.at(-1)[2];
       if (option === "music") return null;
-      return ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, horizontalKnockbackMultiplier: 1, verticalKnockbackMultiplier: 1, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
+      return ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, healthRegenAmount: 0.05, horizontalKnockbackMultiplier: 1, verticalKnockbackMultiplier: 1, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
     },
     setClientOptionToDefault(playerId, option) {
       if (option === "music" && state.failMusicWritesFor.has(playerId)) throw new Error("music write failed");
-      const value = option === "music" ? null : ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, horizontalKnockbackMultiplier: 1, verticalKnockbackMultiplier: 1, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
+      const value = option === "music" ? null : ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, healthRegenAmount: 0.05, horizontalKnockbackMultiplier: 1, verticalKnockbackMultiplier: 1, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
       state.clientOptions.push([playerId, option, value]);
     },
     applyEffect(playerId, name, duration, opts) { state.effects.push({ playerId, name, duration, opts }); },
