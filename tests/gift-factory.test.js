@@ -132,7 +132,7 @@ test("only the four Present block names inside the supplied inclusive zone valid
 
 test("sources provide the specified materials anywhere, with carry cap and no terrain writes", () => {
   const w = setup(); start(w);
-  const names = ["Green Planks","Red Planks","Yellow Planks","Blue Planks","Green Carpet","Red Carpet","Yellow Carpet","Blue Carpet","Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Block of Moonstone","Block of Gold","Block of Diamond","Block of Iron","Bowling Alley Floor","Crystal Block","Ice Bricks"];
+  const names = ["Green Planks","Red Planks","Yellow Planks","Blue Planks","Green Carpet","Red Carpet","Yellow Carpet","Blue Carpet","Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Green Ceramic","Block of Moonstone","Block of Gold","Block of Diamond","Ancient Maple Log","Bowling Alley Floor","Crystal Block","Ice Bricks"];
   for (const name of names) { source(w, "p1", name); assert.equal(slot(w, "p1", name).amount, 1); }
   for (let i = 0; i < 4; i++) source(w, "p2", "Green Planks");
   assert.equal(slot(w, "p2", "Green Planks").amount, 3); assert.equal(w.state.blockWrites.length, 0);
@@ -251,7 +251,7 @@ test("random recipes cover configured materials and always contain exactly one o
     assert.equal(names.length, 3);
     assert.ok(["Green Planks","Red Planks","Yellow Planks","Blue Planks"].includes(names[0]));
     assert.ok(["Green Carpet","Red Carpet","Yellow Carpet","Blue Carpet"].includes(names[1]));
-    assert.ok(["Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Block of Moonstone","Block of Gold","Block of Diamond","Block of Iron","Bowling Alley Floor","Crystal Block","Ice Bricks"].includes(names[2]));
+    assert.ok(["Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Green Ceramic","Block of Moonstone","Block of Gold","Block of Diamond","Ancient Maple Log","Bowling Alley Floor","Crystal Block","Ice Bricks"].includes(names[2]));
   }
 });
 
@@ -286,8 +286,8 @@ test("inventory items have themed names while preserving every original material
   const items = {
     "Green Planks": "Green Gift Box", "Red Planks": "Red Gift Box", "Yellow Planks": "Yellow Gift Box", "Blue Planks": "Blue Gift Box",
     "Green Carpet": "Green Ribbon", "Red Carpet": "Red Ribbon", "Yellow Carpet": "Yellow Ribbon", "Blue Carpet": "Blue Ribbon",
-    "Pink Ceramic": "Pink Toy", "Red Ceramic": "Red Toy", "Yellow Ceramic": "Yellow Toy", "Blue Ceramic": "Blue Toy",
-    "Block of Moonstone": "Moonstone Toy", "Block of Gold": "Gold Toy", "Block of Diamond": "Diamond Toy", "Block of Iron": "Iron Toy",
+    "Pink Ceramic": "Pink Toy", "Red Ceramic": "Red Toy", "Yellow Ceramic": "Yellow Toy", "Blue Ceramic": "Blue Toy", "Green Ceramic": "Green Toy",
+    "Block of Moonstone": "Moonstone Toy", "Block of Gold": "Gold Toy", "Block of Diamond": "Diamond Toy", "Ancient Maple Log": "Ancient Maple Toy",
     "Bowling Alley Floor": "Bowling Toy", "Crystal Block": "Crystal Toy", "Ice Bricks": "Ice Toy",
   };
   for (const [raw, display] of Object.entries(items)) {
@@ -432,4 +432,98 @@ test("an arrival late in the conveyor reaches the machine sooner without moving 
   assert.ok(Math.abs(m.pos[0] - (-1978.504)) < 1e-7);
   w.advance(1); assert.equal(meshes(w, "Green Planks").length, 0);
   assert.equal(w.state.now - t, 1250);
+});
+
+const sourceArrow = (w, id, kind) => w.state.arrows.get(id + ":gift-factory-source-" + kind);
+test("material source arrows point to each exact toy station from the map", () => {
+  const toys = [
+    ["Pink Ceramic", [-1974,1006,-1995]], ["Red Ceramic", [-1970,1006,-1995]],
+    ["Yellow Ceramic", [-1983,1009,-1995]], ["Blue Ceramic", [-1984,1011,-1995]],
+    ["Block of Moonstone", [-1984,1005,-1995]], ["Block of Gold", [-1984,1007,-1995]],
+    ["Block of Diamond", [-1988,1008,-1971]], ["Ancient Maple Log", [-1958,1010,-1941]],
+    ["Bowling Alley Floor", [-1958,1008,-1941]], ["Crystal Block", [-1972,1008,-1975]],
+    ["Ice Bricks", [-1958,1006,-1941]], ["Green Ceramic", [-1978,1008,-1981]],
+  ];
+  for (let i = 0; i < toys.length; i++) {
+    const w = setup(); w.state.randomSequence = [0, 0, (i + 0.1) / toys.length]; start(w);
+    assert.ok(w.option("p1", "RightInfoText").some(entry => entry.icon === toys[i][0]), toys[i][0]);
+    assert.deepEqual(sourceArrow(w, "p1", "box").pos, [-1979,1007,-1944]);
+    assert.deepEqual(sourceArrow(w, "p1", "ribbon").pos, [-1963,1006,-1954]);
+    assert.deepEqual(sourceArrow(w, "p1", "toy").pos, toys[i][1], toys[i][0]);
+    assert.match(sourceArrow(w, "p1", "toy").text, /^Collect /);
+    assert.equal(sourceArrow(w, "late", "toy"), undefined);
+  }
+});
+
+test("source arrows guide only missing order items, are private, and coexist with existing arrows", () => {
+  const w = setup(); start(w);
+  assert.ok(sourceArrow(w, "p1", "box")); assert.ok(sourceArrow(w, "p2", "box"));
+  source(w, "p1", "Red Planks"); assert.ok(sourceArrow(w, "p1", "box")); // wrong colour
+  source(w, "p1", "Green Planks"); assert.equal(sourceArrow(w, "p1", "box"), undefined);
+  assert.ok(sourceArrow(w, "p2", "box"));
+  source(w, "p1", "Green Carpet"); assert.equal(sourceArrow(w, "p1", "ribbon"), undefined);
+  source(w, "p1", "Pink Ceramic"); assert.equal(sourceArrow(w, "p1", "toy"), undefined);
+  assert.ok(inputArrow(w, "p1"));
+  for (const name of RECIPE) { slot(w, "p1", name); click(w, "p1", [-1987,1005,-1980], "Belt"); }
+  assert.equal(sourceArrow(w, "p1", "box"), undefined);
+  w.advance(INPUT_MS + MACHINE);
+  assert.equal(sourceArrow(w, "p1", "box"), undefined); // matching gift is in transit
+  w.advance(OUTPUT_MS); assert.ok(deliveryArrow(w, "p1"));
+  assert.equal(sourceArrow(w, "p1", "toy"), undefined); // ready, not collected twice
+  w.state.randomSequence = [0.5, 0.75, 0.99]; submit(w, "p1");
+  assert.equal(sourceArrow(w, "p1", "box").text, "Collect Yellow Gift Box");
+  assert.equal(sourceArrow(w, "p1", "ribbon").text, "Collect Blue Ribbon");
+  assert.deepEqual(sourceArrow(w, "p1", "toy").pos, [-1978,1008,-1981]);
+  assert.equal(sourceArrow(w, "p1", "toy").text, "Collect Green Toy");
+  assert.match(panel(w, "p2"), /ORDER #1.*Green Gift Box.*Pink Toy/s);
+});
+
+test("iron blocks no longer give factory materials and Ancient Maple Log works as a toy", () => {
+  const w = setup(); w.state.randomSequence = [0, 0, 0.6]; start(w);
+  assert.match(panel(w, "p1"), /Toy: +Ancient Maple Toy/);
+  click(w, "p1", [1,2,3], "Block of Iron"); assert.equal(inv(w, "p1").filter(Boolean).length, 0);
+  sendAll(w, "p1", ["Green Planks", "Green Carpet", "Ancient Maple Log"]);
+  assert.equal(meshes(w, "Ancient Maple Log").length, 1);
+  waitReady(w); submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3/);
+});
+
+test("material station arrows are removed on spectator mode, reset, departure and round end", () => {
+  for (const ending of ["spectator", "reset", "leave", "finish", "close"]) {
+    const w = setup(3); start(w); assert.ok(sourceArrow(w, "p1", "toy"));
+    if (ending === "spectator") { w.state.gamemodes.set("p1", "spectator"); w.advance(1000); }
+    if (ending === "reset") {
+      w.callbacks.onPlayerChat("p1", "!reset"); // reset immediately generates a fresh order
+      assert.ok(sourceArrow(w, "p1", "toy"));
+      w.setVariation("default"); w.callbacks.onClose();
+    }
+    if (ending === "leave") w.removePlayer("p1");
+    if (ending === "finish") w.advance(180_000);
+    if (ending === "close") w.callbacks.onClose();
+    for (const kind of ["box", "ribbon", "toy"]) assert.equal(sourceArrow(w, "p1", kind), undefined, ending + ": " + kind);
+  }
+});
+
+test("Green Ceramic completes an order through both conveyors", () => {
+  const w = setup(); w.state.randomSequence = [0, 0, 0.99]; start(w);
+  sendAll(w, "p1", ["Green Planks", "Green Carpet", "Green Ceramic"]);
+  assert.equal(meshes(w, "Green Ceramic").length, 1);
+  waitReady(w); submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3/);
+});
+
+test("source arrows retry API failures and track discarded or externally changed inventory", () => {
+  const w = setup(); const key = "p1:gift-factory-source-toy";
+  w.state.failSetArrowFor.add(key); start(w);
+  assert.equal(sourceArrow(w, "p1", "toy"), undefined);
+  assert.ok(w.state.logs.some(s => s.includes("arrow gift-factory-source-toy")));
+  w.state.failSetArrowFor.clear(); w.advance(1000); assert.ok(sourceArrow(w, "p1", "toy"));
+  w.state.failClearArrowFor.add(key); source(w, "p1", "Pink Ceramic");
+  assert.ok(sourceArrow(w, "p1", "toy"));
+  w.state.failClearArrowFor.clear(); w.advance(1000); assert.equal(sourceArrow(w, "p1", "toy"), undefined);
+  w.callbacks.onPlayerChat("p1", "!bin"); assert.ok(sourceArrow(w, "p1", "toy"));
+  w.state.failInventoryReadsFor.add("p1"); w.advance(1000); assert.equal(sourceArrow(w, "p1", "toy"), undefined);
+  w.state.failInventoryReadsFor.clear(); w.advance(1000); assert.ok(sourceArrow(w, "p1", "toy"));
+  source(w, "p1", "Pink Ceramic"); w.state.inventories.set("p1", []); w.advance(1000);
+  assert.ok(sourceArrow(w, "p1", "toy"));
+  w.state.randomSequence = [0, 0, 0.99]; w.callbacks.onPlayerChat("p1", "!reset");
+  assert.deepEqual(sourceArrow(w, "p1", "toy").pos, [-1978,1008,-1981]);
 });

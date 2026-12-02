@@ -13,7 +13,7 @@ const DELIVERY_MIN = [-1965,1005,-1989], DELIVERY_MAX = [-1954,1013,-1980];
 const CATEGORIES = {
   box: ["Green Planks", "Red Planks", "Yellow Planks", "Blue Planks"],
   ribbon: ["Green Carpet", "Red Carpet", "Yellow Carpet", "Blue Carpet"],
-  toy: ["Pink Ceramic", "Red Ceramic", "Yellow Ceramic", "Blue Ceramic", "Block of Moonstone", "Block of Gold", "Block of Diamond", "Block of Iron", "Bowling Alley Floor", "Crystal Block", "Ice Bricks"],
+  toy: ["Pink Ceramic", "Red Ceramic", "Yellow Ceramic", "Blue Ceramic", "Block of Moonstone", "Block of Gold", "Block of Diamond", "Ancient Maple Log", "Bowling Alley Floor", "Crystal Block", "Ice Bricks", "Green Ceramic"],
 };
 // Names shown to players are themed, but gameplay and icons keep the real
 // Bloxd item names. Colors are UI text colors, not tints on the block icons.
@@ -25,14 +25,26 @@ const ITEMS = {
   "Pink Ceramic": ["Pink Toy", "#FF9AD2"], "Red Ceramic": ["Red Toy", "#FF8686"],
   "Yellow Ceramic": ["Yellow Toy", "#FFD76A"], "Blue Ceramic": ["Blue Toy", "#80C5FF"],
   "Block of Moonstone": ["Moonstone Toy", "#B7E8FF"], "Block of Gold": ["Gold Toy", "#FFD76A"],
-  "Block of Diamond": ["Diamond Toy", "#8BFFF1"], "Block of Iron": ["Iron Toy", "#E1E9F2"],
+  "Block of Diamond": ["Diamond Toy", "#8BFFF1"], "Ancient Maple Log": ["Ancient Maple Toy", "#D79B78"],
+  "Green Ceramic": ["Green Toy", "#79E49C"],
   "Bowling Alley Floor": ["Bowling Toy", "#EDC999"], "Crystal Block": ["Crystal Toy", "#D6B3FF"],
   "Ice Bricks": ["Ice Toy", "#A4EBFF"],
 };
 const KINDS = ["box", "ribbon", "toy"], ALL_ITEMS = KINDS.flatMap(kind => CATEGORIES[kind]);
 const PRESENTS = ["Green Present", "Red Present", "Yellow Present", "Blue Present"];
 const SPEED = 4, WAIT = 30_000, MACHINE = 4000, RETRY = 1000, ROUND_MS = 180_000, DEBOUNCE = 300, ALT_GAP = 1500;
+// Shared stations for every box/ribbon colour, plus the map's individual toys.
+const SOURCE_POSITIONS = {
+  "Pink Ceramic": [-1974,1006,-1995], "Red Ceramic": [-1970,1006,-1995],
+  "Yellow Ceramic": [-1983,1009,-1995], "Blue Ceramic": [-1984,1011,-1995],
+  "Green Ceramic": [-1978,1008,-1981], "Block of Moonstone": [-1984,1005,-1995],
+  "Block of Gold": [-1984,1007,-1995], "Block of Diamond": [-1988,1008,-1971],
+  "Ancient Maple Log": [-1958,1010,-1941], "Bowling Alley Floor": [-1958,1008,-1941],
+  "Ice Bricks": [-1958,1006,-1941], "Crystal Block": [-1972,1008,-1975],
+};
+const BOX_SOURCE = [-1979,1007,-1944], RIBBON_SOURCE = [-1963,1006,-1954];
 const INPUT_ARROW = "gift-factory-input", DELIVERY_ARROW = "gift-factory-delivery";
+const SOURCE_ARROWS = Object.fromEntries(KINDS.map(kind => [kind, "gift-factory-source-" + kind]));
 // Two blocks beyond the end of the output conveyor, inside the delivery area.
 const DELIVERY_TARGET = [-1958.5, 1005.5, -1983.5];
 const MAX_CARRY = 3, MAX_ORDERS = 1, MAX_PENDING = 12, EFFECT = "Factory Order";
@@ -85,15 +97,18 @@ function makeMesh(name, size, position) {
   return id;
 }
 function setArrow(id, p, key, visible, position, label, color) {
-  if (p.arrows[key] === visible) return;
+  // A new order may keep the same arrow visible but change its destination,
+  // label and colour. Compare all rendered properties, not just visibility.
+  const state = visible ? JSON.stringify([position, label, color]) : false;
+  if (p.arrows[key] === state) return;
   try {
     if (visible) api.setDirectionArrow(id, key, position, label, true, { color });
     else api.clearDirectionArrow(id, key);
-    p.arrows[key] = visible;
+    p.arrows[key] = state;
   } catch (error) { log("arrow " + key, error); }
 }
 function clearArrows(id, p) {
-  for (const key of [INPUT_ARROW, DELIVERY_ARROW]) {
+  for (const key of [INPUT_ARROW, DELIVERY_ARROW, ...Object.values(SOURCE_ARROWS)]) {
     try { api.clearDirectionArrow(id, key); p.arrows[key] = false; }
     catch (error) { log("clear arrow " + key, error); }
   }
@@ -117,6 +132,22 @@ function updateArrows(id, p) {
   }
   setArrow(id, p, INPUT_ARROW, eligible && hasMaterials, meshPosition(INPUT[0]), "Deposit materials", C.ice);
   setArrow(id, p, DELIVERY_ARROW, eligible && p.ready.length > 0, DELIVERY_TARGET, "Deliver your gift", C.gold);
+  const order = eligible ? p.orders[0] : null;
+  // Do not send the player back to collect the same ingredients while a
+  // matching gift is already travelling or waiting to be delivered.
+  const pending = order && (p.transit.some(gift => same(gift.recipe, order)) || p.ready.some(gift => same(gift, order)));
+  for (const kind of KINDS) {
+    const name = order?.[kind];
+    const pos = kind === "box" ? BOX_SOURCE : kind === "ribbon" ? RIBBON_SOURCE : SOURCE_POSITIONS[name];
+    let missing = !!name && !!pos && !pending;
+    if (missing && p.batch[kind]?.name === name) missing = false;
+    if (missing) try {
+      const amount = api.getInventoryItemAmount(id, name);
+      // Do not guess on an invalid read; retry the next update.
+      missing = typeof amount === "number" && Number.isFinite(amount) && amount === 0;
+    } catch (error) { log("source arrow inventory", error); missing = false; }
+    setArrow(id, p, SOURCE_ARROWS[kind], missing, pos, name ? "Collect " + itemName(name) : "", ITEMS[name]?.[1] || C.ice);
+  }
 }
 function reset(id, p) {
   clearArrows(id, p);
@@ -186,6 +217,7 @@ function start(now) {
   for (const [id, p] of players) {
     reset(id, p); ensureOrders(p); p.role = "active"; teleport(id, p);
     say(id, "GO", "Send one box, ribbon and toy down the conveyor for each order!", C.gold);
+    updateArrows(id, p);
   }
   sidebar(now);
 }

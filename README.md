@@ -207,8 +207,8 @@ of each in inventory); the names are:
 
 - Box: Green, Red, Yellow or Blue Planks.
 - Ribbon: Green, Red, Yellow or Blue Carpet.
-- Toy: Pink, Red, Yellow or Blue Ceramic; Block of Moonstone, Block of Gold,
-  Block of Diamond, Block of Iron, Bowling Alley Floor, Crystal Block, or Ice Bricks. The supplied
+- Toy: Pink, Red, Yellow, Blue or Green Ceramic; Block of Moonstone, Block of Gold,
+  Block of Diamond, Ancient Maple Log, Bowling Alley Floor, Crystal Block, or Ice Bricks. The supplied
   “Cristal Block” is named `Crystal Block` in the official block list.
 
 Holding a material, click any block on the first conveyor's path at Y 1005.
@@ -231,7 +231,12 @@ remain independent.
 When a gift reaches the end, its mesh disappears and it enters its owner's
 queue. Click any Green, Red, Yellow or Blue Present block in the inclusive area
 `[-1965,1005,-1989]`–`[-1954,1013,-1980]` to submit the owner's oldest ready
-gift, regardless of the clicked Present's color. A direction arrow points to
+gift, regardless of the clicked Present's color. Private source arrows point to
+the exact missing materials of the current order: all Planks at
+`[-1979,1007,-1944]`, all Carpets at `[-1963,1006,-1954]`, and each toy at
+its own configured station in `src/game/giftFactory.js`. They disappear when
+the matching material is held or deposited, or when a matching gift is already
+in transit or ready; they update as inventory and orders change. A direction arrow points to
 the start of the first conveyor when all three material categories are in hand
 or already deposited; it disappears once all have been sent. A separate arrow
 points just past the second conveyor's exit when a gift is ready, until the
