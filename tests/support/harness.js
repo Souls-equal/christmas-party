@@ -68,6 +68,7 @@ export function createWorld(existingMobs = new Map()) {
     unavailablePlayerDbId: new Set(),
     gamemodes: new Map(),
     failGamemodeFor: new Set(),
+    failGamemodeReadsFor: new Set(),
     ignoreGamemodeFor: new Set(),
     velocities: new Map(),
     impulses: [],
@@ -258,7 +259,10 @@ export function createWorld(existingMobs = new Map()) {
       if (state.failGamemodeFor.has(playerId + ":" + mode)) throw new Error("gamemode failed");
       if (!state.ignoreGamemodeFor.has(playerId + ":" + mode)) state.gamemodes.set(playerId, mode);
     },
-    getPlayerGamemode(playerId) { return state.gamemodes.get(playerId) || "survival"; },
+    getPlayerGamemode(playerId) {
+      if (state.failGamemodeReadsFor.has(playerId)) throw new Error("gamemode read failed");
+      return state.gamemodes.get(playerId) || "survival";
+    },
     setVelocity(id, x, y, z) { state.velocities.set(id, [x, y, z]); },
     getVelocity(id) { return state.velocities.get(id) || [0, 0, 0]; },
     applyImpulse(id, x, y, z) {

@@ -12,6 +12,10 @@ const SMALL = [0.5, 0.75, 0.9, 1];
 // Keep the existing 3–6 point rewards while shrinking the larger models.
 const BIG = [{ size: 3, points: 3 }, { size: 3.75, points: 4 }, { size: 4.25, points: 5 }, { size: 4.75, points: 6 }];
 const SQUASH_MS = 4000;
+// The in-game present model appears to lift its base with Y scale. This
+// estimated half-height correction is visual only; gameplay keeps gift.y at
+// the logical bottom. Adjust after checking the real model pivot in Bloxd.
+const PRESENT_BASE_LIFT = 0.5;
 const GIFT_BLOCKS = ["Yellow Present", "Red Present", "Blue Present", "Green Present"];
 // Dimensions are independent of color. Each base size can be a cube, a tall
 // parcel, or a parcel stretched horizontally along either axis.
@@ -28,6 +32,15 @@ function log(label, error) {
 }
 function safe(label, fn) { try { return fn(); } catch (error) { log(label, error); return null; } }
 function active() { return [...players].filter(([, p]) => p.role === "active").map(([id]) => id); }
+function canInteract(id, p) {
+  if (!p || p.role !== "active") return false;
+  try {
+    const mode = api.getPlayerGamemode(id);
+    // A player can enter native spectator mode independently of our role.
+    // An unreadable/invalid mode is not proof they are eligible.
+    return typeof mode === "string" && mode.length > 0 && mode !== "spectator";
+  } catch (error) { log("read gamemode", error); return false; }
+}
 function say(id, msg) { safe("message", () => api.sendMessage(id, msg)); }
 function everyone(msg) { for (const id of players.keys()) say(id, msg); }
 function sound(name, rate, pos) { safe("sound " + name, () => api.broadcastSound(name, 0.8, rate, { playerIdOrPos: pos, maxHearDist: 40, refDistance: 6 })); }
@@ -231,9 +244,9 @@ function spawn(now) {
     speed: (big ? 22 : 10) * (1 + 0.07 * level), restMs: Math.max(9000, 30000 - 1500 * level),
     landedAt: null, crushed: new Set() };
   try {
-    // The present mesh is treated as bottom-anchored: adding half its height
-    // placed resized models above the floor. Verify the pivot in Bloxd.
-    gift.mesh = makeMesh("BloxdBlock", { blockName, size: [width, height, depth] }, [x, y, z]);
+    // Keep the falling/landing bounds at gift.y, but lower the mesh to offset
+    // its scale-dependent pivot. The marker remains at the actual floor.
+    gift.mesh = makeMesh("BloxdBlock", { blockName, size: [width, height, depth] }, [x, y - height * PRESENT_BASE_LIFT, z]);
     if (gift.mesh === null) throw new Error("gift mesh unavailable");
     if (big) {
       gift.marker = makeMesh("Box", { width, height: 0.12, depth, texture: "Red Glass" }, [x, restY + 0.07, z]);
@@ -244,13 +257,13 @@ function spawn(now) {
     gifts.push(gift);
   } catch (error) { log("create gift", error); flushTrash(); }
 }
-function move(gift) { api.setPosition(gift.mesh, gift.x, gift.y, gift.z); }
+function move(gift) { api.setPosition(gift.mesh, gift.x, gift.y - gift.height * PRESENT_BASE_LIFT, gift.z); }
 function crush(gift, previousY, now) {
   const rx = gift.width / 2, rz = gift.depth / 2;
   const ids = api.getEntitiesInRect([gift.x - rx, gift.y - 0.1, gift.z - rz], [gift.x + rx, previousY + gift.height, gift.z + rz]);
   for (const id of ids) {
     const p = players.get(id);
-    if (!p || p.role !== "active" || gift.crushed.has(id)) continue;
+    if (gift.crushed.has(id) || !canInteract(id, p)) continue;
     gift.crushed.add(id);
     const lost = Math.min(3, p.score); p.score -= lost;
     squash(id, p, now);
@@ -263,7 +276,7 @@ function collect(gift, now) {
   const ids = api.getEntitiesInRect([gift.x - rx, gift.y - 0.6, gift.z - rz], [gift.x + rx, gift.y + gift.height + 0.2, gift.z + rz]);
   for (const id of ids) {
     const p = players.get(id);
-    if (!p || p.role !== "active" || (p.squash && now < p.squash.until)) continue;
+    if ((p?.squash && now < p.squash.until) || !canInteract(id, p)) continue;
     p.score += gift.points; total += gift.points;
     say(id, notice("fa-solid fa-gift", "COLLECTED", "+" + gift.points + " gift points!", C.mint));
     sound("pickUp", 1.25, [gift.x, gift.y, gift.z]);
