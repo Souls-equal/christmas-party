@@ -2,277 +2,268 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createWorld, visibleText } from "./support/harness.js";
 
+const SPAWNS = [[-1967,1005,-1981], [-1989,1005,-1977], [-1955,1005,-1959], [-1967,1005,-1948]];
+const RECIPE = ["Green Planks", "Green Carpet", "Pink Ceramic"];
+const INPUT_MS = 12_250, OUTPUT_MS = 11_500, MACHINE = 4000;
 function join(w, id, db) { w.addPlayer(id, id, db); w.callbacks.onPlayerJoin(id); }
-function setup(count = 2) {
-  const w = createWorld(); w.setVariation("gift_factory");
-  for (let i = 1; i <= count; i++) join(w, "p" + i);
-  return w;
-}
+function setup(count = 2) { const w = createWorld(); w.setVariation("gift_factory"); for (let i = 1; i <= count; i++) join(w, "p" + i); return w; }
 function start(w) { w.advance(30_000); }
 function inv(w, id) { return w.state.inventories.get(id) || []; }
-function slot(w, id, predicate) {
-  const index = inv(w, id).findIndex(x => x && predicate(x));
-  assert.ok(index >= 0, "item not found for " + id + ": " + JSON.stringify(inv(w, id)));
-  w.state.selectedSlots.set(id, index); return inv(w, id)[index];
-}
-function use(w, id, block, elapsed = 301) { w.advance(elapsed); w.callbacks.onPlayerClick(id, false, 1, 2, 3, block, null); }
-function materials(w, id, names) {
-  for (const name of names) {
-    use(w, id, name);
-    slot(w, id, x => x.item === name);
-    use(w, id, "Red Concrete");
-  }
-}
-function pack(w, id, names) {
-  materials(w, id, names); use(w, id, "Red Concrete Slab"); w.advance(3000);
-  return slot(w, id, x => x.attrs?.customDisplayName === "Christmas Gift");
-}
-function submit(w, id) { slot(w, id, x => x.attrs?.customDisplayName === "Christmas Gift"); use(w, id, "Green Concrete Slab"); }
-function deliver(w, id, names = ["Dirt"]) { pack(w, id, names); submit(w, id); }
+function slot(w, id, name) { const i = inv(w, id).findIndex(x => x?.item === name); assert.ok(i >= 0, "missing " + name); w.state.selectedSlots.set(id, i); return inv(w, id)[i]; }
+function click(w, id, pos, block, advance = 301) { w.advance(advance); w.callbacks.onPlayerClick(id, false, ...pos, block, null); }
+function source(w, id, name) { click(w, id, [1, 2, 3], name); slot(w, id, name); }
+function send(w, id, name) { source(w, id, name); click(w, id, [-1987, 1005, -1980], "Any Belt"); }
+function sendAll(w, id, recipe = RECIPE) { for (const name of recipe) send(w, id, name); }
+function waitReady(w) { w.advance(INPUT_MS + MACHINE + OUTPUT_MS); }
+function submit(w, id, name = "Green Present", pos = [-1965,1005,-1989]) { click(w, id, pos, name); }
 function score(w, id) { return w.playerDb(id, "cp.score") || 0; }
+function panel(w, id) { return visibleText(w.option(id, "RightInfoText")); }
+function meshes(w, name) { return [...w.state.meshes.values()].filter(x => x.type === "BloxdBlock" && (!name || x.opts.blockName === name)); }
 
-test("factory waits for two, starts after 30 seconds, and does not set coordinates or edit blocks", () => {
-  const w = setup(1); const original = w.state.players.get("p1").pos.slice();
-  use(w, "p1", "Dirt"); assert.equal(inv(w, "p1").length, 0);
-  w.advance(60_000); join(w, "p2"); w.advance(29_999);
-  use(w, "p1", "Dirt", 0); assert.equal(inv(w, "p1").length, 0);
-  w.advance(1); use(w, "p1", "Dirt"); assert.equal(inv(w, "p1")[0].amount, 1);
-  assert.deepEqual(w.state.players.get("p1").pos, original);
-  assert.equal(w.state.blockWrites.length, 0);
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /GIFT FACTORY/);
-  assert.ok(w.state.effects.some(e => e.name === "Factory Order" && e.playerId === "p1"));
-  assert.equal(w.callbacks.onPlayerDamagingOtherPlayer("p1", "p2", 5, "Stick", "Body", "db-p1", {}), 0);
-  assert.equal(w.callbacks.onPlayerDropItem("p1", 0, 0, 0, "Dirt"), "preventDrop");
-});
-
-test("production caps each material, deposits one item, bins a stack and never places blocks", () => {
-  const w = setup(); start(w);
-  for (let i = 0; i < 5; i++) use(w, "p1", "Dirt");
-  assert.equal(slot(w, "p1", x => x.item === "Dirt").amount, 3);
-  use(w, "p1", "Red Concrete|meta|rot2");
-  assert.equal(slot(w, "p1", x => x.item === "Dirt").amount, 2);
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Box: Dirt x1/);
-  use(w, "p1", "Pine Trapdoor|meta|rot1");
-  assert.equal(inv(w, "p1").filter(Boolean).length, 0);
+test("the four specified spawns are used on arrival, round start and late spectator arrival", () => {
+  const w = setup(4);
+  for (let i = 1; i <= 4; i++) { assert.deepEqual(w.state.players.get("p" + i).pos, SPAWNS[i-1]); w.setPosition("p" + i, [0, 0, 0]); }
+  start(w);
+  for (let i = 1; i <= 4; i++) assert.deepEqual(w.state.players.get("p" + i).pos, SPAWNS[i-1]);
+  join(w, "late"); assert.deepEqual(w.state.players.get("late").pos, SPAWNS[0]);
+  assert.equal(w.state.gamemodes.get("late"), "spectator");
+  w.setPosition("late", [9000, 1200, 9000]); w.advance(1000);
+  assert.deepEqual(w.state.players.get("late").pos, [9000, 1200, 9000]);
   assert.equal(w.state.blockWrites.length, 0);
 });
 
-test("packaging snapshots a player's box and preserves new deposits during processing", () => {
-  const w = setup(); start(w); materials(w, "p1", ["Dirt", "Dirt", "Dirt"]);
-  use(w, "p1", "Red Concrete Slab"); materials(w, "p1", ["Stone"]); w.advance(3000);
-  const gift = slot(w, "p1", x => x.attrs?.customDisplayName === "Christmas Gift");
-  assert.match(gift.attrs.customDescription, /Dirt x3/);
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Box: Stone x1/);
-  submit(w, "p1"); assert.match(w.text("p1"), /WRONG ORDER/);
-  assert.doesNotMatch(visibleText(w.option("p2", "RightInfoText")), /Box: Stone x1/);
+test("materials have separate moving meshes along each segment, before the 4-second machine", () => {
+  const w = setup(); start(w); send(w, "p1", RECIPE[0]);
+  let m = meshes(w, RECIPE[0])[0]; assert.deepEqual(m.pos, [-1987,1005,-1980]);
+  w.advance(1000); assert.deepEqual(m.pos, [-1987,1005,-1976]);
+  w.advance(2000); assert.deepEqual(m.pos, [-1979,1005,-1976]);
+  w.advance(2750); assert.deepEqual(m.pos, [-1979,1005,-1965]);
+  w.advance(2500); assert.deepEqual(m.pos, [-1989,1005,-1965]);
+  w.advance(1500); assert.deepEqual(m.pos, [-1989,1005,-1959]);
+  w.advance(2499); assert.equal(meshes(w, RECIPE[0]).length, 1);
+  w.advance(1); assert.equal(meshes(w, RECIPE[0]).length, 0);
+  w.advance(5000); assert.equal(meshes(w, "Green Present").length, 0); // incomplete batch
+  send(w, "p1", RECIPE[1]); send(w, "p1", RECIPE[2]);
+  assert.equal(meshes(w, RECIPE[1]).length, 1); assert.equal(meshes(w, RECIPE[2]).length, 1);
+  w.advance(INPUT_MS + MACHINE - 1); assert.equal(meshes(w, "Green Present").length, 0);
+  w.advance(1); m = meshes(w, "Green Present")[0]; assert.deepEqual(m.pos, [-1966,1005,-1959]);
 });
 
-test("machine failure is retried without losing the snapshot or granting false completion", () => {
-  const w = setup(); start(w); materials(w, "p1", ["Dirt", "Dirt", "Dirt"]);
-  use(w, "p1", "Red Concrete Slab"); w.state.fullInventories.add("p1"); w.advance(3000);
-  assert.equal(inv(w, "p1").filter(Boolean).length, 0);
-  assert.match(w.text("p1"), /Make room/);
-  w.state.fullInventories.delete("p1"); w.advance(999);
-  assert.equal(inv(w, "p1").filter(Boolean).length, 0);
-  w.advance(1); assert.match(slot(w, "p1", x => x.attrs?.customDisplayName === "Christmas Gift").attrs.customDescription, /Dirt x3/);
+test("gift mesh traverses the second conveyor and only then can be delivered", () => {
+  const w = setup(); start(w); sendAll(w, "p1");
+  w.advance(INPUT_MS + MACHINE); const m = meshes(w, "Green Present")[0];
+  submit(w, "p1", "Red Present", [-1954,1013,-1980]); assert.match(w.text("p1"), /No gift has reached/);
+  // Recover elapsed click delay, then check every corner in order.
+  w.advance(1750 - 301); assert.deepEqual(m.pos, [-1959,1005,-1959]);
+  w.advance(2000); assert.deepEqual(m.pos, [-1959,1005,-1967]);
+  w.advance(2000); assert.deepEqual(m.pos, [-1967,1005,-1967]);
+  w.advance(1750); assert.deepEqual(m.pos, [-1967,1005,-1974]);
+  w.advance(2000); assert.deepEqual(m.pos, [-1959,1005,-1974]);
+  w.advance(1999); assert.equal(meshes(w, "Green Present").length, 1);
+  w.advance(1); assert.equal(meshes(w, "Green Present").length, 0);
+  assert.match(panel(w, "p1"), /Ready to deliver: 1/);
+  submit(w, "p1", "Blue Present"); assert.match(panel(w, "p1"), /Factory points: 3.*Packed: 1/);
+  assert.match(w.text("p1"), /NEW ORDER.*#4/);
+  submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3.*Packed: 1/);
 });
 
-test("clicks, hold and mobile callbacks are deduplicated, then rearmed on release", () => {
+test("a delayed tick catches up both paths while no item can score at or past deadline", () => {
+  const w = setup(); start(w); sendAll(w, "p1");
+  w.advance(INPUT_MS + MACHINE + OUTPUT_MS + 5000);
+  assert.equal(meshes(w).length, 0); assert.match(panel(w, "p1"), /Ready to deliver: 1/);
+  submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3/);
+  sendAll(w, "p1"); w.state.now += 180_000;
+  submit(w, "p1", "Red Present", [-1965,1005,-1989], 0);
+  assert.deepEqual([score(w, "p1"), score(w, "p2")], [20, 10]);
+  assert.equal(meshes(w).length, 0);
+});
+
+test("each order requires exactly one box, ribbon and toy from the configured lists", () => {
   const w = setup(); start(w);
-  const fire = () => { w.callbacks.onPlayerAttemptAltAction("p1", 1, 2, 3, "Dirt", null); w.callbacks.onPlayerClick("p1", true, 1, 2, 3, "Dirt", null); w.callbacks.onPlayerAltAction("p1", 1, 2, 3, "Dirt", null); };
-  fire(); for (let i = 0; i < 25; i++) { w.advance(100); fire(); }
-  assert.equal(slot(w, "p1", x => x.item === "Dirt").amount, 1);
-  w.callbacks.onPlayerClickUp("p1", false); w.advance(301); fire();
-  assert.equal(slot(w, "p1", x => x.item === "Dirt").amount, 2);
-  assert.equal(w.callbacks.onPlayerAttemptAltAction("p1", 1, 2, 3, "Stone", null), "preventAction");
-});
-
-test("failed slot changes do not deposit items or hand in gifts", () => {
-  const w = setup(); start(w); use(w, "p1", "Dirt"); slot(w, "p1", x => x.item === "Dirt");
-  w.state.failSlotWritesFor.add("p1"); use(w, "p1", "Red Concrete");
-  assert.equal(inv(w, "p1")[0].amount, 1);
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Box: nothing/);
-  w.state.failSlotWritesFor.clear(); use(w, "p1", "Red Concrete");
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Box: Dirt x1/);
-});
-
-test("factory chat/reset and game routing are scoped to the factory variation", () => {
-  const w = setup(); start(w); materials(w, "p1", ["Dirt"]);
-  assert.equal(w.callbacks.onPlayerChat("p1", "!box"), false); assert.match(w.text("p1"), /BOX.*Dirt x1/);
-  assert.equal(w.callbacks.onPlayerChat("p1", "hello"), undefined);
-  assert.equal(w.callbacks.onPlayerChat("p1", "!reset"), false);
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Box: nothing/);
-  const outside = createWorld(); outside.setVariation("christmas_parkour"); join(outside, "p1");
-  outside.callbacks.onPlayerClick("p1", false, 1, 2, 3, "Dirt", null);
-  assert.equal(outside.callbacks.onPlayerChat("p1", "!box"), undefined);
-  assert.equal(inv(outside, "p1").length, 0);
-});
-
-test("countdown cancellation, departure and preparation failures are safe", () => {
-  const w = setup(); w.advance(20_000); w.removePlayer("p2"); w.advance(30_000);
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Waiting for 2/);
-  join(w, "p2"); w.state.failClearFor.add("p2"); w.advance(30_000);
-  use(w, "p1", "Dirt", 0); assert.equal(inv(w, "p1").filter(Boolean).length, 0);
-  w.state.failClearFor.clear(); w.advance(1000); use(w, "p1", "Dirt");
-  assert.equal(inv(w, "p1").filter(Boolean).length, 1);
-  w.removePlayer("p1"); w.removePlayer("p2");
-  assert.equal(score(w, "p1"), 10); assert.equal(score(w, "p2"), 20);
-});
-
-test("press fallback uses targeted block but ignores entity clicks and other variations", () => {
-  const w = setup(); start(w);
-  w.state.targets = new Map([["p1", { position: [1, 2, 3] }]]);
-  w.state.blocks.set("1,2,3", "Dirt");
-  w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "entity");
-  assert.equal(inv(w, "p1").length, 0);
-  w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", null);
-  assert.equal(slot(w, "p1", x => x.item === "Dirt").amount, 1);
-});
-
-test("production failures do not grant materials, and order effects are removed on finish", () => {
-  const w = setup(); start(w);
-  w.state.failGiveFor.add("p1"); use(w, "p1", "Dirt");
-  assert.equal(inv(w, "p1").filter(Boolean).length, 0);
-  w.state.failGiveFor.clear(); deliver(w, "p1"); w.advance(180_000);
-  const effects = w.state.effects.filter(e => e.playerId === "p1" && e.name === "Factory Order");
-  assert.ok(effects.length >= 1);
-  assert.ok(w.state.removedEffects.some(([id, name]) => id === "p1" && name === "Factory Order"));
-  const sounds = w.state.sounds.filter(s => s.id === "p1").map(s => s.name);
-  assert.ok(sounds.includes("pickUp") && sounds.includes("chestOpen") && sounds.includes("levelup"));
-});
-
-test("orders are independent, bounded, and replaced endlessly after successful deliveries", () => {
-  const w = setup();
-  // Deterministic different orders: p1 gets Dirt x1, p2 gets a different order.
-  w.state.randomSequence = [...Array(12).fill(0), ...Array(30).fill(0.99)]; start(w);
-  const one = visibleText(w.option("p1", "RightInfoText")), two = visibleText(w.option("p2", "RightInfoText"));
-  assert.match(one, /1\. Dirt x1/); assert.notEqual(one, two);
-  for (const line of two.split("\n").filter(x => /^\d\. /.test(x))) {
-    const amounts = [...line.matchAll(/x(\d+)/g)].map(x => Number(x[1]));
-    assert.ok(amounts.length >= 1 && amounts.length <= 3);
-    assert.ok(amounts.every(n => n >= 1 && n <= 3));
-    assert.ok(amounts.reduce((a, b) => a + b, 0) <= 5);
+  assert.match(panel(w, "p1"), /Green Planks \/ Green Carpet \/ Pink Ceramic/);
+  for (let i = 0; i < 5; i++) {
+    sendAll(w, "p1"); waitReady(w); submit(w, "p1");
   }
-  w.state.randomSequence = []; w.state.random = 0;
-  for (let i = 0; i < 5; i++) deliver(w, "p1");
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Factory points: 15.*Packed: 5/);
+  assert.match(panel(w, "p1"), /Factory points: 15.*Packed: 5/);
   assert.match(w.text("p1"), /NEW ORDER.*#8/);
-  assert.equal((visibleText(w.option("p1", "RightInfoText")).match(/\n\d\. /g) || []).length, 3);
-  assert.equal(visibleText(w.option("p2", "RightInfoText")).split("Time left:")[0], two.split("Time left:")[0]);
+  assert.equal((panel(w, "p1").match(/\n\d\. /g) || []).length, 3);
+  assert.match(panel(w, "p2"), /Factory points: 0.*Packed: 0/);
 });
 
-test("wrong gifts and non-gifts are consumed, wrong score clamps to zero, and forgeries do not score", () => {
+test("players share the conveyors but batches, scores, and delivery queues are private", () => {
+  const w = setup(3); start(w);
+  sendAll(w, "p1"); sendAll(w, "p2", ["Red Planks", "Blue Carpet", "Block of Gold"]);
+  assert.equal(meshes(w).length, 6); waitReady(w);
+  assert.equal(meshes(w).length, 0);
+  submit(w, "p3"); assert.match(w.text("p3"), /No gift has reached/);
+  submit(w, "p1"); submit(w, "p2");
+  assert.match(panel(w, "p1"), /Factory points: 3/); assert.match(panel(w, "p2"), /Factory points: 0/);
+  assert.match(w.text("p2"), /WRONG ORDER/);
+});
+
+test("wrong recipes cost a point, clamp at zero, and consume only the player's ready gift", () => {
+  const w = setup(); start(w); sendAll(w, "p1"); waitReady(w); submit(w, "p1");
+  sendAll(w, "p1", ["Red Planks", "Green Carpet", "Pink Ceramic"]); waitReady(w); submit(w, "p1");
+  assert.match(panel(w, "p1"), /Factory points: 2/);
+  submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 2/);
+  for (let i = 0; i < 3; i++) { sendAll(w, "p1", ["Red Planks", "Green Carpet", "Pink Ceramic"]); waitReady(w); submit(w, "p1"); }
+  assert.match(panel(w, "p1"), /Factory points: 0/);
+});
+
+test("only the first belt coordinates accept deposits, including turns and metadata", () => {
+  const w = setup(); start(w); source(w, "p1", "Green Planks");
+  click(w, "p1", [-1987,1004,-1980], "Any Belt"); assert.equal(meshes(w).length, 0);
+  click(w, "p1", [-1986,1005,-1979], "Any Belt"); assert.equal(meshes(w).length, 0);
+  click(w, "p1", [-1985,1005,-1976], "Green Planks|meta"); assert.equal(meshes(w, "Green Planks").length, 1);
+  assert.equal(inv(w, "p1").filter(Boolean).length, 0);
+});
+
+test("only the four Present block names inside the supplied inclusive zone validate", () => {
+  const w = setup(); start(w); sendAll(w, "p1"); waitReady(w);
+  submit(w, "p1", "Green Present", [-1966,1005,-1989]);
+  submit(w, "p1", "Stone", [-1965,1005,-1989]);
+  submit(w, "p1", "Green Present", [-1965,1014,-1989]);
+  submit(w, "p1", "Green Present", [-1965,1005,-1979]);
+  assert.match(panel(w, "p1"), /Ready to deliver: 1/);
+  submit(w, "p1", "Yellow Present|meta", [-1954,1013,-1980]);
+  assert.match(panel(w, "p1"), /Factory points: 3/);
+});
+
+test("sources provide the specified materials anywhere, with carry cap and no terrain writes", () => {
   const w = setup(); start(w);
-  deliver(w, "p1");
-  pack(w, "p1", ["Stone"]); submit(w, "p1");
-  assert.match(w.text("p1"), /WRONG ORDER/);
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Factory points: 2/);
-  assert.equal(inv(w, "p1").filter(Boolean).length, 0);
-  for (let i = 0; i < 3; i++) { pack(w, "p1", ["Stone"]); submit(w, "p1"); }
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Factory points: 0/);
-  use(w, "p1", "Dirt"); slot(w, "p1", x => x.item === "Dirt"); use(w, "p1", "Green Concrete Slab");
-  assert.equal(inv(w, "p1").filter(Boolean).length, 0);
-  inv(w, "p1")[0] = { item: "Red Concrete", amount: 1, attrs: { customDisplayName: "Christmas Gift", customDescription: "Contains: Dirt x1" } };
-  submit(w, "p1"); assert.match(w.text("p1"), /only your packed gifts can score/);
-  assert.equal(inv(w, "p1").filter(Boolean).length, 0);
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Factory points: 0/);
+  const names = ["Green Planks","Red Planks","Yellow Planks","Blue Planks","Green Carpet","Red Carpet","Yellow Carpet","Blue Carpet","Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Block of Moonstone","Block of Gold","Block of Iron","Bowling Alley Floor","Crystal Block","Ice Bricks"];
+  for (const name of names) { source(w, "p1", name); assert.equal(slot(w, "p1", name).amount, 1); }
+  for (let i = 0; i < 4; i++) source(w, "p2", "Green Planks");
+  assert.equal(slot(w, "p2", "Green Planks").amount, 3); assert.equal(w.state.blockWrites.length, 0);
 });
 
-test("three-minute round ranks by factory points, tied scores split placements, late spectators excluded", () => {
-  const w = setup(4); start(w); const deadline = w.state.now + 180_000;
-  join(w, "late"); use(w, "late", "Dirt"); assert.equal(inv(w, "late").length, 0);
-  deliver(w, "p1"); deliver(w, "p1"); deliver(w, "p2"); deliver(w, "p3");
-  assert.equal(score(w, "p1"), 0);
-  w.advance(deadline - w.state.now - 1); assert.equal(score(w, "p1"), 0);
-  w.advance(1);
-  assert.deepEqual([score(w, "p1"), score(w, "p2"), score(w, "p3"), score(w, "p4"), score(w, "late")], [40, 25, 25, 10, 0]);
-  assert.match(w.text("p1"), /#1 p1\s+\+40 points/);
-  assert.equal(w.state.gamemodes.get("late"), "peacefuladventure");
-  assert.equal(inv(w, "p1").filter(Boolean).length, 0);
-  assert.ok(w.state.removedEffects.some(([id, name]) => id === "p1" && name === "Factory Order"));
-  w.advance(1); assert.equal(score(w, "p1"), 40);
+test("each batch accepts only one of each category while allowing new work after machine output", () => {
+  const w = setup(); start(w); send(w, "p1", "Green Planks"); source(w, "p1", "Red Planks");
+  click(w, "p1", [-1987,1005,-1979], "Belt"); assert.equal(slot(w, "p1", "Red Planks").amount, 1);
+  send(w, "p1", "Green Carpet"); send(w, "p1", "Pink Ceramic");
+  w.advance(INPUT_MS + MACHINE); slot(w, "p1", "Red Planks");
+  click(w, "p1", [-1987,1005,-1980], "Belt"); assert.equal(meshes(w, "Red Planks").length, 1);
+  assert.equal(meshes(w, "Green Present").length, 1);
 });
 
-test("zero-score players tie at deadline, including if nobody completes an order", () => {
-  const w = setup(3); start(w); w.advance(180_000);
-  assert.deepEqual([score(w, "p1"), score(w, "p2"), score(w, "p3")], [20, 20, 20]);
+test("mesh and inventory failures never consume materials or create phantom batches", () => {
+  const w = setup(); start(w); source(w, "p1", "Green Planks");
+  w.state.failMeshAt = w.state.meshCreateCount + 1; click(w, "p1", [-1987,1005,-1980], "Belt");
+  assert.equal(slot(w, "p1", "Green Planks").amount, 1); assert.equal(meshes(w).length, 0);
+  w.state.failMeshPosition = true; click(w, "p1", [-1987,1005,-1980], "Belt");
+  assert.equal(slot(w, "p1", "Green Planks").amount, 1); assert.equal(meshes(w).length, 0);
+  w.state.failMeshPosition = false; w.state.failSlotWritesFor.add("p1"); click(w, "p1", [-1987,1005,-1980], "Belt");
+  assert.equal(slot(w, "p1", "Green Planks").amount, 1); assert.equal(meshes(w).length, 0);
+  w.state.failSlotWritesFor.clear(); click(w, "p1", [-1987,1005,-1980], "Belt");
+  assert.equal(meshes(w, "Green Planks").length, 1);
 });
 
-test("a submission at the deadline is too late even before the next tick", () => {
-  const w = setup(); start(w); const deadline = w.state.now + 180_000;
-  pack(w, "p1", ["Dirt"]); w.state.now = deadline;
-  w.callbacks.onPlayerClick("p1", false, 1, 2, 3, "Green Concrete Slab", null);
-  assert.doesNotMatch(w.text("p1"), /ORDER FILLED/);
-  assert.deepEqual([score(w, "p1"), score(w, "p2")], [15, 15]);
+test("gift mesh creation failures retry without skipping its journey or losing recipe", () => {
+  const w = setup(); start(w); sendAll(w, "p1");
+  w.state.failMeshAt = w.state.meshCreateCount + 1; w.advance(INPUT_MS + MACHINE);
+  assert.equal(meshes(w).length, 0); assert.match(panel(w, "p1"), /Ready to deliver: 0/);
+  w.advance(999); assert.equal(meshes(w).length, 0);
+  w.advance(1); assert.deepEqual(meshes(w, "Green Present")[0].pos, [-1966,1005,-1959]);
+  w.advance(OUTPUT_MS); submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3/);
 });
 
-test("departures eliminate once and rejoiners spectate until the next round", () => {
-  const w = setup(3); start(w); w.removePlayer("p3"); assert.equal(score(w, "p3"), 10);
-  join(w, "p3", "db-p3"); assert.equal(w.state.gamemodes.get("p3"), "spectator");
-  use(w, "p3", "Dirt"); assert.equal(inv(w, "p3").length, 0);
-  deliver(w, "p1"); w.advance(180_000);
-  assert.deepEqual([score(w, "p1"), score(w, "p2"), score(w, "p3")], [30, 20, 10]);
+test("mesh cleanup retries on failure and runs on reset, departure, end and close", () => {
+  const w = setup(3); start(w); send(w, "p1", "Green Planks"); send(w, "p2", "Green Planks");
+  w.state.failMeshDelete = true; w.callbacks.onPlayerChat("p1", "!reset"); assert.equal(meshes(w).length, 2);
+  w.state.failMeshDelete = false; w.advance(50); assert.equal(meshes(w).length, 1);
+  w.removePlayer("p2"); assert.equal(meshes(w).length, 0);
+  send(w, "p1", "Green Planks"); w.callbacks.onClose(); assert.equal(meshes(w).length, 0);
+  send(w, "p1", "Green Planks"); w.advance(180_000); assert.equal(meshes(w).length, 0);
 });
 
-test("failed delivery writes leave the gift and points untouched", () => {
-  const w = setup(); start(w); pack(w, "p1", ["Dirt"]);
-  w.state.failSlotWritesFor.add("p1"); submit(w, "p1");
-  assert.equal(inv(w, "p1").filter(Boolean).length, 1);
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Factory points: 0/);
-  w.state.failSlotWritesFor.clear(); submit(w, "p1");
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Factory points: 3/);
+test("source and alt callbacks are deduplicated; target fallback and entity clicks are handled", () => {
+  const w = setup(); start(w); w.state.targets = new Map([["p1", { position: [1,2,3] }]]); w.state.blocks.set("1,2,3", "Green Planks");
+  w.callbacks.onPlayerClick("p1", false, 1,2,3, "Air", "entity"); assert.equal(inv(w, "p1").length, 0);
+  const fire = () => { w.callbacks.onPlayerAttemptAltAction("p1", 0,0,0,"Air",null); w.callbacks.onPlayerClick("p1",true,0,0,0,"Air",null); w.callbacks.onPlayerAltAction("p1",0,0,0,"Air",null); };
+  fire(); for (let i = 0; i < 25; i++) { w.advance(100); fire(); }
+  assert.equal(slot(w, "p1", "Green Planks").amount, 1);
+  w.callbacks.onPlayerClickUp("p1"); w.advance(301); fire(); assert.equal(slot(w, "p1", "Green Planks").amount, 2);
 });
 
-test("gift tokens are player-bound, single-use and cannot be forged by changing description", () => {
-  const w = setup(); start(w); const gift = pack(w, "p1", ["Stone"]);
-  gift.attrs.customDescription = "Contains: Dirt x1";
-  inv(w, "p2")[0] = { item: gift.item, amount: 1, attrs: gift.attrs };
-  w.state.selectedSlots.set("p2", 0); use(w, "p2", "Green Concrete Slab");
-  assert.match(w.text("p2"), /only your packed gifts can score/);
-  submit(w, "p1"); assert.match(w.text("p1"), /WRONG ORDER/);
-  inv(w, "p1")[0] = { item: gift.item, amount: 1, attrs: gift.attrs };
-  w.state.selectedSlots.set("p1", 0); use(w, "p1", "Green Concrete Slab");
-  assert.match(w.text("p1"), /only your packed gifts can score/);
-  assert.match(visibleText(w.option("p1", "RightInfoText")), /Factory points: 0/);
-});
-
-test("native spectators and failed mode reads cannot interact even with active role", () => {
-  const w = setup(); start(w); w.state.gamemodes.set("p1", "spectator");
-  use(w, "p1", "Dirt"); assert.equal(inv(w, "p1").filter(Boolean).length, 0);
+test("native spectators, late players and failed mode reads cannot interact", () => {
+  const w = setup(); start(w); join(w, "late"); source(w, "p1", "Green Planks");
+  w.state.gamemodes.set("p1", "spectator"); click(w, "p1", [-1987,1005,-1980], "Belt"); assert.equal(meshes(w).length, 0);
+  click(w, "late", [1,2,3], "Green Planks"); assert.equal(inv(w, "late").filter(Boolean).length, 0);
   w.state.gamemodes.set("p1", "peacefuladventure"); w.state.failGamemodeReadsFor.add("p1");
-  use(w, "p1", "Dirt"); assert.equal(inv(w, "p1").filter(Boolean).length, 0);
-  w.state.failGamemodeReadsFor.clear(); use(w, "p1", "Dirt"); assert.equal(inv(w, "p1")[0].amount, 1);
+  click(w, "p1", [-1987,1005,-1980], "Belt"); assert.equal(meshes(w).length, 0);
+  w.state.failGamemodeReadsFor.clear(); click(w, "p1", [-1987,1005,-1980], "Belt"); assert.equal(meshes(w).length, 1);
 });
 
-test("orders remain bounded across varied random rolls and reset is private", () => {
-  const w = setup(); w.state.random = 0.37; start(w);
-  for (let j = 0; j < 25; j++) {
-    const panel = visibleText(w.option("p1", "RightInfoText"));
-    const lines = panel.split("\n").filter(x => /^\d\. /.test(x));
-    assert.equal(lines.length, 3);
-    for (const line of lines) {
-      const amounts = [...line.matchAll(/x(\d+)/g)].map(x => Number(x[1]));
-      assert.ok(amounts.length >= 1 && amounts.length <= 3);
-      assert.ok(amounts.every(n => n >= 1 && n <= 3));
-      assert.ok(amounts.reduce((a, b) => a + b, 0) <= 5);
-    }
-    w.state.random = (j * 0.173) % 1;
-    w.callbacks.onPlayerChat("p1", "!reset");
-  }
-  assert.match(visibleText(w.option("p2", "RightInfoText")), /Factory points: 0.*Packed: 0/);
+test("score ranking, ties, departure and late joiners follow shared round rules", () => {
+  const w = setup(4); start(w); const deadline = w.state.now + 180_000; join(w, "late");
+  sendAll(w, "p1"); sendAll(w, "p2"); waitReady(w); submit(w, "p1"); submit(w, "p2");
+  w.advance(deadline - w.state.now);
+  assert.deepEqual([score(w, "p1"), score(w, "p2"), score(w, "p3"), score(w, "p4"), score(w, "late")], [35,35,15,15,0]);
+  assert.equal(w.state.gamemodes.get("late"), "peacefuladventure");
+  w.advance(1); assert.equal(score(w, "p1"), 35);
+  const other = setup(3); start(other); other.removePlayer("p3"); assert.equal(score(other, "p3"), 10);
+  join(other, "p3", "db-p3"); assert.equal(other.state.gamemodes.get("p3"), "spectator");
 });
 
-test("machine jobs finishing at or after the deadline do not create gifts", () => {
-  const w = setup(); start(w); const deadline = w.state.now + 180_000;
-  materials(w, "p1", ["Dirt"]); w.state.now = deadline - 3000;
-  w.callbacks.onPlayerClick("p1", false, 1, 2, 3, "Red Concrete Slab", null);
-  w.advance(3000);
-  assert.doesNotMatch(w.text("p1"), /PACKED/);
+test("countdown, inventory preparation, reset and other variations remain isolated", () => {
+  const w = setup(1); w.advance(60_000); join(w, "p2"); w.state.failClearFor.add("p2"); start(w);
+  assert.match(panel(w, "p1"), /Starts in/); assert.equal(meshes(w).length, 0);
+  w.state.failClearFor.clear(); w.advance(1000); send(w, "p1", "Green Planks");
+  assert.equal(w.callbacks.onPlayerChat("p1", "!box"), false); assert.match(w.text("p1"), /Green Planks/);
+  assert.equal(w.callbacks.onPlayerChat("p1", "!reset"), false); assert.equal(meshes(w).length, 0);
+  assert.equal(w.callbacks.onPlayerChat("p1", "hello"), undefined);
+  const out = createWorld(); out.setVariation("christmas_parkour"); join(out, "p1");
+  click(out, "p1", [1,2,3], "Green Planks"); assert.equal(inv(out, "p1").length, 0);
+  assert.equal(out.callbacks.onPlayerChat("p1", "!box"), undefined);
+});
+
+test("each player's multiple queued gifts are delivered in arrival order", () => {
+  const w = setup(); start(w);
+  sendAll(w, "p1", ["Red Planks", "Green Carpet", "Pink Ceramic"]);
+  w.advance(INPUT_MS + MACHINE); assert.equal(meshes(w, "Red Present").length, 1);
+  sendAll(w, "p1"); waitReady(w);
+  assert.match(panel(w, "p1"), /Ready to deliver: 2/);
+  submit(w, "p1"); assert.match(w.text("p1"), /WRONG ORDER/); assert.match(panel(w, "p1"), /Factory points: 0/);
+  submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3.*Packed: 1/);
+});
+
+test("bin discards only held materials and handles failed inventory writes", () => {
+  const w = setup(); start(w); source(w, "p1", "Green Planks");
+  w.state.failSlotWritesFor.add("p1"); assert.equal(w.callbacks.onPlayerChat("p1", "!bin"), false);
+  assert.equal(slot(w, "p1", "Green Planks").amount, 1);
+  w.state.failSlotWritesFor.clear(); w.callbacks.onPlayerChat("p1", "!bin");
   assert.equal(inv(w, "p1").filter(Boolean).length, 0);
+  inv(w, "p1")[0] = { item: "Other", amount: 1 }; w.state.selectedSlots.set("p1", 0);
+  w.callbacks.onPlayerChat("p1", "!bin"); assert.equal(inv(w, "p1")[0].item, "Other");
 });
 
-test("a departure after the deadline is ranked by earned score instead of as an early leaver", () => {
-  const w = setup(3); start(w); const deadline = w.state.now + 180_000;
-  deliver(w, "p1"); w.state.now = deadline; w.removePlayer("p1");
-  assert.deepEqual([score(w, "p1"), score(w, "p2"), score(w, "p3")], [30, 15, 15]);
+test("random recipes cover configured materials and always contain exactly one of each category", () => {
+  const w = setup(); start(w);
+  for (let i = 0; i < 25; i++) {
+    w.state.random = (i * 0.173) % 1;
+    w.callbacks.onPlayerChat("p1", "!reset");
+    const orders = panel(w, "p1").split("\n").filter(line => /^\d\. /.test(line));
+    assert.equal(orders.length, 3);
+    for (const line of orders) {
+      const [box, ribbon, toy] = line.slice(3).split(" / ");
+      assert.ok(["Green Planks","Red Planks","Yellow Planks","Blue Planks"].includes(box));
+      assert.ok(["Green Carpet","Red Carpet","Yellow Carpet","Blue Carpet"].includes(ribbon));
+      assert.ok(["Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Block of Moonstone","Block of Gold","Block of Iron","Bowling Alley Floor","Crystal Block","Ice Bricks"].includes(toy));
+    }
+  }
+});
+
+test("clicking delivery after the scheduled arrival works even before the next tick", () => {
+  const w = setup(); start(w); sendAll(w, "p1");
+  w.state.now += INPUT_MS + MACHINE + OUTPUT_MS;
+  w.callbacks.onPlayerClick("p1", false, -1965,1005,-1989,"Green Present",null);
+  assert.match(panel(w, "p1"), /Factory points: 3.*Packed: 1/);
+  assert.equal(meshes(w).length, 0);
+});
+
+test("empty or unloaded coordinates cannot launch materials on the belt", () => {
+  const w = setup(); start(w); source(w, "p1", "Green Planks");
+  click(w, "p1", [-1987,1005,-1980], "Air");
+  click(w, "p1", [-1987,1005,-1980], "Unloaded");
+  assert.equal(meshes(w).length, 0); assert.equal(slot(w, "p1", "Green Planks").amount, 1);
 });

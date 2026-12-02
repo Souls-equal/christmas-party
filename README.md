@@ -105,7 +105,7 @@ these APIs.
 | Christmas Parkour | `christmas_parkour` | Not implemented yet |
 | Ice Floor | `ice_floor` | Playable |
 | Gift Rain | `gift_rain` | Playable |
-| Gift Factory | `gift_factory` | Prototype; spawn and factory layout pending |
+| Gift Factory | `gift_factory` | Conveyor factory; in-game verification pending |
 | Snow Race | `snow_race` | Playable |
 | Hide & Seek | `hide_seek` | Playable |
 
@@ -190,59 +190,60 @@ the collection and crushing bounds stay at the logical floor height. This
 scale-dependent pivot correction is an estimate and must be checked in game.
 The largest gifts are scaled down without changing their point values. No gifts spawn until a round starts.
 
-### Gift Factory (prototype)
+### Gift Factory
 
-Two or more players start a 30-second countdown, then play for **3 minutes**.
-Each active player has three independently generated open orders: one to three
-material kinds, one to three of each, and at most five items in total. Filling
-any order replaces it immediately with a fresh random one; there is no finish
-line or post-finish grace period. A correct delivery gives three factory points,
-a wrong gift costs one (minimum zero). The green slab consumes one held item,
-including wrong gifts and non-gifts; only authentic player-owned factory gifts
-can score. The remaining player(s) are ranked by factory points at the deadline,
-with equal scores sharing the occupied placement awards. Factory points decide
-placement but are not added separately to the global score. A departure counts
-as an elimination; the round ends early if at most one active player remains.
-Late arrivals spectate until the next round.
+Two players start a 30-second countdown, followed by a three-minute round.
+Players are assigned in turn to the four supplied arrival, start and spectator
+positions: `[-1967,1005,-1981]`, `[-1989,1005,-1977]`,
+`[-1955,1005,-1959]`, `[-1967,1005,-1948]`. With more than four players the
+positions repeat. Late arrivals spectate; there is no factory boundary.
 
-The provisional production blocks are Dirt, Stone, Grass Block, Block of
-Diamond, and Block of Gold (maximum three of each in inventory). Red Concrete
-deposits one held material, Pine Trapdoor discards a held stack, Red Concrete
-Slab runs the three-second machine, and Green Concrete Slab submits one held
-item. Block names match throughout this variation, including meta variants;
-decorative copies also trigger actions. The game never places or removes
-terrain. Boxes, machines, gifts, and orders are per player; materials deposited
-while a machine runs go into the next box. `/cp spawn` returns to the hub;
-`!orders`, `!box`, `!points`, `!reset`, and `!factory` are factory-only chat
-commands. Reset clears that player's inventory, box, orders and factory score.
+Each player has three independent random orders, each requiring exactly one
+box, one ribbon and one toy. Filling one immediately replaces it. Click a
+material block anywhere in the variation to receive that item (maximum three
+of each in inventory); the names are:
 
-#### Map details to provide
+- Box: Green, Red, Yellow or Blue Planks.
+- Ribbon: Green, Red, Yellow or Blue Carpet.
+- Toy: Pink, Red, Yellow or Blue Ceramic; Block of Moonstone, Block of Gold,
+  Block of Iron, Bowling Alley Floor, Crystal Block, or Ice Bricks. The supplied
+  “Cristal Block” is named `Crystal Block` in the official block list.
 
-The current implementation intentionally uses no factory coordinates. To
-integrate the map later, provide **world-space X, Y, Z** and indicate whether
-coordinates refer to a block or a player's feet:
+Holding a material, click any block on the first conveyor's path at Y 1005.
+It is removed from the hand and appears as its own moving mesh at the path's
+start. One material from each category is accepted per batch. After the last
+material reaches the machine, processing takes four seconds; a Present mesh
+then travels along the second conveyor. Its color follows the box material;
+the native model's ribbon color is not customized to match the order. A new
+batch can start after the previous gift leaves the machine. Each player can
+have up to 12 finished or travelling gifts awaiting delivery.
 
-- Arrival/waiting spawn, round-start spawn(s), and orientation if important.
-- A safe spectator anchor and any intended arena boundaries; specify whether
-  players should be teleported back between rounds and after leaving the arena.
-- Optional return-to-hub portal block coordinate(s), if desired.
-- Exact block names for the five material sources, deposit box, bin, machine
-  and delivery station; whether to keep the provisional names above.
-- Station coordinates or a bounding region if only particular blocks should
-  trigger actions. Otherwise matching names are interactive anywhere in this
-  variation, including decorations. Multiple copies currently work.
-- Confirm the material item names if different from source blocks, plus the
-  base item and display name for the packed gift. The current code couples each
-  source's block name to its item name.
-- Desired number of players, layout/access rules (shared stations or separate
-  lanes), and any special mechanics, barriers or protected areas.
+Both paths travel at four blocks per second (12.25 seconds for materials,
+11.5 seconds for gifts). The actual time from depositing all three materials
+until a gift reaches delivery is at least 27.75 seconds. Players and meshes
+share the visible paths, but batches and delivery queues are independent.
+When a gift reaches the end, its mesh disappears and it enters its owner's
+queue. Click any Green, Red, Yellow or Blue Present block in the inclusive area
+`[-1965,1005,-1989]`–`[-1954,1013,-1980]` to submit the owner's oldest ready
+gift, regardless of the clicked Present's color. Correct recipes earn three
+factory points; incorrect ones cost one, floored at zero. Rankings use factory
+points at the deadline; ties share placement awards, departures count as an
+elimination, and the round ends early with at most one player remaining.
 
-The current game clears inventory at round start/end and prevents dropping.
-Gift identity and contents are tracked only in server memory for the current
-round: disconnecting or reloading discards that player's box and machine.
-Unpaid scores may be queued only in the same lobby, not durably. Verify actual
-block clicks, metadata, item handling, spectator mode, effects, sounds and
-machine timing in Bloxd; map coordinates and final block choices are pending.
+The conveyor coordinates are in `src/game/giftFactory.js`; there are no terrain
+writes. All matching material blocks elsewhere in this variation are also
+interactive, even decorations. `!orders`, `!box`, `!points`, `!bin`, `!reset`
+and `!factory` are factory-only commands. `!bin` discards the held material
+stack; `!reset` clears that player's inventory, in-flight work, orders and
+factory score. The inventory is cleared at round start/end and dropping is
+blocked. In-progress work is lost on disconnect or reload; unpaid scores may be
+queued only in the same lobby, not durably.
+
+Verify the block names, exact click coordinates, item availability, mesh model
+pivots/heights, visually overlapping multiplayer paths, timing, spectator mode
+and delivery in Bloxd. In particular the four Present names are supplied by the
+owner but are not in the official block list. The code places each mesh at the
+provided Y coordinate; visual alignment cannot be proven by the test harness.
 
 ### Snow Race
 
