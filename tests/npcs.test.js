@@ -123,6 +123,7 @@ test("only implemented games have subtitles; recovered NPCs receive updated name
     if (mob.name === "Snowball Fight") assert.match(tag.subtitle[0].str, /Last player standing/);
     else if (mob.name === "Ice Floor") assert.match(tag.subtitle[0].str, /ice/i);
     else if (mob.name === "Gift Rain") assert.match(tag.subtitle[0].str, /gifts/i);
+    else if (mob.name === "Gift Factory") assert.match(tag.subtitle[0].str, /orders/i);
     else if (mob.name === "Snow Race") assert.match(tag.subtitle[0].str, /kart/i);
     else if (mob.name === "Hide & Seek") assert.match(tag.subtitle[0].str, /hide|seekers/i);
     else assert.equal(tag.subtitle, undefined);
