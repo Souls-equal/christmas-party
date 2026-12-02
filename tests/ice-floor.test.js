@@ -159,7 +159,7 @@ test("waiting players can reach the ice, but are rescued below ten blocks of the
   w.setPosition("p1", [1087.5, 1212.99, -920.5]); w.advance(50);
   assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
   assert.deepEqual(w.state.velocities.get("p1"), [0, 0, 0]);
-  assert.equal(w.state.gamemodes.get("p1"), "peacefuladventure");
+  assert.equal(w.state.gamemodes.get("p1"), "survivaladventure");
   assert.doesNotMatch(w.text("p1"), /ELIMINATED/);
 });
 
@@ -306,4 +306,45 @@ test("each ice tile keeps the same interval for both stages even across a speed 
   w.advance(1); assert.equal(block(w), "Ice Bricks Slab");
   w.advance(500); assert.equal(block(w), "Ice Bricks Slab");
   w.advance(1); assert.equal(block(w), "Air");
+});
+
+test("Ice Floor uses survival adventure for waiting and active players and restores eliminated spectators", () => {
+  const w = setup(3);
+  for (const id of ["p1", "p2", "p3"]) assert.equal(w.state.gamemodes.get(id), "survivaladventure");
+  play(w);
+  for (const id of ["p1", "p2", "p3"]) assert.equal(w.state.gamemodes.get(id), "survivaladventure");
+  w.setPosition("p1", [1088, 1219, -920]); w.setPosition("p2", [1090, 1219, -920]);
+  click(w, "p1", "p2"); assert.deepEqual(w.state.impulses[0], ["p2", 8, 3, 0]);
+  assert.equal(pvp(w, "p1", "p2"), 0);
+  w.setPosition("p3", [1088, 1152, -920]); w.advance(50);
+  assert.equal(w.state.gamemodes.get("p3"), "spectator");
+  w.setPosition("p2", [1088, 1152, -920]); w.advance(50);
+  for (const id of ["p1", "p2", "p3"]) assert.equal(w.state.gamemodes.get(id), "survivaladventure");
+  w.setVariation("default"); w.callbacks.onPlayerJoin("p3");
+  assert.equal(w.state.gamemodes.get("p3"), "peacefuladventure");
+});
+
+test("a failed or silently rejected survival mode delays the round and is retried", () => {
+  for (const failure of ["failGamemodeFor", "ignoreGamemodeFor", "failGamemodeReadsFor"]) {
+    const w = createWorld(); w.setVariation("ice_floor");
+    w.addPlayer("p1", "p1"); w.callbacks.onPlayerJoin("p1");
+    w.state[failure].add(failure === "failGamemodeReadsFor" ? "p2" : "p2:survivaladventure");
+    w.addPlayer("p2", "p2"); w.callbacks.onPlayerJoin("p2");
+    play(w);
+    assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+    assert.equal(inventory(w, "p1").length, 0);
+    assert.ok(w.state.logs.some(message => message.includes("player gamemode")));
+    w.state[failure].clear(); w.advance(1000);
+    assert.equal(w.state.gamemodes.get("p2"), "survivaladventure");
+    assertStartingPosition(w, "p1"); assert.equal(inventory(w, "p1")[0].item, "Stick");
+  }
+});
+
+test("the start verifies the actual mode again even if it changed during the wait", () => {
+  const w = setup(); build(w); w.state.gamemodes.set("p2", "peacefuladventure");
+  w.state.failGamemodeFor.add("p2:survivaladventure"); w.advance(30_000);
+  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+  w.state.failGamemodeFor.clear(); w.advance(1000);
+  assert.equal(w.state.gamemodes.get("p2"), "survivaladventure");
+  assertStartingPosition(w, "p2");
 });
