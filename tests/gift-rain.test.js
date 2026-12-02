@@ -217,7 +217,7 @@ test("native gift colors, fractional scales and shapes are passed to BloxdBlock 
     const mesh = bodies(w)[0]; assert.ok(mesh);
     assert.equal(mesh.opts.blockName, example.block);
     for (let i = 0; i < 3; i++) assert.ok(Math.abs(mesh.opts.size[i] - example.dimensions[i]) < 1e-10);
-    assert.ok(Math.abs(mesh.pos[1] - (1037 + 20 - 1)) < 1e-9);
+    assert.ok(Math.abs(mesh.pos[1] - (1037 + 20 - 1 - example.dimensions[1] / 2)) < 1e-9);
     w.callbacks.onClose();
   }
 });
@@ -251,7 +251,7 @@ test("a landed rectangular gift is collected across its long axis, not beyond it
   assert.doesNotMatch(w.text("p2"), /COLLECTED/);
 });
 
-test("all resized presents land at floor height without a height-dependent offset", () => {
+test("present mesh positions compensate for height while the logical bottom reaches the floor", () => {
   const examples = [[0, 0, 0], [0, 0.26, 0], [0, 0.51, 0], [0, 0.76, 0],
     [0.9, 0, 0], [0.9, 0.26, 0.26], [0.9, 0.51, 0.51], [0.9, 0.76, 0.76]];
   for (const [bigRoll, sizeRoll, shapeRoll] of examples) {
@@ -260,7 +260,7 @@ test("all resized presents land at floor height without a height-dependent offse
     w.advance(2000);
     const mesh = bodies(w)[0];
     assert.ok(mesh); ticks(w, 22);
-    assert.equal(mesh.pos[1], 1037); // visual pivot assumption still needs in-game verification
+    assert.ok(Math.abs(mesh.pos[1] + mesh.opts.size[1] / 2 - 1037) < 1e-9); // Estimated pivot: verify in Bloxd.
     w.callbacks.onClose();
   }
 });
@@ -338,4 +338,59 @@ test("failed Slowness application does not bypass the collection cooldown", () =
   w.advance(hitAt + 3999 - w.state.now); assert.doesNotMatch(w.text("p1"), /COLLECTED/);
   w.advance(1); assert.match(w.text("p1"), /COLLECTED/);
   assert.ok(w.state.logs.some(line => line.includes("Slowness")));
+});
+
+test("native spectator mode blocks a registered active player from collecting", () => {
+  const w = setup(); start(w); w.advance(2000);
+  const first = bodies(w)[0]; ticks(w, 21);
+  w.setPosition("p1", [first.pos[0], 1037, first.pos[2]]);
+  w.state.gamemodes.set("p1", "spectator"); w.advance(100);
+  assert.ok([...w.state.meshes.values()].includes(first));
+  assert.doesNotMatch(w.text("p1"), /COLLECTED/);
+  assert.equal(giftScore(w, "p1"), 0);
+  w.state.gamemodes.set("p1", "peacefuladventure"); w.advance(100);
+  assert.match(w.text("p1"), /COLLECTED/);
+  assert.ok(![...w.state.meshes.values()].includes(first));
+});
+
+test("late spectators cannot remove a present even if their native spectator mode fails", () => {
+  const w = setup(); start(w); w.state.failGamemodeFor.add("late:spectator"); join(w, "late");
+  w.advance(2000); const first = bodies(w)[0];
+  w.setPosition("late", [first.pos[0], 1037, first.pos[2]]); ticks(w, 21);
+  assert.ok([...w.state.meshes.values()].includes(first));
+  assert.doesNotMatch(w.text("late"), /COLLECTED/); assert.equal(score(w, "late"), 0);
+  w.setPosition("p1", [first.pos[0], 1037, first.pos[2]]); w.advance(100);
+  assert.match(w.text("p1"), /COLLECTED/); assert.doesNotMatch(w.text("late"), /COLLECTED/);
+});
+
+test("failed gamemode reads cannot collect but do not prevent an eligible player from collecting", () => {
+  const w = setup(); start(w); w.advance(2000); const first = bodies(w)[0]; ticks(w, 21);
+  w.setPosition("p1", [first.pos[0], 1037, first.pos[2]]);
+  w.state.failGamemodeReadsFor.add("p1"); w.advance(100);
+  assert.ok([...w.state.meshes.values()].includes(first));
+  assert.doesNotMatch(w.text("p1"), /COLLECTED/);
+  w.setPosition("p2", [first.pos[0], 1037, first.pos[2]]); w.advance(100);
+  assert.match(w.text("p2"), /COLLECTED/); assert.doesNotMatch(w.text("p1"), /COLLECTED/);
+  assert.ok(w.state.logs.some(line => line.includes("read gamemode")));
+});
+
+test("a native spectator cannot be squashed by a falling giant", () => {
+  const w = setup(); start(w); w.state.randomSequence = [0, 0, 0.26, 0, 0.5]; w.advance(2000);
+  const marker = [...w.state.meshes.values()].find(m => m.opts.texture === "Red Glass");
+  w.state.gamemodes.set("p1", "spectator");
+  w.setPosition("p1", [marker.pos[0], 1048, marker.pos[2]]); ticks(w, 7);
+  assert.doesNotMatch(w.text("p1"), /SQUASHED/);
+  assert.ok(!w.state.effects.some(e => e.playerId === "p1" && e.name === "Slowness"));
+});
+
+test("height correction is maintained during the fall without changing the warning floor", () => {
+  const w = setup(); start(w); w.state.randomSequence = [0, 0.76, 0.26, 0, 0.5]; w.advance(2000);
+  const mesh = bodies(w)[0]; const marker = [...w.state.meshes.values()].find(m => m.opts.texture === "Red Glass");
+  const height = mesh.opts.size[1], firstVisual = mesh.pos[1];
+  assert.ok(height > 6);
+  assert.ok(Math.abs(firstVisual + height / 2 - 1054.8) < 1e-9);
+  assert.equal(marker.pos[1], 1037.07);
+  w.advance(100); assert.ok(Math.abs(mesh.pos[1] - (firstVisual - 2.2)) < 1e-9);
+  ticks(w, 10);
+  assert.ok(Math.abs(mesh.pos[1] + height / 2 - 1037) < 1e-9);
 });
