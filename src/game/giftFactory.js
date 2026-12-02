@@ -10,17 +10,13 @@ const CONFIG = {
   items: ["Dirt", "Stone", "Grass Block", "Block of Diamond", "Block of Gold"],
   bin: "Pine Trapdoor", deposit: "Red Concrete", machine: "Red Concrete Slab", submit: "Green Concrete Slab",
   giftItem: "Red Concrete", giftName: "Christmas Gift", carry: 3,
-  orders: [
-    { name: "Garden basics", items: { "Dirt": 3 } },
-    { name: "Builder kit", items: { "Stone": 2, "Grass Block": 1 } },
-    { name: "Shiny order", items: { "Block of Gold": 1, "Block of Diamond": 1 } },
-    { name: "Mixed crate", items: { "Dirt": 1, "Stone": 1, "Block of Gold": 1 } },
-  ],
+  ordersAtOnce: 3, minKinds: 1, maxKinds: 3, minAmount: 1, maxAmount: 3, maxTotal: 5,
+  orderNames: ["Garden basics", "Builder kit", "Shiny order", "Mixed crate", "Corner shop", "Big build", "Odd request", "Stock up", "Last minute", "Elf special"],
 };
-const WAIT = 30_000, MACHINE = 3000, RETRY = 1000, GRACE = 60_000, DEBOUNCE = 300, ALT_GAP = 1500;
+const WAIT = 30_000, MACHINE = 3000, RETRY = 1000, ROUND_MS = 180_000, DEBOUNCE = 300, ALT_GAP = 1500;
 const EFFECT = "Factory Order";
 const players = new Map(), reported = new Set();
-let phase = "waiting", countdown = null, deadline = null, round = null, finishCount = 0, nextHud = 0, nextStart = 0, serial = 0;
+let phase = "waiting", countdown = null, deadline = null, round = null, nextHud = 0, nextStart = 0, serial = 0;
 function inGame() { try { return api.getVariation() === GAME.variation; } catch (_) { return false; } }
 function log(key, error) {
   if (reported.has(key)) return;
@@ -32,29 +28,31 @@ function say(id, heading, message, color = C.ice) { safe("message", () => api.se
 function sound(id, name, rate = 1) { safe("sound " + name, () => api.playSound(id, name, 0.7, rate, { playerIdOrPos: id })); }
 function announce(heading, message, color = C.gold) { for (const id of players.keys()) say(id, heading, message, color); }
 function active() { return [...players].filter(([, p]) => p.role === "active").map(([id]) => id); }
-function reset(p) { p.box = {}; p.machine = null; p.gifts = new Map(); p.done = new Set(); p.points = 0; p.clicks = new Map(); p.altAt = null; }
+function reset(p) { p.box = {}; p.machine = null; p.gifts = new Map(); p.orders = []; p.orderSerial = 0; p.packed = 0; p.points = 0; p.clicks = new Map(); p.altAt = null; }
+function randInt(min, max) { return min + Math.floor(Math.random() * (max - min + 1)); }
+function nextOrder(p) {
+  const pool = CONFIG.items.slice(), items = {};
+  const kinds = Math.min(randInt(CONFIG.minKinds, CONFIG.maxKinds), pool.length, Math.floor(CONFIG.maxTotal / CONFIG.minAmount));
+  let remaining = CONFIG.maxTotal;
+  for (let i = 0; i < kinds; i++) {
+    const name = pool.splice(randInt(0, pool.length - 1), 1)[0];
+    const max = Math.min(CONFIG.maxAmount, remaining - (kinds - i - 1) * CONFIG.minAmount);
+    items[name] = randInt(CONFIG.minAmount, max); remaining -= items[name];
+  }
+  return { id: ++p.orderSerial, name: CONFIG.orderNames[randInt(0, CONFIG.orderNames.length - 1)], items };
+}
+function ensureOrders(p) { while (p.orders.length < CONFIG.ordersAtOnce) p.orders.push(nextOrder(p)); }
 function itemLabel(name) { return ({ "Block of Gold": "Gold Block", "Block of Diamond": "Diamond Block" })[name] || name; }
 function contents(box) { return CONFIG.items.filter(name => box[name] > 0).map(name => itemLabel(name) + " x" + box[name]).join(", ") || "nothing"; }
 function same(a, b) { return CONFIG.items.every(name => (a[name] || 0) === (b[name] || 0)); }
-function orderFor(box, p) {
-  let used = -1;
-  for (let i = 0; i < CONFIG.orders.length; i++) if (same(box, CONFIG.orders[i].items)) {
-    if (!p.done.has(i)) return i;
-    if (used < 0) used = i;
-  }
-  return used;
-}
+function orderFor(box, p) { return p.orders.findIndex(order => same(box, order.items)); }
 function updateEffect(id, p) {
-  const next = CONFIG.orders.findIndex((_, i) => !p.done.has(i));
-  const value = p.role === "active" ? (next < 0 ? "All orders packed!" : "Order " + (next + 1) + ": " + contents(CONFIG.orders[next].items)) : "";
+  const order = p.role === "active" && phase === "playing" ? p.orders[0] : null;
+  const value = order ? "Order: " + contents(order.items) : "";
   if (p.effect === value) return;
   try {
     api.removeEffect(id, EFFECT);
-    if (value) {
-      const order = CONFIG.orders[next];
-      const icon = order ? CONFIG.items.find(name => order.items[name]) : CONFIG.giftItem;
-      api.applyEffect(id, EFFECT, null, { icon, displayName: value });
-    }
+    if (value) api.applyEffect(id, EFFECT, null, { icon: CONFIG.items.find(name => order.items[name]), displayName: value });
     p.effect = value;
   } catch (error) { log("order effect", error); }
 }
@@ -62,10 +60,11 @@ function sidebar(now) {
   for (const [id, p] of players) {
     const panel = title("GIFT FACTORY", "fa-solid fa-gift");
     if (phase === "waiting") panel.push(text(countdown === null ? "Waiting for 2 players" : "Starts in: " + Math.max(0, Math.ceil((countdown - now) / 1000)) + "s", C.gold, true));
-    else if (p.role !== "active") panel.push(text(p.role === "finished" ? "Finished!" : "Spectator", C.mint, true));
+    else if (p.role !== "active") panel.push(text("Spectator", C.mint, true));
     else {
       panel.push(text("Factory points: ", C.muted), text(p.points, C.gold, true), text(p.machine ? "  |  Packing..." : "", C.coral));
-      for (let i = 0; i < CONFIG.orders.length; i++) panel.push(text("\n" + (i + 1) + ". " + contents(CONFIG.orders[i].items) + (p.done.has(i) ? " ✓" : ""), p.done.has(i) ? C.mint : C.snow));
+      panel.push(text("  |  Packed: " + p.packed, C.muted));
+      for (let i = 0; i < p.orders.length; i++) panel.push(text("\n" + (i + 1) + ". " + contents(p.orders[i].items), C.snow));
       panel.push(text("\nBox: " + contents(p.box), C.ice));
     }
     if (phase === "playing" && deadline !== null) panel.push(text("\nTime left: " + Math.max(0, Math.ceil((deadline - now) / 1000)) + "s", C.coral, true));
@@ -94,14 +93,15 @@ function start(now) {
   try { for (const [id] of players) api.clearInventory(id); }
   catch (error) { log("prepare inventory", error); return; }
   round = createRound([...players.keys()]);
-  phase = "playing"; countdown = null; deadline = null; finishCount = 0;
-  for (const [id, p] of players) { reset(p); p.role = "active"; p.anchor = null; say(id, "GO", "Pack all four orders as fast as you can!", C.gold); }
+  phase = "playing"; countdown = null; deadline = now + ROUND_MS;
+  for (const [id, p] of players) { reset(p); ensureOrders(p); p.role = "active"; p.anchor = null; say(id, "GO", "Pack as many orders as you can in 3 minutes!", C.gold); }
   sidebar(now);
 }
-function finish(now, canceled = false) {
+function finish(now) {
   if (phase !== "playing") return;
-  if (canceled) announce("FACTORY CANCELED", "No one completed all orders.", C.coral);
-  else round?.finishRace(players.keys());
+  const scores = new Map();
+  for (const [id, p] of players) if (p.role === "active") scores.set(id, p.points);
+  round?.finishByScores(scores, players.keys());
   round = null; phase = "waiting"; deadline = null;
   for (const [id, p] of players) {
     safe("clear inventory", () => api.clearInventory(id));
@@ -111,6 +111,7 @@ function finish(now, canceled = false) {
 }
 export function join(id) {
   if (!inGame() || players.has(id)) return;
+  if (phase === "playing" && Date.now() >= deadline) finish(Date.now());
   const p = { role: phase === "playing" ? "spectator" : "waiting", anchor: null, effect: "" };
   reset(p); players.set(id, p);
   if (phase === "playing") { round?.attach(id); spectate(id, p); }
@@ -121,14 +122,17 @@ export function join(id) {
 export function leave(id) {
   if (!inGame()) return;
   const p = players.get(id); if (!p) return;
+  // A leave callback can arrive after the deadline but before tick. Score the
+  // round first, while the departing player's identity is still available.
+  if (phase === "playing" && Date.now() >= deadline) finish(Date.now());
   if (phase === "playing") {
-    if (p.role === "active" && (finishCount > 0 || active().length > 1)) round?.eliminate([id]);
+    if (p.role === "active") round?.eliminate([id]);
     round?.detach(id);
   }
   safe("remove effect", () => api.removeEffect(id, EFFECT));
   spectators.leave(id); spectators.forget(id); players.delete(id);
   safe("clear sidebar", () => api.setClientOptionToDefault(id, "RightInfoText"));
-  if (phase === "playing" && active().length === 0) finish(Date.now(), finishCount === 0);
+  if (phase === "playing" && active().length <= 1) finish(Date.now());
   if (phase === "waiting" && players.size < 2) countdown = null;
   sidebar(Date.now());
 }
@@ -198,24 +202,33 @@ function finishMachine(id, p, now) {
     sidebar(now);
   } catch (error) { log("give gift", error); job.at = now + RETRY; say(id, "MACHINE", "Make room for your gift; the machine will retry.", C.coral); }
 }
-function submit(id, p, now) {
-  const h = held(id); if (!h) { say(id, "DELIVERY", "Hold your Christmas Gift.", C.muted); return; }
+function submit(id, p) {
+  const h = held(id); if (!h) { say(id, "DELIVERY", "Hold an item to deposit.", C.muted); return; }
   const token = giftToken(p, h.item);
-  if (!token) { say(id, "DELIVERY", "Hold a gift packed by you this round.", C.coral); return; }
+  // The green slab is a deposit: even non-gifts are consumed, but untrusted
+  // items never receive points. Update the score only after a successful write.
+  if (!token) {
+    if (!removeHeld(id, h, 1)) return;
+    say(id, "DELIVERY", "Item deposited; only your packed gifts can score.", C.muted);
+    return;
+  }
   const box = p.gifts.get(token), index = orderFor(box, p);
-  if (index < 0) { p.points = Math.max(0, p.points - 1); say(id, "WRONG ORDER", "That gift does not match an order. -1 factory point.", C.coral); return; }
   if (!removeHeld(id, h, 1)) return;
-  p.gifts.delete(token); p.done.add(index); p.points += 3;
-  say(id, "ORDER FILLED", CONFIG.orders[index].name + "  +3 factory points", C.mint);
+  p.gifts.delete(token);
+  if (index < 0) {
+    p.points = Math.max(0, p.points - 1);
+    say(id, "WRONG ORDER", "That gift does not match an order. -1 factory point.", C.coral);
+    sound(id, "error"); return;
+  }
+  const filled = p.orders[index];
+  p.points += 3; p.packed++;
+  p.orders[index] = nextOrder(p);
+  say(id, "ORDER FILLED", filled.name + " #" + filled.id + "  +3 factory points", C.mint);
+  say(id, "NEW ORDER", p.orders[index].name + " #" + p.orders[index].id + ": " + contents(p.orders[index].items), C.ice);
   sound(id, "levelup");
-  if (p.done.size === CONFIG.orders.length) {
-    p.role = "finished"; finishCount++; round?.recordFinish(id, now); spectate(id, p);
-    if (deadline === null) {
-      deadline = now + GRACE;
-      const name = safe("name", () => api.getEntityName(id)) || "Player";
-      announce("FIRST FINISH", name + " packed every order! 60 seconds left.");
-    }
-    if (active().length === 0) { finish(now); return; }
+  if (p.packed % 10 === 0) {
+    const name = safe("name", () => api.getEntityName(id)) || "Player";
+    announce("FACTORY MILESTONE", name + " packed " + p.packed + " orders!");
   }
 }
 function blockName(id, x, y, z, block, target) {
@@ -242,6 +255,8 @@ function route(id, x, y, z, block, target, isAlt) {
     if (held) return true;
   }
   if (phase !== "playing" || p.role !== "active") return true;
+  const mode = safe("read gamemode", () => api.getPlayerGamemode(id));
+  if (typeof mode !== "string" || !mode || mode === "spectator") return true;
   const key = name;
   if (p.clicks.has(key) && now - p.clicks.get(key) < DEBOUNCE) return true;
   p.clicks.set(key, now);
@@ -249,7 +264,7 @@ function route(id, x, y, z, block, target, isAlt) {
   else if (name === CONFIG.bin) bin(id, p);
   else if (name === CONFIG.deposit) deposit(id, p);
   else if (name === CONFIG.machine) machine(id, p, now);
-  else if (name === CONFIG.submit) submit(id, p, now);
+  else if (name === CONFIG.submit) submit(id, p);
   sidebar(now);
   return true;
 }
@@ -259,15 +274,16 @@ export function release(id) { const p = players.get(id); if (p) p.altAt = null; 
 export function chat(id, message) {
   if (!inGame() || !players.has(id)) return;
   const p = players.get(id), command = String(message || "").trim().toLowerCase();
+  if (phase === "playing" && Date.now() >= deadline) finish(Date.now());
   if (!["!orders", "!order", "!box", "!points", "!score", "!reset", "!factory", "!help"].includes(command)) return;
   if (command === "!reset") {
     if (phase !== "playing" || p.role !== "active") { say(id, "RESET", "You can reset during your active round.", C.muted); return false; }
-    try { api.clearInventory(id); reset(p); say(id, "RESET", "Your factory progress was reset.", C.ice); }
+    try { api.clearInventory(id); reset(p); ensureOrders(p); say(id, "RESET", "Your factory progress was reset.", C.ice); }
     catch (error) { log("reset inventory", error); say(id, "RESET", "Could not reset your inventory; try again.", C.coral); }
   } else if (command === "!box") say(id, "BOX", contents(p.box), C.ice);
   else if (command === "!points" || command === "!score") say(id, "FACTORY POINTS", String(p.points), C.gold);
   else if (command === "!orders" || command === "!order") {
-    for (let i = 0; i < CONFIG.orders.length; i++) say(id, "ORDER " + (i + 1), CONFIG.orders[i].name + ": " + contents(CONFIG.orders[i].items) + (p.done.has(i) ? " ✓" : ""), p.done.has(i) ? C.mint : C.ice);
+    for (let i = 0; i < p.orders.length; i++) say(id, "ORDER " + (i + 1), p.orders[i].name + " #" + p.orders[i].id + ": " + contents(p.orders[i].items), C.ice);
   } else say(id, "FACTORY", "Collect materials, deposit at Red Concrete, pack at the red slab and deliver at the green slab. Pine Trapdoor discards a stack.", C.gold);
   sidebar(Date.now()); return false;
 }
@@ -275,7 +291,7 @@ export function tick() {
   if (!inGame()) return;
   const now = Date.now();
   for (const [id, p] of players) {
-    if (p.role === "spectator" || p.role === "finished") spectate(id, p);
+    if (p.role === "spectator") spectate(id, p);
     else if (phase === "waiting") spectators.leave(id);
   }
   if (phase === "waiting") { if (countdown !== null && now >= countdown) start(now); }
