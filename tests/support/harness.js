@@ -71,7 +71,7 @@ export function createWorld(existingMobs = new Map()) {
     ignoreGamemodeFor: new Set(),
     velocities: new Map(),
     impulses: [],
-    heldItems: new Map(),
+    heldItems: new Map(), selectedSlots: new Map(), failSlotWritesFor: new Set(), fullInventories: new Set(),
     facing: new Map(),
     failGiveFor: new Set(),
     failRemoveFor: new Set(),
@@ -193,6 +193,7 @@ export function createWorld(existingMobs = new Map()) {
       return [...state.players, ...state.meshes, ...state.mobs].filter(([, p]) => p.pos.every((v, i) => v >= min[i] && v <= max[i])).map(([id]) => id);
     },
     broadcastSound(name, volume, rate, settings) { state.sounds.push({ name, volume, rate, settings }); },
+    playSound(id, name, volume, rate) { state.sounds.push({ id, name, volume, rate }); },
     getOtherEntitySetting(viewer, target, setting) {
       return state.entitySettings.get(viewer + ":" + target + ":" + setting) ?? state.entitySettings.get(target + ":" + setting) ?? {};
     },
@@ -269,6 +270,21 @@ export function createWorld(existingMobs = new Map()) {
       const item = (state.inventories.get(id) || [])[0];
       return item ? { name: item.item, amount: item.amount } : null;
     },
+    getSelectedInventorySlotI(id) { return state.selectedSlots.get(id) ?? 0; },
+    getItemSlot(id, index) {
+      const item = (state.inventories.get(id) || [])[index];
+      return item ? { name: item.item, amount: item.amount, attributes: item.attrs || {} } : null;
+    },
+    setItemSlot(id, index, name, amount, attrs, tellClient) {
+      if (state.failSlotWritesFor.has(id)) throw new Error("slot write failed");
+      const items = state.inventories.get(id) || [];
+      items[index] = name === "Air" ? null : { item: name, amount, attrs };
+      state.inventories.set(id, items);
+    },
+    getInventoryItemAmount(id, name) {
+      return (state.inventories.get(id) || []).reduce((sum, item) => sum + (item?.item === name ? item.amount : 0), 0);
+    },
+    getPlayerTargetInfo(id) { return state.targets?.get(id) || null; },
     getPlayerFacingInfo(id) { return { dir: state.facing.get(id) || [1, 0, 0] }; },
     isAlive(id) { return state.players.get(id)?.alive ?? false; },
     setHealth(id, health) { state.players.get(id).health = health; return true; },
@@ -284,9 +300,19 @@ export function createWorld(existingMobs = new Map()) {
     },
     giveItem(playerId, item, amount, attrs) {
       if (state.failGiveFor.has(playerId)) throw new Error("give item failed");
+      if (state.fullInventories.has(playerId)) return 0;
       state.items.push([playerId, item, amount, attrs]);
       if (!state.inventories.has(playerId)) state.inventories.set(playerId, []);
-      state.inventories.get(playerId).push({ item, amount, attrs });
+      const inventory = state.inventories.get(playerId);
+      if (state.variation === "gift_factory") {
+        const existing = inventory.find(entry => entry && entry.item === item && JSON.stringify(entry.attrs || {}) === JSON.stringify(attrs || {}));
+        if (existing) existing.amount += amount;
+        else {
+          const empty = inventory.findIndex(entry => !entry);
+          if (empty >= 0) inventory[empty] = { item, amount, attrs };
+          else inventory.push({ item, amount, attrs });
+        }
+      } else inventory.push({ item, amount, attrs });
       return amount;
     },
     removeItemName(playerId, itemName, amount) {
@@ -294,7 +320,7 @@ export function createWorld(existingMobs = new Map()) {
       const items = state.inventories.get(playerId) || [];
       for (let i = 0; i < items.length && amount > 0;) {
         const item = items[i];
-        if (item.item !== itemName) { i++; continue; }
+        if (!item || item.item !== itemName) { i++; continue; }
         const removed = Math.min(amount, item.amount);
         item.amount -= removed; amount -= removed;
         if (item.amount <= 0) items.splice(i, 1); else i++;

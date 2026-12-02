@@ -151,7 +151,7 @@ test("NPC interaction, countdown cancellation, cleanup on close and variation is
   const w = setup(); w.advance(10_000); w.removePlayer("p2"); w.advance(30_000);
   assert.equal(w.state.vehicles.size, 0);
   join(w, "p2"); start(w); w.callbacks.onClose(); assert.equal(w.state.vehicles.size, 0);
-  const other = createWorld(); other.setVariation("gift_factory"); join(other, "p1"); join(other, "p2"); other.advance(60_000);
+  const other = createWorld(); other.setVariation("christmas_parkour"); join(other, "p1"); join(other, "p2"); other.advance(60_000);
   assert.equal(other.state.vehicles.size, 0);
   assert.equal(other.callbacks.onPlayerDamagingOtherPlayer("p1", "p2", 20, "Stick", "Body", "db-p1", {}), undefined);
 });

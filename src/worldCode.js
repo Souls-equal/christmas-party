@@ -23,6 +23,7 @@
 
 import * as commands from "./game/commands.js";
 import * as giftRain from "./game/giftRain.js";
+import * as giftFactory from "./game/giftFactory.js";
 import * as hideSeek from "./game/hideSeek.js";
 import * as iceFloor from "./game/iceFloor.js";
 import * as npcs from "./game/npcs.js";
@@ -53,6 +54,7 @@ tick = () => {
   try { podium.tick(); } catch (error) { reportError("tick podium", error); }
   try { npcs.tick(); } catch (error) { reportError("tick NPC", error); }
   try { snowRace.tick(); } catch (error) { reportError("tick Snow Race", error); }
+  try { giftFactory.tick(); } catch (error) { reportError("tick Gift Factory", error); }
   try { giftRain.tick(); } catch (error) { reportError("tick Gift Rain", error); }
   try { iceFloor.tick(); } catch (error) { reportError("tick Ice Floor", error); }
   try { hideSeek.tick(); } catch (error) { reportError("tick Hide & Seek", error); }
@@ -60,6 +62,7 @@ tick = () => {
 };
 
 onClose = () => {
+  try { giftFactory.close(); } catch (error) { reportError("close Gift Factory", error); }
   try { podium.close(); } catch (error) { reportError("close podium", error); }
   try { snowRace.close(); } catch (error) { reportError("close Snow Race", error); }
   try { giftRain.close(); } catch (error) { reportError("close Gift Rain", error); }
@@ -81,6 +84,7 @@ onPlayerJoin = (playerId) => {
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
     portals.arrive(playerId);
     try { snowRace.join(playerId); } catch (error) { reportError("arrival Snow Race", error); }
+    try { giftFactory.join(playerId); } catch (error) { reportError("arrival Gift Factory", error); }
     try { giftRain.join(playerId); } catch (error) { reportError("arrival Gift Rain", error); }
     try { snowballFight.join(playerId); } catch (error) { reportError("arrivée Snowball Fight", error); }
     try { iceFloor.join(playerId); } catch (error) { reportError("arrivée Ice Floor", error); }
@@ -104,6 +108,7 @@ onPlayerLeave = (playerId) => {
     portals.forget(playerId);
     npcs.forget(playerId);
     snowRace.leave(playerId);
+    giftFactory.leave(playerId);
     giftRain.leave(playerId);
     iceFloor.leave(playerId);
     hideSeek.leave(playerId);
@@ -131,6 +136,8 @@ onBlockStandStart = (playerId, x, y, z) => {
 onPlayerClick = (playerId, wasAltClick, x, y, z, block, targetEId) => {
   try { npcs.click(playerId, targetEId); hideSeek.click(playerId, targetEId); }
   catch (error) { reportError("onPlayerClick", error); }
+  try { giftFactory.click(playerId, wasAltClick, x, y, z, block, targetEId); }
+  catch (error) { reportError("Gift Factory click", error); }
   try { iceFloor.click(playerId, targetEId); }
   catch (error) { reportError("Ice Floor click", error); }
 };
@@ -148,7 +155,18 @@ onPlayerBoughtShopItem = (playerId, categoryKey, itemKey, item, userInput) => {
   } catch (error) { reportError("onPlayerBoughtShopItem", error); }
 };
 
+onPlayerClickUp = (playerId) => {
+  try { giftFactory.release(playerId); } catch (error) { reportError("Gift Factory release", error); }
+};
+onPlayerAttemptAltAction = (playerId, x, y, z, block, targetEId) => {
+  try { if (giftFactory.alt(playerId, x, y, z, block, targetEId)) return "preventAction"; }
+  catch (error) { reportError("Gift Factory attempt", error); }
+};
+onPlayerChat = (playerId, message) => {
+  try { return giftFactory.chat(playerId, message); } catch (error) { reportError("Gift Factory chat", error); }
+};
 onPlayerAltAction = (playerId, x, y, z, block, targetEId) => {
+  try { giftFactory.alt(playerId, x, y, z, block, targetEId); } catch (error) { reportError("Gift Factory alt", error); }
   try { npcs.click(playerId, targetEId); }
   catch (error) { reportError("onPlayerAltAction", error); }
 };
@@ -181,6 +199,7 @@ onPlayerDamagingOtherPlayer = (attacker, victim, damage, item, bodyPart, dbId, i
   try {
     if (snowRace.damage() === 0) return 0;
     if (giftRain.damage() === 0) return 0;
+    if (giftFactory.damage() === 0) return 0;
     const iceDamage = iceFloor.damage();
     if (iceDamage === 0) return 0;
     return snowballFight.damage(attacker, victim, damage, item, info);
@@ -200,7 +219,7 @@ onRespawnRequest = (id) => {
   catch (error) { reportError("onRespawnRequest", error); }
 };
 onPlayerDropItem = (id, x, y, z, item) => {
-  try { return iceFloor.drop(id, item) || snowballFight.drop(id, item); }
+  try { return giftFactory.drop(id, item) || iceFloor.drop(id, item) || snowballFight.drop(id, item); }
   catch (error) { reportError("onPlayerDropItem", error); }
 };
 

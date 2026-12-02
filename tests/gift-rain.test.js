@@ -194,7 +194,7 @@ test("countdown cancels on departure, restarts, and late spectators play next ro
 });
 
 test("other variations never spawn presents or alter their damage", () => {
-  const w = createWorld(); w.setVariation("gift_factory"); w.state.giftFloor = true;
+  const w = createWorld(); w.setVariation("christmas_parkour"); w.state.giftFloor = true;
   join(w, "p1"); join(w, "p2"); w.advance(60_000);
   assert.equal(w.state.meshes.size, 0);
   assert.equal(w.callbacks.onPlayerDamagingOtherPlayer("p1", "p2", 10, "Snowball", "Body", "db-p1", {}), undefined);

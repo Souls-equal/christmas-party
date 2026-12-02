@@ -1,8 +1,9 @@
 # Christmas Party
 
 Christmas Party is a Bloxd.io World Code project with a shared spawn, NPC
-mini-game selection, Hide & Seek, Snowball Fight, Ice Floor, Gift Rain, Snow Race, and a leaderboard that
-travels between lobbies with the players.
+mini-game selection, Hide & Seek, Snowball Fight, Ice Floor, Gift Rain, Gift
+Factory, Snow Race, and a leaderboard that travels between lobbies with the
+players.
 
 ## How it works
 
@@ -104,18 +105,18 @@ these APIs.
 | Christmas Parkour | `christmas_parkour` | Not implemented yet |
 | Ice Floor | `ice_floor` | Playable |
 | Gift Rain | `gift_rain` | Playable |
-| Gift Factory | `gift_factory` | Not implemented yet |
+| Gift Factory | `gift_factory` | Prototype; spawn and factory layout pending |
 | Snow Race | `snow_race` | Playable |
 | Hide & Seek | `hide_seek` | Playable |
 
 NPCs are restored after reload and creation is retried when a chunk loads or a
-spawn fails. Their labels describe the five implemented games; the other NPCs
-keep their names without descriptions. Their head and body are aligned and their
+spawn fails. Their labels describe the six implemented games; the Parkour NPC
+keeps its name without a description. Their head and body are aligned and their
 rotation is periodically reapplied toward the spawn while the held disabled AI
 keeps them still. The heading convention and visual result need in-game validation.
 NPC locations and variation names live
-in `src/config.js`. The two games
-marked as not implemented can be entered but have no configured spawn or rules.
+in `src/config.js`. Christmas Parkour can be entered but has no configured spawn or rules. Gift
+Factory has provisional rules but no configured spawn or arena layout.
 `/cp spawn` returns players to the hub. Buying a shop item with the key
 `lobbySpawn` also returns the buyer to the spawn: from other variations it
 syncs the leaderboard and requests `default`; in `default` it teleports them
@@ -184,6 +185,39 @@ blocks were supplied by the owner and are not yet in the available official bloc
 catalogue; their validity, proportions, and assumed bottom mesh anchoring must
 be checked in game. The largest gifts are scaled down without changing their
 point values. No gifts spawn until a round starts.
+
+### Gift Factory (prototype)
+
+Two players start a 30-second countdown. Each player races independently to
+complete the four provisional orders from the supplied example. The first
+finisher starts a 60-second grace period; remaining players are ranked by
+finish time, with non-finishers tied behind them. Same-time finishes tie.
+Placement awards use the shared round scoring system; the example's +3 / -1
+factory points are displayed locally and do not separately add to the global
+score. If nobody finishes there is no race deadline; a race with nobody left
+and no finisher is canceled. Late arrivals spectate until the next round.
+
+The provisional production blocks are Dirt, Stone, Grass Block, Block of
+Diamond, and Block of Gold (maximum three of each in inventory). Red Concrete
+deposits one held material, Pine Trapdoor discards a held stack, Red Concrete
+Slab runs the three-second machine, and Green Concrete Slab submits the held
+Christmas Gift. Block names match throughout this variation, including meta
+variants; decorative copies also trigger the action. The game never places or
+removes terrain. Boxes, machines, gifts, and completed orders are per player;
+materials deposited while a machine runs go into the next box. Wrong gifts are
+retained and cost one factory point, never below zero. `/cp spawn` returns to
+the hub; `!orders`, `!box`, `!points`, `!reset`, and `!factory` are factory-only
+chat commands. Reset clears that player's inventory and race progress.
+
+Factory coordinates and the final block choices are intentionally not set;
+players stay at the engine's arrival point and spectators are confined around
+their own arrival or finish point until a shared anchor is supplied. The code
+clears inventory at round start/end and protects against dropping items. Gift
+identity and its contents are tracked only in server memory for the current
+round: disconnecting or reloading discards that player's in-progress box and
+machine. As with other rounds, unpaid scores may be queued only in the same
+lobby; it is not a durable transaction. Test actual block click callbacks,
+metadata, item handling, spectator mode, effects, sounds, and timing in Bloxd.
 
 ### Snow Race
 

@@ -16,6 +16,7 @@ const descriptions = {
   hide_seek: "Hide from the Seekers or hunt down the Hiders!",
   ice_floor: "Keep moving as the ice breaks. Last player wins!",
   gift_rain: "Catch gifts and dodge giant presents!",
+  gift_factory: "Pack orders and race to finish first!",
   snow_race: "Race your kart around the icy track!",
 };
 const colors = [C.ice, C.mint, C.gold, C.coral, C.bronze, C.ice];
