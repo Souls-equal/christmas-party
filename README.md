@@ -192,7 +192,7 @@ The largest gifts are scaled down without changing their point values. No gifts 
 
 ### Gift Factory
 
-Two players start a 30-second countdown, followed by a three-minute round.
+Two players start a 30-second countdown, followed by a five-minute round.
 Players are assigned in turn to the four supplied arrival, start and spectator
 positions: `[-1967,1005,-1981]`, `[-1989,1005,-1977]`,
 `[-1955,1005,-1959]`, `[-1967,1005,-1948]`. With more than four players the

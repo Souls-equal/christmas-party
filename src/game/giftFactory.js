@@ -32,7 +32,7 @@ const ITEMS = {
 };
 const KINDS = ["box", "ribbon", "toy"], ALL_ITEMS = KINDS.flatMap(kind => CATEGORIES[kind]);
 const PRESENTS = ["Green Present", "Red Present", "Yellow Present", "Blue Present"];
-const SPEED = 4, WAIT = 30_000, MACHINE = 4000, RETRY = 1000, ROUND_MS = 180_000, DEBOUNCE = 300, ALT_GAP = 1500;
+const SPEED = 4, WAIT = 30_000, MACHINE = 4000, RETRY = 1000, ROUND_MS = 300_000, DEBOUNCE = 300, ALT_GAP = 1500;
 // Shared stations for every box/ribbon colour, plus the map's individual toys.
 const SOURCE_POSITIONS = {
   "Pink Ceramic": [-1974,1006,-1995], "Red Ceramic": [-1970,1006,-1995],

@@ -20,6 +20,16 @@ function score(w, id) { return w.playerDb(id, "cp.score") || 0; }
 function panel(w, id) { return visibleText(w.option(id, "RightInfoText")); }
 function meshes(w, name) { return [...w.state.meshes.values()].filter(x => x.type === "BloxdBlock" && (!name || x.opts.blockName === name)); }
 
+test("factory rounds last five minutes after the unchanged countdown", () => {
+  const w = setup(); start(w);
+  assert.match(panel(w, "p1"), /Time left: 300s/);
+  w.advance(180_000); assert.match(panel(w, "p1"), /Time left: 120s/);
+  assert.equal(score(w, "p1"), 0);
+  w.advance(119_999); assert.match(panel(w, "p1"), /Time left: 1s/);
+  w.advance(1); assert.match(panel(w, "p1"), /Starts in: 30s/);
+  assert.deepEqual([score(w, "p1"), score(w, "p2")], [15,15]);
+});
+
 test("the four specified spawns are used on arrival, round start and late spectator arrival", () => {
   const w = setup(4);
   for (let i = 1; i <= 4; i++) { assert.deepEqual(w.state.players.get("p" + i).pos, SPAWNS[i-1]); w.setPosition("p" + i, [0, 0, 0]); }
@@ -73,7 +83,7 @@ test("a delayed tick catches up both paths while no item can score at or past de
   w.advance(INPUT_MS + MACHINE + OUTPUT_MS + 5000);
   assert.equal(meshes(w).length, 0); assert.match(panel(w, "p1"), /Ready to deliver: 1/);
   submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3/);
-  sendAll(w, "p1"); w.state.now += 180_000;
+  sendAll(w, "p1"); w.state.now += 300_000;
   submit(w, "p1", "Red Present", [-1965,1005,-1989], 0);
   assert.deepEqual([score(w, "p1"), score(w, "p2")], [20, 10]);
   assert.equal(meshes(w).length, 0);
@@ -174,7 +184,7 @@ test("mesh cleanup retries on failure and runs on reset, departure, end and clos
   w.state.failMeshDelete = false; w.advance(50); assert.equal(meshes(w).length, 1);
   w.removePlayer("p2"); assert.equal(meshes(w).length, 0);
   send(w, "p1", "Green Planks"); w.callbacks.onClose(); assert.equal(meshes(w).length, 0);
-  send(w, "p1", "Green Planks"); w.advance(180_000); assert.equal(meshes(w).length, 0);
+  send(w, "p1", "Green Planks"); w.advance(300_000); assert.equal(meshes(w).length, 0);
 });
 
 test("source and alt callbacks are deduplicated; target fallback and entity clicks are handled", () => {
@@ -196,7 +206,7 @@ test("native spectators, late players and failed mode reads cannot interact", ()
 });
 
 test("score ranking, ties, departure and late joiners follow shared round rules", () => {
-  const w = setup(4); start(w); const deadline = w.state.now + 180_000; join(w, "late");
+  const w = setup(4); start(w); const deadline = w.state.now + 300_000; join(w, "late");
   sendAll(w, "p1"); sendAll(w, "p2"); waitReady(w); submit(w, "p1"); submit(w, "p2");
   w.advance(deadline - w.state.now);
   assert.deepEqual([score(w, "p1"), score(w, "p2"), score(w, "p3"), score(w, "p4"), score(w, "late")], [35,35,15,15,0]);
@@ -398,7 +408,7 @@ test("arrows clear for native spectators, departure, round end and world close",
     assert.ok(inputArrow(w, "p1"));
     if (ending === "spectator") { w.state.gamemodes.set("p1", "spectator"); w.advance(1000); }
     if (ending === "leave") w.removePlayer("p1");
-    if (ending === "finish") w.advance(180_000);
+    if (ending === "finish") w.advance(300_000);
     if (ending === "close") w.callbacks.onClose();
     assert.equal(inputArrow(w, "p1"), undefined, ending);
     assert.equal(deliveryArrow(w, "p1"), undefined, ending);
@@ -497,7 +507,7 @@ test("material station arrows are removed on spectator mode, reset, departure an
       w.setVariation("default"); w.callbacks.onClose();
     }
     if (ending === "leave") w.removePlayer("p1");
-    if (ending === "finish") w.advance(180_000);
+    if (ending === "finish") w.advance(300_000);
     if (ending === "close") w.callbacks.onClose();
     for (const kind of ["box", "ribbon", "toy"]) assert.equal(sourceArrow(w, "p1", kind), undefined, ending + ": " + kind);
   }
