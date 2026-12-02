@@ -50,11 +50,13 @@ function flushTrash() {
     else log("mesh cleanup", "deletion refused; retrying");
   } catch (error) { log("mesh cleanup", error); }
 }
+// Center and raise conveyor visuals without changing the block click paths.
+function meshPosition(position) { return position.map(value => value + 0.5); }
 function makeMesh(name, size, position) {
   const id = api.attemptCreateMeshEntity("BloxdBlock", { blockName: name, size }, "");
   if (id === null || id === undefined) throw new Error("mesh limit reached or invalid block: " + name);
   discard(id); // Even a failed position must be cleaned up.
-  api.setPosition(id, ...position);
+  api.setPosition(id, ...meshPosition(position));
   trash.delete(id);
   return id;
 }
@@ -200,7 +202,7 @@ function advancePlayer(id, p, now) {
     const piece = p.batch[kind];
     if (!piece || piece.mesh === null) continue;
     if (now >= piece.at + INPUT_MS) { discard(piece.mesh); piece.mesh = null; }
-    else safe("move material", () => api.setPosition(piece.mesh, ...positionAlong(INPUT, now - piece.at)));
+    else safe("move material", () => api.setPosition(piece.mesh, ...meshPosition(positionAlong(INPUT, now - piece.at))));
   }
   if (KINDS.every(kind => p.batch[kind]) && now >= p.outputRetry) {
     const completeAt = Math.max(...KINDS.map(kind => p.batch[kind].at + INPUT_MS)) + MACHINE;
@@ -220,7 +222,7 @@ function advancePlayer(id, p, now) {
   const travelling = [];
   for (const gift of p.transit) {
     if (now >= gift.at + OUTPUT_MS) { discard(gift.mesh); p.ready.push(gift.recipe); changed = true; say(id, "READY", "Your gift is ready to deliver!", C.gold); }
-    else { safe("move gift", () => api.setPosition(gift.mesh, ...positionAlong(OUTPUT, now - gift.at))); travelling.push(gift); }
+    else { safe("move gift", () => api.setPosition(gift.mesh, ...meshPosition(positionAlong(OUTPUT, now - gift.at)))); travelling.push(gift); }
   }
   p.transit = travelling;
   flushTrash();

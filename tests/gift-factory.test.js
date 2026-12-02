@@ -34,19 +34,20 @@ test("the four specified spawns are used on arrival, round start and late specta
 
 test("materials have separate moving meshes along each segment, before the 4-second machine", () => {
   const w = setup(); start(w); send(w, "p1", RECIPE[0]);
-  let m = meshes(w, RECIPE[0])[0]; assert.deepEqual(m.pos, [-1987,1005,-1980]);
-  w.advance(1000); assert.deepEqual(m.pos, [-1987,1005,-1976]);
-  w.advance(2000); assert.deepEqual(m.pos, [-1979,1005,-1976]);
-  w.advance(2750); assert.deepEqual(m.pos, [-1979,1005,-1965]);
-  w.advance(2500); assert.deepEqual(m.pos, [-1989,1005,-1965]);
-  w.advance(1500); assert.deepEqual(m.pos, [-1989,1005,-1959]);
+  let m = meshes(w, RECIPE[0])[0]; assert.deepEqual(m.pos, [-1986.5,1005.5,-1979.5]);
+  w.advance(500); assert.deepEqual(m.pos, [-1986.5,1005.5,-1977.5]);
+  w.advance(500); assert.deepEqual(m.pos, [-1986.5,1005.5,-1975.5]);
+  w.advance(2000); assert.deepEqual(m.pos, [-1978.5,1005.5,-1975.5]);
+  w.advance(2750); assert.deepEqual(m.pos, [-1978.5,1005.5,-1964.5]);
+  w.advance(2500); assert.deepEqual(m.pos, [-1988.5,1005.5,-1964.5]);
+  w.advance(1500); assert.deepEqual(m.pos, [-1988.5,1005.5,-1958.5]);
   w.advance(2499); assert.equal(meshes(w, RECIPE[0]).length, 1);
   w.advance(1); assert.equal(meshes(w, RECIPE[0]).length, 0);
   w.advance(5000); assert.equal(meshes(w, "Green Present").length, 0); // incomplete batch
   send(w, "p1", RECIPE[1]); send(w, "p1", RECIPE[2]);
   assert.equal(meshes(w, RECIPE[1]).length, 1); assert.equal(meshes(w, RECIPE[2]).length, 1);
   w.advance(INPUT_MS + MACHINE - 1); assert.equal(meshes(w, "Green Present").length, 0);
-  w.advance(1); m = meshes(w, "Green Present")[0]; assert.deepEqual(m.pos, [-1966,1005,-1959]);
+  w.advance(1); m = meshes(w, "Green Present")[0]; assert.deepEqual(m.pos, [-1965.5,1005.5,-1958.5]);
 });
 
 test("gift mesh traverses the second conveyor and only then can be delivered", () => {
@@ -54,11 +55,11 @@ test("gift mesh traverses the second conveyor and only then can be delivered", (
   w.advance(INPUT_MS + MACHINE); const m = meshes(w, "Green Present")[0];
   submit(w, "p1", "Red Present", [-1954,1013,-1980]); assert.match(w.text("p1"), /No gift has reached/);
   // Recover elapsed click delay, then check every corner in order.
-  w.advance(1750 - 301); assert.deepEqual(m.pos, [-1959,1005,-1959]);
-  w.advance(2000); assert.deepEqual(m.pos, [-1959,1005,-1967]);
-  w.advance(2000); assert.deepEqual(m.pos, [-1967,1005,-1967]);
-  w.advance(1750); assert.deepEqual(m.pos, [-1967,1005,-1974]);
-  w.advance(2000); assert.deepEqual(m.pos, [-1959,1005,-1974]);
+  w.advance(1750 - 301); assert.deepEqual(m.pos, [-1958.5,1005.5,-1958.5]);
+  w.advance(2000); assert.deepEqual(m.pos, [-1958.5,1005.5,-1966.5]);
+  w.advance(2000); assert.deepEqual(m.pos, [-1966.5,1005.5,-1966.5]);
+  w.advance(1750); assert.deepEqual(m.pos, [-1966.5,1005.5,-1973.5]);
+  w.advance(2000); assert.deepEqual(m.pos, [-1958.5,1005.5,-1973.5]);
   w.advance(1999); assert.equal(meshes(w, "Green Present").length, 1);
   w.advance(1); assert.equal(meshes(w, "Green Present").length, 0);
   assert.match(panel(w, "p1"), /Ready to deliver: 1/);
@@ -163,7 +164,7 @@ test("gift mesh creation failures retry without skipping its journey or losing r
   w.state.failMeshAt = w.state.meshCreateCount + 1; w.advance(INPUT_MS + MACHINE);
   assert.equal(meshes(w).length, 0); assert.match(panel(w, "p1"), /Ready to deliver: 0/);
   w.advance(999); assert.equal(meshes(w).length, 0);
-  w.advance(1); assert.deepEqual(meshes(w, "Green Present")[0].pos, [-1966,1005,-1959]);
+  w.advance(1); assert.deepEqual(meshes(w, "Green Present")[0].pos, [-1965.5,1005.5,-1958.5]);
   w.advance(OUTPUT_MS); submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3/);
 });
 

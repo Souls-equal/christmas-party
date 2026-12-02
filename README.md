@@ -219,8 +219,10 @@ batch can start after the previous gift leaves the machine. Each player can
 have up to 12 finished or travelling gifts awaiting delivery.
 
 Both paths travel at four blocks per second (12.25 seconds for materials,
-11.5 seconds for gifts). The actual time from depositing all three materials
-until a gift reaches delivery is at least 27.75 seconds. Players and meshes
+11.5 seconds for gifts). Material and Present mesh coordinates are offset by
+`[+0.5, +0.5, +0.5]` from the path; the clicked block coordinates are unchanged.
+The actual time from depositing all three materials until a gift reaches
+delivery is at least 27.75 seconds. Players and meshes
 share the visible paths, so meshes may overlap; batches and delivery queues
 remain independent.
 When a gift reaches the end, its mesh disappears and it enters its owner's
@@ -243,8 +245,8 @@ queued only in the same lobby, not durably.
 Verify the block names, exact click coordinates, item availability, mesh model
 pivots/heights, visually overlapping multiplayer paths, timing, spectator mode
 and delivery in Bloxd. In particular the four Present names are supplied by the
-owner but are not in the official block list. The code places each mesh at the
-provided Y coordinate; visual alignment cannot be proven by the test harness.
+owner but are not in the official block list. The mesh offset follows the
+owner's in-game feedback; visual alignment still needs to be rechecked in Bloxd.
 
 ### Snow Race
 
