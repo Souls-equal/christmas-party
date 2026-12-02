@@ -221,7 +221,8 @@ have up to 12 finished or travelling gifts awaiting delivery.
 Both paths travel at four blocks per second (12.25 seconds for materials,
 11.5 seconds for gifts). The actual time from depositing all three materials
 until a gift reaches delivery is at least 27.75 seconds. Players and meshes
-share the visible paths, but batches and delivery queues are independent.
+share the visible paths, so meshes may overlap; batches and delivery queues
+remain independent.
 When a gift reaches the end, its mesh disappears and it enters its owner's
 queue. Click any Green, Red, Yellow or Blue Present block in the inclusive area
 `[-1965,1005,-1989]`–`[-1954,1013,-1980]` to submit the owner's oldest ready
