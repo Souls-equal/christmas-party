@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createWorld, visibleText } from "./support/harness.js";
-import { PRESENTS } from "../src/game/giftModels.js";
 
 const CENTER = [1043.5, 1037, 2037.5];
 function setup(count = 2, random = 0.5) {
@@ -17,19 +16,11 @@ function start(w) {
 }
 function ticks(w, count, dt = 100) { for (let i = 0; i < count; i++) w.advance(dt); }
 function score(w, id) { return w.playerDb(id, "cp.score") || 0; }
-function bodies(w) { return [...w.state.meshes.values()].filter((m) => m.opts.width === 0.645); }
+function bodies(w) { return [...w.state.meshes.values()].filter((m) => m.type === "BloxdBlock"); }
 function giftScore(w, id) {
   const m = visibleText(w.option(id, "RightInfoText")).match(/Gift points: (\d+)/);
   return m ? Number(m[1]) : 0;
 }
-
-test("the seven original six-part models preserve their sizes, colors and rotations", () => {
-  assert.deepEqual(Object.keys(PRESENTS).map(Number).sort((a, b) => a - b), [0.5, 0.75, 0.9, 3, 4, 5, 6]);
-  for (const model of Object.values(PRESENTS)) assert.equal(model.parts.length, 6);
-  assert.deepEqual(PRESENTS[0.5].parts[0], [0, 0.175, 0, 0, 0, 0, 0.43, 0.35, 0.43, [200, 46, 46]]);
-  assert.equal(PRESENTS[5].height, 7);
-  assert.equal(PRESENTS[6].parts[4][5], -20);
-});
 
 test("waits for two players and countdown; late arrivals are spectators and cannot collect", () => {
   const w = setup(1); assert.deepEqual(w.state.players.get("p1").pos, CENTER);
@@ -50,7 +41,8 @@ test("waits for two players and countdown; late arrivals are spectators and cann
 test("small gifts fall, are collected once, and net gift points and placement are both paid", () => {
   const w = setup(); start(w); w.advance(2000);
   const first = bodies(w)[0]; assert.ok(first);
-  assert.equal(first.opts.emissiveColor[1], 125);
+  assert.equal(first.opts.blockName, "Blue Gift");
+  assert.deepEqual(Array.from(first.opts.size), [0.9 * 1.35, 0.9 * 0.8, 0.9]);
   assert.ok((first.pos[0] - CENTER[0]) ** 2 + (first.pos[2] - CENTER[2]) ** 2 < 18 ** 2);
   ticks(w, 21);
   w.setPosition("p1", [first.pos[0], 1037, first.pos[2]]);
@@ -113,9 +105,9 @@ test("unloaded or missing terrain is never overwritten and creates no presents",
 });
 
 test("partial mesh failure and deletion failure are cleaned up and retried", () => {
-  const w = setup(); start(w); w.state.failMeshAt = 3;
+  const w = setup(); start(w); w.state.random = 0; w.state.failMeshAt = 2;
   w.state.failMeshDelete = true; w.advance(2000);
-  assert.equal(w.state.meshes.size, 2);
+  assert.equal(w.state.meshes.size, 1);
   w.state.failMeshDelete = false; w.advance(100);
   assert.equal(w.state.meshes.size, 0);
   w.advance(400); assert.ok(w.state.meshes.size > 0);
@@ -156,12 +148,12 @@ test("a crush deducts only the round gift balance before global scoring", () => 
   assert.equal(score(w, "p2"), net ? 10 : 15);
 });
 
-test("difficulty increases with waves and never exceeds the 98-Box visual budget", () => {
+test("difficulty increases with waves and never exceeds the 28-mesh visual budget", () => {
   const w = setup(2, 0); start(w);
   let peak = 0;
   for (let i = 0; i < 1200; i++) {
     w.advance(100); peak = Math.max(peak, w.state.meshes.size);
-    assert.ok(w.state.meshes.size <= 98);
+    assert.ok(w.state.meshes.size <= 28);
   }
   assert.ok(peak > 0);
   assert.match(w.text("p1"), /LEVEL 3/);
@@ -174,7 +166,7 @@ test("failed positions and failed warning creation do not leave untracked meshes
   assert.equal(w.state.meshes.size, 0);
   w.state.failMeshPosition = false; w.advance(500); assert.ok(w.state.meshes.size > 0);
   w.callbacks.onClose(); assert.equal(w.state.meshes.size, 0);
-  const b = setup(2, 0); start(b); b.state.failMeshAt = 7; b.advance(2000);
+  const b = setup(2, 0); start(b); b.state.failMeshAt = 2; b.advance(2000);
   assert.equal(b.state.meshes.size, 0); // A giant without its warning is never spawned.
 });
 
@@ -203,4 +195,55 @@ test("other variations never spawn presents or alter their damage", () => {
   join(w, "p1"); join(w, "p2"); w.advance(60_000);
   assert.equal(w.state.meshes.size, 0);
   assert.equal(w.callbacks.onPlayerDamagingOtherPlayer("p1", "p2", 10, "Snowball", "Body", "db-p1", {}), undefined);
+});
+
+
+test("native gift colors, fractional scales and shapes are passed to BloxdBlock meshes", () => {
+  const examples = [
+    { color: 0, size: 0, shape: 0, block: "Yellow Gift", dimensions: [0.5, 0.5, 0.5] },
+    { color: 0.26, size: 0.26, shape: 0.26, block: "Red Gift", dimensions: [0.75, 1.0125, 0.75] },
+    { color: 0.51, size: 0.51, shape: 0.51, block: "Blue Gift", dimensions: [1.215, 0.72, 0.9] },
+    { color: 0.76, size: 0.76, shape: 0.76, block: "Green Gift", dimensions: [1, 0.8, 1.35] },
+    { color: 0.76, size: 0.76, shape: 0, block: "Green Gift", dimensions: [1, 1, 1] },
+  ];
+  for (const example of examples) {
+    const w = setup(); start(w);
+    // First roll chooses a small gift, then base size, shape, color and column.
+    w.state.randomSequence = [0.9, example.size, example.shape, example.color, 0.5];
+    w.advance(2000);
+    const mesh = bodies(w)[0]; assert.ok(mesh);
+    assert.equal(mesh.opts.blockName, example.block);
+    for (let i = 0; i < 3; i++) assert.ok(Math.abs(mesh.opts.size[i] - example.dimensions[i]) < 1e-10);
+    assert.ok(Math.abs(mesh.pos[1] - (1037 + 20 - 1 + example.dimensions[1] / 2)) < 1e-9);
+    w.callbacks.onClose();
+  }
+});
+
+test("rectangular giant warning and collision use independent X and Z dimensions", () => {
+  const w = setup(); start(w);
+  // A 3-point giant, stretched along X: 4.05 by 2.4 by 3.
+  w.state.randomSequence = [0, 0, 0.51, 0, 0.5]; w.advance(2000);
+  const marker = [...w.state.meshes.values()].find(m => m.opts.texture === "Red Glass");
+  const mesh = bodies(w)[0];
+  assert.ok(Math.abs(marker.opts.width - 4.05) < 1e-9);
+  assert.equal(marker.opts.depth, 3);
+  assert.ok(Math.abs(mesh.opts.size[0] - marker.opts.width) < 1e-9);
+  w.setPosition("p1", [marker.pos[0] + 1.9, 1048, marker.pos[2]]);
+  w.setPosition("p2", [marker.pos[0], 1048, marker.pos[2] + 1.9]);
+  ticks(w, 5);
+  assert.match(w.text("p1"), /SQUASHED/);
+  assert.doesNotMatch(w.text("p2"), /SQUASHED/);
+});
+
+test("a landed rectangular gift is collected across its long axis, not beyond its narrow axis", () => {
+  const w = setup(); start(w);
+  w.state.randomSequence = [0.9, 0.76, 0.51, 0.26, 0.5]; w.advance(2000);
+  const mesh = bodies(w)[0];
+  w.setPosition("p2", [mesh.pos[0], 1037, mesh.pos[2] + 1.1]);
+  ticks(w, 21);
+  assert.doesNotMatch(w.text("p2"), /COLLECTED/);
+  w.setPosition("p1", [mesh.pos[0] + 1.1, 1037, mesh.pos[2]]);
+  w.advance(100);
+  assert.match(w.text("p1"), /COLLECTED/);
+  assert.doesNotMatch(w.text("p2"), /COLLECTED/);
 });
