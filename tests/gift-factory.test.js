@@ -64,7 +64,7 @@ test("gift mesh traverses the second conveyor and only then can be delivered", (
   w.advance(1); assert.equal(meshes(w, "Green Present").length, 0);
   assert.match(panel(w, "p1"), /Ready to deliver: 1/);
   submit(w, "p1", "Blue Present"); assert.match(panel(w, "p1"), /Factory points: 3.*Packed: 1/);
-  assert.match(w.text("p1"), /NEW ORDER.*#4/);
+  assert.match(w.text("p1"), /NEW ORDER.*#2/);
   submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3.*Packed: 1/);
 });
 
@@ -81,13 +81,13 @@ test("a delayed tick catches up both paths while no item can score at or past de
 
 test("each order requires exactly one box, ribbon and toy from the configured lists", () => {
   const w = setup(); start(w);
-  assert.match(panel(w, "p1"), /Green Planks \/ Green Carpet \/ Pink Ceramic/);
+  assert.match(panel(w, "p1"), /Box: +Green Gift Box.*Ribbon: +Green Ribbon.*Toy: +Pink Toy/s);
   for (let i = 0; i < 5; i++) {
     sendAll(w, "p1"); waitReady(w); submit(w, "p1");
   }
   assert.match(panel(w, "p1"), /Factory points: 15.*Packed: 5/);
-  assert.match(w.text("p1"), /NEW ORDER.*#8/);
-  assert.equal((panel(w, "p1").match(/\n\d\. /g) || []).length, 3);
+  assert.match(w.text("p1"), /NEW ORDER.*#6/);
+  assert.equal((panel(w, "p1").match(/ORDER #/g) || []).length, 1);
   assert.match(panel(w, "p2"), /Factory points: 0.*Packed: 0/);
 });
 
@@ -210,7 +210,7 @@ test("countdown, inventory preparation, reset and other variations remain isolat
   const w = setup(1); w.advance(60_000); join(w, "p2"); w.state.failClearFor.add("p2"); start(w);
   assert.match(panel(w, "p1"), /Starts in/); assert.equal(meshes(w).length, 0);
   w.state.failClearFor.clear(); w.advance(1000); send(w, "p1", "Green Planks");
-  assert.equal(w.callbacks.onPlayerChat("p1", "!box"), false); assert.match(w.text("p1"), /Green Planks/);
+  assert.equal(w.callbacks.onPlayerChat("p1", "!box"), false); assert.match(w.text("p1"), /Green Gift Box/);
   assert.equal(w.callbacks.onPlayerChat("p1", "!reset"), false); assert.equal(meshes(w).length, 0);
   assert.equal(w.callbacks.onPlayerChat("p1", "hello"), undefined);
   const out = createWorld(); out.setVariation("christmas_parkour"); join(out, "p1");
@@ -243,14 +243,15 @@ test("random recipes cover configured materials and always contain exactly one o
   for (let i = 0; i < 25; i++) {
     w.state.random = (i * 0.173) % 1;
     w.callbacks.onPlayerChat("p1", "!reset");
-    const orders = panel(w, "p1").split("\n").filter(line => /^\d\. /.test(line));
-    assert.equal(orders.length, 3);
-    for (const line of orders) {
-      const [box, ribbon, toy] = line.slice(3).split(" / ");
-      assert.ok(["Green Planks","Red Planks","Yellow Planks","Blue Planks"].includes(box));
-      assert.ok(["Green Carpet","Red Carpet","Yellow Carpet","Blue Carpet"].includes(ribbon));
-      assert.ok(["Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Block of Moonstone","Block of Gold","Block of Diamond","Block of Iron","Bowling Alley Floor","Crystal Block","Ice Bricks"].includes(toy));
-    }
+    const rich = w.option("p1", "RightInfoText");
+    const begin = rich.findIndex(x => x.str?.includes("ORDER #"));
+    const end = rich.findIndex(x => x.str?.includes("ON THE BELT"));
+    const names = rich.slice(begin, end).filter(x => x.icon).map(x => x.icon);
+    assert.equal((panel(w, "p1").match(/ORDER #/g) || []).length, 1);
+    assert.equal(names.length, 3);
+    assert.ok(["Green Planks","Red Planks","Yellow Planks","Blue Planks"].includes(names[0]));
+    assert.ok(["Green Carpet","Red Carpet","Yellow Carpet","Blue Carpet"].includes(names[1]));
+    assert.ok(["Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Block of Moonstone","Block of Gold","Block of Diamond","Block of Iron","Bowling Alley Floor","Crystal Block","Ice Bricks"].includes(names[2]));
   }
 });
 
@@ -273,9 +274,63 @@ test("Block of Diamond can be requested, transported as a toy and delivered for 
   const w = setup();
   w.state.randomSequence = [0, 0, 0.55];
   start(w);
-  assert.match(panel(w, "p1"), /1\. Green Planks \/ Green Carpet \/ Block of Diamond/);
+  assert.match(panel(w, "p1"), /ORDER #1.*Box: +Green Gift Box.*Ribbon: +Green Ribbon.*Toy: +Diamond Toy/s);
   sendAll(w, "p1", ["Green Planks", "Green Carpet", "Block of Diamond"]);
   assert.equal(meshes(w, "Block of Diamond").length, 1);
   waitReady(w); submit(w, "p1");
   assert.match(panel(w, "p1"), /Factory points: 3.*Packed: 1/);
+});
+
+test("inventory items have themed names while preserving every original material identity", () => {
+  const w = setup(); start(w);
+  const items = {
+    "Green Planks": "Green Gift Box", "Red Planks": "Red Gift Box", "Yellow Planks": "Yellow Gift Box", "Blue Planks": "Blue Gift Box",
+    "Green Carpet": "Green Ribbon", "Red Carpet": "Red Ribbon", "Yellow Carpet": "Yellow Ribbon", "Blue Carpet": "Blue Ribbon",
+    "Pink Ceramic": "Pink Toy", "Red Ceramic": "Red Toy", "Yellow Ceramic": "Yellow Toy", "Blue Ceramic": "Blue Toy",
+    "Block of Moonstone": "Moonstone Toy", "Block of Gold": "Gold Toy", "Block of Diamond": "Diamond Toy", "Block of Iron": "Iron Toy",
+    "Bowling Alley Floor": "Bowling Toy", "Crystal Block": "Crystal Toy", "Ice Bricks": "Ice Toy",
+  };
+  for (const [raw, display] of Object.entries(items)) {
+    source(w, "p1", raw);
+    assert.equal(slot(w, "p1", raw).attrs.customDisplayName, display);
+  }
+  // Stacked renamed materials still decrement correctly and retain their name.
+  source(w, "p2", "Green Planks"); source(w, "p2", "Green Planks");
+  click(w, "p2", [-1987,1005,-1980], "Belt");
+  assert.equal(slot(w, "p2", "Green Planks").amount, 1);
+  assert.equal(slot(w, "p2", "Green Planks").attrs.customDisplayName, "Green Gift Box");
+  assert.equal(meshes(w, "Green Planks").length, 1);
+});
+
+test("sidebar shows one color-styled order with untinted native icons and tracks deposited materials", () => {
+  const w = setup(); start(w);
+  const rich = w.option("p1", "RightInfoText");
+  for (const [raw, display, color] of [
+    ["Green Planks", "Green Gift Box", "#79E49C"],
+    ["Green Carpet", "Green Ribbon", "#79E49C"],
+    ["Pink Ceramic", "Pink Toy", "#FF9AD2"],
+  ]) {
+    assert.ok(rich.some(x => x.icon === raw && !x.style));
+    assert.ok(rich.some(x => x.str?.trim() === display && x.style?.color === color));
+  }
+  assert.equal((panel(w, "p1").match(/ORDER #/g) || []).length, 1);
+  send(w, "p1", "Green Planks");
+  const updated = w.option("p1", "RightInfoText");
+  assert.equal(updated.filter(x => x.icon === "Green Planks").length, 2); // order + belt
+  assert.match(panel(w, "p1"), /ON THE BELT.*Box: +Green Gift Box/s);
+});
+
+test("only the shown order scores; a new order appears after success and is independent per player", () => {
+  const w = setup(); start(w);
+  const before = w.state.messages.length;
+  w.callbacks.onPlayerChat("p1", "!orders");
+  assert.equal(w.state.messages.slice(before).filter(([id, msg]) => id === "p1" && visibleText(msg).includes("ORDER ")).length, 1);
+  sendAll(w, "p1", ["Red Planks", "Red Carpet", "Pink Ceramic"]); waitReady(w); submit(w, "p1");
+  assert.match(panel(w, "p1"), /Factory points: 0/);
+  assert.match(panel(w, "p1"), /ORDER #1.*Green Gift Box.*Green Ribbon/s);
+  sendAll(w, "p1"); waitReady(w);
+  w.state.randomSequence = [0.26, 0.26, 0.55]; submit(w, "p1");
+  assert.match(panel(w, "p1"), /ORDER #2.*Red Gift Box.*Red Ribbon.*Diamond Toy/s);
+  assert.match(panel(w, "p2"), /ORDER #1.*Green Gift Box.*Green Ribbon.*Pink Toy/s);
+  assert.match(w.text("p1"), /NEW ORDER.*Red Gift Box \/ Red Ribbon \/ Diamond Toy/);
 });

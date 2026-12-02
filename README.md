@@ -198,8 +198,10 @@ positions: `[-1967,1005,-1981]`, `[-1989,1005,-1977]`,
 `[-1955,1005,-1959]`, `[-1967,1005,-1948]`. With more than four players the
 positions repeat. Late arrivals spectate; there is no factory boundary.
 
-Each player has three independent random orders, each requiring exactly one
-box, one ribbon and one toy. Filling one immediately replaces it. Click a
+Each player has one independent random order at a time, requiring exactly one
+box, one ribbon and one toy. Filling it immediately replaces it. The sidebar
+shows the order's themed names in matching colors alongside the actual Bloxd
+block icons; the collected items use the same themed display names. Click a
 material block anywhere in the variation to receive that item (maximum three
 of each in inventory); the names are:
 

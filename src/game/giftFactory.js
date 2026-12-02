@@ -15,10 +15,24 @@ const CATEGORIES = {
   ribbon: ["Green Carpet", "Red Carpet", "Yellow Carpet", "Blue Carpet"],
   toy: ["Pink Ceramic", "Red Ceramic", "Yellow Ceramic", "Blue Ceramic", "Block of Moonstone", "Block of Gold", "Block of Diamond", "Block of Iron", "Bowling Alley Floor", "Crystal Block", "Ice Bricks"],
 };
+// Names shown to players are themed, but gameplay and icons keep the real
+// Bloxd item names. Colors are UI text colors, not tints on the block icons.
+const ITEMS = {
+  "Green Planks": ["Green Gift Box", "#79E49C"], "Red Planks": ["Red Gift Box", "#FF8686"],
+  "Yellow Planks": ["Yellow Gift Box", "#FFD76A"], "Blue Planks": ["Blue Gift Box", "#80C5FF"],
+  "Green Carpet": ["Green Ribbon", "#79E49C"], "Red Carpet": ["Red Ribbon", "#FF8686"],
+  "Yellow Carpet": ["Yellow Ribbon", "#FFD76A"], "Blue Carpet": ["Blue Ribbon", "#80C5FF"],
+  "Pink Ceramic": ["Pink Toy", "#FF9AD2"], "Red Ceramic": ["Red Toy", "#FF8686"],
+  "Yellow Ceramic": ["Yellow Toy", "#FFD76A"], "Blue Ceramic": ["Blue Toy", "#80C5FF"],
+  "Block of Moonstone": ["Moonstone Toy", "#B7E8FF"], "Block of Gold": ["Gold Toy", "#FFD76A"],
+  "Block of Diamond": ["Diamond Toy", "#8BFFF1"], "Block of Iron": ["Iron Toy", "#E1E9F2"],
+  "Bowling Alley Floor": ["Bowling Toy", "#EDC999"], "Crystal Block": ["Crystal Toy", "#D6B3FF"],
+  "Ice Bricks": ["Ice Toy", "#A4EBFF"],
+};
 const KINDS = ["box", "ribbon", "toy"], ALL_ITEMS = KINDS.flatMap(kind => CATEGORIES[kind]);
 const PRESENTS = ["Green Present", "Red Present", "Yellow Present", "Blue Present"];
 const SPEED = 4, WAIT = 30_000, MACHINE = 4000, RETRY = 1000, ROUND_MS = 180_000, DEBOUNCE = 300, ALT_GAP = 1500;
-const MAX_CARRY = 3, MAX_ORDERS = 3, MAX_PENDING = 12, EFFECT = "Factory Order";
+const MAX_CARRY = 3, MAX_ORDERS = 1, MAX_PENDING = 12, EFFECT = "Factory Order";
 const players = new Map(), reported = new Set(), trash = new Set();
 let phase = "waiting", countdown = null, deadline = null, round = null, nextHud = 0, nextStart = 0, spawnSerial = 0;
 function inGame() { try { return api.getVariation() === GAME.variation; } catch (_) { return false; } }
@@ -38,7 +52,14 @@ function teleport(id, p) {
 function randomItem(items) { return items[Math.floor(Math.random() * items.length)]; }
 function nextOrder(p) { return { id: ++p.orderSerial, box: randomItem(CATEGORIES.box), ribbon: randomItem(CATEGORIES.ribbon), toy: randomItem(CATEGORIES.toy) }; }
 function ensureOrders(p) { while (p.orders.length < MAX_ORDERS) p.orders.push(nextOrder(p)); }
-function recipeText(recipe) { return KINDS.map(kind => recipe[kind] || "—").join(" / "); }
+function itemName(name) { return ITEMS[name]?.[0] || name || "—"; }
+function recipeText(recipe) { return KINDS.map(kind => itemName(recipe[kind])).join(" / "); }
+function itemRow(panel, label, name) {
+  panel.push(text("\n" + label + ": ", C.muted));
+  if (!name) { panel.push(text("—", C.muted)); return; }
+  // StyledIcon accepts real Bloxd block names; don't tint the native icon.
+  panel.push({ icon: name }, text("  " + itemName(name), ITEMS[name]?.[1] || C.snow, true));
+}
 function same(a, b) { return KINDS.every(kind => a[kind] === b[kind]); }
 function category(name) { return KINDS.find(kind => CATEGORIES[kind].includes(name)); }
 
@@ -99,8 +120,13 @@ function sidebar(now) {
     else if (p.role !== "active") panel.push(text("Spectator", C.mint, true));
     else {
       panel.push(text("Factory points: ", C.muted), text(p.points, C.gold, true), text("  |  Packed: " + p.packed, C.muted));
-      for (let i = 0; i < p.orders.length; i++) panel.push(text("\n" + (i + 1) + ". " + recipeText(p.orders[i]), C.snow));
-      panel.push(text("\nCurrent: " + recipeText(Object.fromEntries(KINDS.map(kind => [kind, p.batch[kind]?.name]))), C.ice));
+      const order = p.orders[0];
+      if (order) {
+        panel.push(text("\n\nORDER #" + order.id, C.gold, true));
+        itemRow(panel, "Box", order.box); itemRow(panel, "Ribbon", order.ribbon); itemRow(panel, "Toy", order.toy);
+      }
+      panel.push(text("\n\nON THE BELT", C.ice, true));
+      itemRow(panel, "Box", p.batch.box?.name); itemRow(panel, "Ribbon", p.batch.ribbon?.name); itemRow(panel, "Toy", p.batch.toy?.name);
       panel.push(text("\nReady to deliver: " + p.ready.length, C.mint));
     }
     if (phase === "playing") panel.push(text("\nTime left: " + Math.max(0, Math.ceil((deadline - now) / 1000)) + "s", C.coral, true));
@@ -178,8 +204,8 @@ function removeHeld(id, h) {
 function production(id, name) {
   const amount = api.getInventoryItemAmount(id, name);
   if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || amount >= MAX_CARRY) { say(id, "FULL", "You can carry at most 3 of each material.", C.coral); return; }
-  if (api.giveItem(id, name, 1) !== 1) { say(id, "FULL", "Make room in your inventory.", C.coral); return; }
-  say(id, "MATERIAL", "+1 " + name + " (" + (amount + 1) + "/3)", C.mint); sound(id, "pickUp", 1.1);
+  if (api.giveItem(id, name, 1, { customDisplayName: itemName(name) }) !== 1) { say(id, "FULL", "Make room in your inventory.", C.coral); return; }
+  say(id, "MATERIAL", "+1 " + itemName(name) + " (" + (amount + 1) + "/3)", C.mint); sound(id, "pickUp", 1.1);
 }
 function deposit(id, p, now) {
   const h = held(id), kind = h && category(h.item.name);
@@ -191,7 +217,7 @@ function deposit(id, p, now) {
     mesh = makeMesh(h.item.name, 0.5, INPUT[0]);
     if (!removeHeld(id, h)) throw new Error("invalid held item amount");
     p.batch[kind] = { name: h.item.name, mesh, at: now };
-    say(id, "CONVEYOR", h.item.name + " is on its way.", C.mint); sound(id, "chestOpen", 1.1);
+    say(id, "CONVEYOR", itemName(h.item.name) + " is on its way.", C.mint); sound(id, "chestOpen", 1.1);
   } catch (error) { discard(mesh); flushTrash(); log("deposit", error); say(id, "CONVEYOR", "Could not send the material; try again.", C.coral); }
 }
 // Each material has its own journey. The machine begins only after all three
