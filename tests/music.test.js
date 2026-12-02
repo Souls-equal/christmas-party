@@ -7,6 +7,10 @@ const tracks = [
   ["hide_seek", "snowflake-Ethereal-Space"],
   ["ice_floor", "LonePeakMusic-Highway-1"],
   ["snowball_fight", "Tower of Doom"],
+  ["christmas_parkour", "happy"],
+  ["gift_factory", "Heroic-Demise-New"],
+  ["gift_rain", "Awkward Comedy Quirky"],
+  ["snow_race", "Epic2"],
 ];
 const writes = (w, id) => w.state.clientOptions.filter(([pid, key]) => pid === id && key === "music");
 function worldWithPlayer(variation) {
@@ -40,6 +44,16 @@ test("music changes with lobby transitions and is not restarted on repeated chec
   assert.equal(writes(w, "p1").length, 5);
 });
 
+test("new game tracks switch correctly and do not leak to unconfigured variations", () => {
+  const w = worldWithPlayer("default");
+  for (const [variation, track] of tracks.slice(4)) {
+    w.joinInVariation("p1", variation);
+    assert.equal(w.option("p1", "music"), track, variation);
+  }
+  w.joinInVariation("p1", "unconfigured_one");
+  assert.equal(w.option("p1", "music"), null);
+});
+
 test("periodic checks recover changed options and initialise players present at reload", () => {
   const w = worldWithPlayer("hide_seek");
   w.addPlayer("p2", "Bob"); // present in the lobby but no join callback after code reload
@@ -53,13 +67,13 @@ test("periodic checks recover changed options and initialise players present at 
 
 test("unconfigured games clear only inherited managed music, not unrelated tracks", () => {
   const w = worldWithPlayer("default");
-  w.joinInVariation("p1", "gift_rain");
+  w.joinInVariation("p1", "unconfigured_one");
   assert.equal(w.option("p1", "music"), null);
   const n = writes(w, "p1").length;
   w.advance(50); w.advance(10_000);
   assert.equal(writes(w, "p1").length, n);
   w.callbacks.api.setClientOption("p1", "music", "Adigold - Dreamless Sleep");
-  w.joinInVariation("p1", "gift_factory");
+  w.joinInVariation("p1", "unconfigured_two");
   assert.equal(w.option("p1", "music"), "Adigold - Dreamless Sleep");
   w.advance(10_000);
   assert.equal(w.option("p1", "music"), "Adigold - Dreamless Sleep");
@@ -86,7 +100,7 @@ test("failed reads still attempt the desired track; unknown games retry before c
   assert.equal(w.option("p1", "music"), null); // unknown current track is stopped first
   w.advance(50);
   assert.equal(w.option("p1", "music"), "TownTheme");
-  w.joinInVariation("p1", "christmas_parkour");
+  w.joinInVariation("p1", "unconfigured_one");
   assert.equal(w.option("p1", "music"), "TownTheme"); // cannot identify safely yet
   w.advance(50);
   assert.equal(w.state.logs.filter((s) => s.includes("[Music] read")).length, 1);
@@ -104,8 +118,8 @@ test("unknown variations are never mistaken for spawn when the variation API fai
   assert.equal(w.state.logs.filter((s) => s.includes("[Music] variation")).length, 1);
 });
 
-test("all four songs restart after their listed duration, using distinct ticks", () => {
-  const durations = [97_000, 76_000, 147_000, 153_000];
+test("all configured songs restart after their listed duration, using distinct ticks", () => {
+  const durations = [97_000, 76_000, 147_000, 153_000, 181_000, 302_000, 29_000, 143_000];
   for (let i = 0; i < tracks.length; i++) {
     const [where, track] = tracks[i], duration = durations[i];
     const w = worldWithPlayer(where);
@@ -158,7 +172,7 @@ test("leaving or changing variation cancels a pending restart", () => {
   w.advance(50);
   assert.equal(w.option("p1", "music"), "snowflake-Ethereal-Space");
   w.advance(75_950); assert.equal(w.option("p1", "music"), null);
-  w.joinInVariation("p1", "gift_rain"); w.advance(50);
+  w.joinInVariation("p1", "unconfigured_one"); w.advance(50);
   assert.equal(w.option("p1", "music"), null);
   w.advance(200_000); assert.equal(w.option("p1", "music"), null);
 });

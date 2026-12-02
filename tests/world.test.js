@@ -105,7 +105,7 @@ test("chaque clic sur un NPC envoie vers son jeu, après synchronisation", () =>
     assert.equal(world.callbacks.onPlayerDamagingMob("p1", id), "preventDamage");
     world.newLobby();
     world.joinInVariation("p1", MINIGAMES[i].variation);
-    assert.deepEqual(world.state.players.get("p1").pos, MINIGAMES[i].id === "ice_floor" ? [1088, 1223, -920] : (MINIGAMES[i].spawn || [56.5, 140, 82.5]));
+    assert.deepEqual(world.state.players.get("p1").pos, MINIGAMES[i].id === "ice_floor" ? [1088, 1223, -920] : MINIGAMES[i].id === "gift_factory" ? [-1967, 1005, -1981] : (MINIGAMES[i].spawn || [56.5, 140, 82.5]));
     assert.equal(unpackTop(world.lobbyDb("cp.top20"))[0].score, 42);
   }
 });

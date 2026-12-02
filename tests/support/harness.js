@@ -83,7 +83,7 @@ export function createWorld(existingMobs = new Map()) {
     inventories: new Map(),
     clearInventoryCalls: [],
     failClearFor: new Set(),
-    arrows: new Map(),
+    arrows: new Map(), failSetArrowFor: new Set(), failClearArrowFor: new Set(), failInventoryReadsFor: new Set(),
     effects: [],
     failEffectsFor: new Set(),
     removedEffects: [],
@@ -286,6 +286,7 @@ export function createWorld(existingMobs = new Map()) {
       state.inventories.set(id, items);
     },
     getInventoryItemAmount(id, name) {
+      if (state.failInventoryReadsFor.has(id)) throw new Error("inventory read failed");
       return (state.inventories.get(id) || []).reduce((sum, item) => sum + (item?.item === name ? item.amount : 0), 0);
     },
     getPlayerTargetInfo(id) { return state.targets?.get(id) || null; },
@@ -331,9 +332,13 @@ export function createWorld(existingMobs = new Map()) {
       }
     },
     setDirectionArrow(playerId, id, pos, text, showDistance, style) {
+      if (state.failSetArrowFor.has(playerId + ":" + id)) throw new Error("arrow set failed");
       state.arrows.set(playerId + ":" + id, { playerId, id, pos: Array.from(pos), text, showDistance, style });
     },
-    clearDirectionArrow(playerId, id) { state.arrows.delete(playerId + ":" + id); },
+    clearDirectionArrow(playerId, id) {
+      if (state.failClearArrowFor.has(playerId + ":" + id)) throw new Error("arrow clear failed");
+      state.arrows.delete(playerId + ":" + id);
+    },
     getClientOption(playerId, option) {
       if (option === "music" && state.failMusicReadsFor.has(playerId)) throw new Error("music read failed");
       const options = state.clientOptions.filter(([id, key]) => id === playerId && key === option);
