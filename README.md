@@ -167,20 +167,23 @@ no terrain is built or destroyed. Two players start a 30-second countdown and
 a round lasts three minutes, or ends early if at most one active player remains
 after a departure. Late arrivals spectate until the next round.
 
-Native `Yellow Gift`, `Red Gift`, `Blue Gift`, and `Green Gift` BloxdBlock meshes
-fall in waves, with fractional sizes and cubic, tall, or elongated proportions.
+Native `Yellow Present`, `Red Present`, `Blue Present`, and `Green Present`
+BloxdBlock meshes fall in waves, with fractional sizes and cubic, tall, or
+elongated proportions.
 Small gifts are worth one point and giant gifts 3–6 points. A red glass marker
-warns where each giant gift will land. Giants fall faster and squash players they hit, subtracting up to
-three gift points (never below zero) and slowing them for three seconds. The
-previous movement and readable mesh scale settings are restored afterwards.
+warns where each giant gift will land. Giants fall faster and squash players
+they hit, subtracting up to three gift points (never below zero). They apply Slowness for four seconds;
+players cannot collect gifts during that time, and another hit restarts it.
+Readable mesh scale settings are restored afterwards.
 Gifts can be collected after landing, and expire after a progressively shorter
 period. Waves intensify, eventually targeting active players. Gift columns are
 chosen so their footprints fit inside the disk; missing or unloaded ground is
 skipped. The game limits active gifts to 14 (at most 28 meshes including
 warnings), and retries failed mesh deletions. The names of these newly added gift
 blocks were supplied by the owner and are not yet in the available official block
-catalogue; their validity, proportions, and mesh anchoring must be checked in
-game. No gifts spawn until a round starts.
+catalogue; their validity, proportions, and assumed bottom mesh anchoring must
+be checked in game. The largest gifts are scaled down without changing their
+point values. No gifts spawn until a round starts.
 
 ### Snow Race
 

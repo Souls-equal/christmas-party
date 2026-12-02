@@ -84,6 +84,7 @@ export function createWorld(existingMobs = new Map()) {
     failClearFor: new Set(),
     arrows: new Map(),
     effects: [],
+    failEffectsFor: new Set(),
     removedEffects: [],
     clientOptions: [], // [playerId, option, value]
     failMusicReadsFor: new Set(),
@@ -315,7 +316,10 @@ export function createWorld(existingMobs = new Map()) {
       const value = option === "music" ? null : ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, healthRegenAmount: 0.05, horizontalKnockbackMultiplier: 1, verticalKnockbackMultiplier: 1, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
       state.clientOptions.push([playerId, option, value]);
     },
-    applyEffect(playerId, name, duration, opts) { state.effects.push({ playerId, name, duration, opts }); },
+    applyEffect(playerId, name, duration, opts) {
+      if (state.failEffectsFor.has(playerId + ":" + name)) throw new Error("effect failed");
+      state.effects.push({ playerId, name, duration, opts, at: state.now });
+    },
     removeEffect(playerId, name) { state.removedEffects.push([playerId, name]); },
     setClientOption(playerId, option, value) {
       if (option === "music" && state.failMusicWritesFor.has(playerId)) throw new Error("music write failed");

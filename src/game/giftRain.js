@@ -8,8 +8,11 @@ import { C, notice, text, title } from "./ui.js";
 const GAME = minigameById("gift_rain");
 const CENTER = GAME.spawn;
 const RADIUS = 18, WAIT = 30_000, ROUND_MS = 180_000;
-const SMALL = [0.5, 0.75, 0.9, 1], BIG = [3, 4, 5, 6];
-const GIFT_BLOCKS = ["Yellow Gift", "Red Gift", "Blue Gift", "Green Gift"];
+const SMALL = [0.5, 0.75, 0.9, 1];
+// Keep the existing 3–6 point rewards while shrinking the larger models.
+const BIG = [{ size: 3, points: 3 }, { size: 3.75, points: 4 }, { size: 4.25, points: 5 }, { size: 4.75, points: 6 }];
+const SQUASH_MS = 4000;
+const GIFT_BLOCKS = ["Yellow Present", "Red Present", "Blue Present", "Green Present"];
 // Dimensions are independent of color. Each base size can be a cube, a tall
 // parcel, or a parcel stretched horizontally along either axis.
 const SHAPES = [[1, 1, 1], [1, 1.35, 1], [1.35, 0.8, 1], [1, 0.8, 1.35]];
@@ -69,8 +72,6 @@ function unsquash(id, p) {
   if (!p.squash) return true;
   const saved = p.squash;
   let ok = true;
-  try { api.setClientOption(id, "speedMultiplier", saved.speed); }
-  catch (error) { log("restore speed", error); ok = false; }
   if (saved.scaled) {
     try { api.scalePlayerMeshNodes(id, saved.mesh); }
     catch (error) { log("restore mesh", error); ok = false; }
@@ -85,10 +86,11 @@ function unsquash(id, p) {
   return ok;
 }
 function squash(id, p, now) {
-  if (p.squash) { p.squash.until = now + 3000; return; }
-  const speed = safe("read speed", () => api.getClientOption(id, "speedMultiplier"));
+  // The cooldown is authoritative even if applying the visual/effect fails.
+  // Every new hit renews the four-second window and reapplies Slowness.
+  safe("Slowness", () => api.applyEffect(id, "Slowness", SQUASH_MS, { inbuiltLevel: 1 }));
+  if (p.squash) { p.squash.until = now + SQUASH_MS; return; }
   const mesh = safe("read mesh scaling", () => api.getOtherEntitySetting(id, id, "meshScaling"));
-  if (typeof speed !== "number" || !Number.isFinite(speed)) return;
   const viewers = new Map();
   let meshReadable = mesh && typeof mesh === "object" && !Array.isArray(mesh);
   if (meshReadable) for (const viewer of players.keys()) {
@@ -97,9 +99,8 @@ function squash(id, p, now) {
     viewers.set(viewer, value);
   }
   if (!meshReadable) log("read mesh scaling", "unavailable; skipping visual squash to preserve settings");
-  const saved = { speed, mesh, viewers, scaled: false, until: now + 3000 };
+  const saved = { mesh, viewers, scaled: false, until: now + SQUASH_MS };
   p.squash = saved;
-  safe("slow", () => api.setClientOption(id, "speedMultiplier", speed * 0.6));
   // Do not overwrite a custom scaling if it cannot be read for restoration.
   if (meshReadable) {
     const map = {};
@@ -213,7 +214,8 @@ function makeMesh(type, opts, pos) {
 function spawn(now) {
   if (gifts.length >= Math.min(8 + level, 14) || trash.size) return;
   const big = Math.random() < Math.min(0.28 + 0.035 * level, 0.6);
-  const size = pick(big ? BIG : SMALL), shape = pick(SHAPES), blockName = pick(GIFT_BLOCKS);
+  const selected = pick(big ? BIG : SMALL), size = big ? selected.size : selected;
+  const shape = pick(SHAPES), blockName = pick(GIFT_BLOCKS);
   const [width, height, depth] = shape.map((factor) => factor * size);
   let [bx, bz] = column(width, depth);
   if (big && level >= 3 && Math.random() < Math.min(0.35 + 0.05 * (level - 3), 0.75)) {
@@ -225,13 +227,13 @@ function spawn(now) {
   if (floor === null) return;
   const x = bx + 0.5, z = bz + 0.5, restY = floor + 1, y = restY + 20;
   const gift = { mesh: null, marker: null, x, y, z, restY, floor, size, big,
-    width, height, depth, points: big ? size : 1,
+    width, height, depth, points: big ? selected.points : 1,
     speed: (big ? 22 : 10) * (1 + 0.07 * level), restMs: Math.max(9000, 30000 - 1500 * level),
     landedAt: null, crushed: new Set() };
   try {
-    // Assume the BloxdBlock mesh is centred on its position (verify in game);
-    // gift.y tracks the bottom for landing and collision calculations.
-    gift.mesh = makeMesh("BloxdBlock", { blockName, size: [width, height, depth] }, [x, y + height / 2, z]);
+    // The present mesh is treated as bottom-anchored: adding half its height
+    // placed resized models above the floor. Verify the pivot in Bloxd.
+    gift.mesh = makeMesh("BloxdBlock", { blockName, size: [width, height, depth] }, [x, y, z]);
     if (gift.mesh === null) throw new Error("gift mesh unavailable");
     if (big) {
       gift.marker = makeMesh("Box", { width, height: 0.12, depth, texture: "Red Glass" }, [x, restY + 0.07, z]);
@@ -242,7 +244,7 @@ function spawn(now) {
     gifts.push(gift);
   } catch (error) { log("create gift", error); flushTrash(); }
 }
-function move(gift) { api.setPosition(gift.mesh, gift.x, gift.y + gift.height / 2, gift.z); }
+function move(gift) { api.setPosition(gift.mesh, gift.x, gift.y, gift.z); }
 function crush(gift, previousY, now) {
   const rx = gift.width / 2, rz = gift.depth / 2;
   const ids = api.getEntitiesInRect([gift.x - rx, gift.y - 0.1, gift.z - rz], [gift.x + rx, previousY + gift.height, gift.z + rz]);
@@ -252,16 +254,16 @@ function crush(gift, previousY, now) {
     gift.crushed.add(id);
     const lost = Math.min(3, p.score); p.score -= lost;
     squash(id, p, now);
-    say(id, notice("fa-solid fa-gift", "SQUASHED", "You lost " + lost + " gift points!", C.coral));
+    say(id, notice("fa-solid fa-gift", "SQUASHED", "You lost " + lost + " gift points! No collecting for 4s.", C.coral));
     sound("gravel1", 0.7, [gift.x, gift.y, gift.z]);
   }
 }
-function collect(gift) {
+function collect(gift, now) {
   const rx = gift.width / 2 + 0.55, rz = gift.depth / 2 + 0.55;
   const ids = api.getEntitiesInRect([gift.x - rx, gift.y - 0.6, gift.z - rz], [gift.x + rx, gift.y + gift.height + 0.2, gift.z + rz]);
   for (const id of ids) {
     const p = players.get(id);
-    if (!p || p.role !== "active") continue;
+    if (!p || p.role !== "active" || (p.squash && now < p.squash.until)) continue;
     p.score += gift.points; total += gift.points;
     say(id, notice("fa-solid fa-gift", "COLLECTED", "+" + gift.points + " gift points!", C.mint));
     sound("pickUp", 1.25, [gift.x, gift.y, gift.z]);
@@ -312,11 +314,20 @@ export function tick() {
             sound("cloth1", gift.big ? 0.6 : 1, [gift.x, gift.y, gift.z]);
           }
         }
-        if (gift.landedAt !== null && (now - gift.landedAt >= gift.restMs || collect(gift))) {
+      } catch (error) {
+        log("advance gift", error); removeGift(gift); gifts.splice(i, 1);
+      }
+    }
+    // Resolve every falling giant before collection, so a hit in this tick
+    // blocks pickup regardless of gift array order.
+    for (let i = gifts.length - 1; i >= 0; i--) {
+      const gift = gifts[i];
+      try {
+        if (gift.landedAt !== null && (now - gift.landedAt >= gift.restMs || collect(gift, now))) {
           removeGift(gift); gifts.splice(i, 1);
         }
       } catch (error) {
-        log("advance gift", error); removeGift(gift); gifts.splice(i, 1);
+        log("collect gift", error); removeGift(gift); gifts.splice(i, 1);
       }
     }
     flushTrash();
