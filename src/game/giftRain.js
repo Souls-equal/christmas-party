@@ -3,13 +3,16 @@ import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
 import { createRound } from "./roundResults.js";
 import * as spectators from "./spectator.js";
-import { PRESENTS } from "./giftModels.js";
 import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("gift_rain");
 const CENTER = GAME.spawn;
 const RADIUS = 18, WAIT = 30_000, ROUND_MS = 180_000;
-const SMALL = [0.5, 0.75, 0.9], BIG = [3, 4, 5, 6];
+const SMALL = [0.5, 0.75, 0.9, 1], BIG = [3, 4, 5, 6];
+const GIFT_BLOCKS = ["Yellow Gift", "Red Gift", "Blue Gift", "Green Gift"];
+// Dimensions are independent of color. Each base size can be a cube, a tall
+// parcel, or a parcel stretched horizontally along either axis.
+const SHAPES = [[1, 1, 1], [1, 1.35, 1], [1.35, 0.8, 1], [1, 0.8, 1.35]];
 const NODES = ["TorsoNode", "HeadMesh", "ArmRightMesh", "ArmLeftMesh", "LegLeftMesh", "LegRightMesh"];
 const players = new Map(), trash = new Set(), reported = new Set();
 let phase = "waiting", countdown = null, round = null, endsAt = 0;
@@ -54,9 +57,9 @@ function flushTrash() {
   }
 }
 function removeGift(gift) {
-  for (const part of gift.parts) cleanupId(part.id);
+  cleanupId(gift.mesh);
   cleanupId(gift.marker);
-  gift.parts = []; gift.marker = null;
+  gift.mesh = null; gift.marker = null;
 }
 function clearGifts() {
   for (const gift of gifts) removeGift(gift);
@@ -176,9 +179,9 @@ export function close() {
   for (const [id, p] of players) unsquash(id, p);
 }
 function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
-// Pick a block-centred column whose whole square footprint fits inside the circle.
-function column(size) {
-  const radius = RADIUS - size * Math.SQRT2 / 2;
+// Pick a block-centred column whose entire rectangular footprint fits inside the circle.
+function column(width, depth) {
+  const radius = RADIUS - Math.hypot(width, depth) / 2;
   const columns = [];
   for (let x = Math.floor(CENTER[0] - radius); x <= Math.floor(CENTER[0] + radius); x++) {
     for (let z = Math.floor(CENTER[2] - radius); z <= Math.floor(CENTER[2] + radius); z++) {
@@ -187,8 +190,8 @@ function column(size) {
   }
   return pick(columns);
 }
-function validColumn(x, z, size) {
-  const radius = RADIUS - size * Math.SQRT2 / 2;
+function validColumn(x, z, width, depth) {
+  const radius = RADIUS - Math.hypot(width, depth) / 2;
   return (x + 0.5 - CENTER[0]) ** 2 + (z + 0.5 - CENTER[2]) ** 2 <= radius ** 2;
 }
 function ground(x, z) {
@@ -199,52 +202,50 @@ function ground(x, z) {
   }
   return null;
 }
-function makePart(opts, pos, rotation) {
-  const id = api.attemptCreateMeshEntity("Box", opts, "");
+function makeMesh(type, opts, pos) {
+  const id = api.attemptCreateMeshEntity(type, opts, "");
   if (id === null || id === undefined) return null;
   // Queue immediately: even a failed placement must not leak a mesh.
   trash.add(id);
   api.setPosition(id, ...pos);
-  if (rotation && rotation.some((n) => n !== 0)) api.setEntityRotation(id, ...rotation);
   return id;
 }
 function spawn(now) {
   if (gifts.length >= Math.min(8 + level, 14) || trash.size) return;
   const big = Math.random() < Math.min(0.28 + 0.035 * level, 0.6);
-  const size = pick(big ? BIG : SMALL), model = PRESENTS[size];
-  let [bx, bz] = column(model.footprint);
+  const size = pick(big ? BIG : SMALL), shape = pick(SHAPES), blockName = pick(GIFT_BLOCKS);
+  const [width, height, depth] = shape.map((factor) => factor * size);
+  let [bx, bz] = column(width, depth);
   if (big && level >= 3 && Math.random() < Math.min(0.35 + 0.05 * (level - 3), 0.75)) {
     const candidates = active().map((id) => safe("target position", () => api.getPosition(id))).filter((pos) =>
-      Array.isArray(pos) && pos.slice(0, 3).every(Number.isFinite) && validColumn(Math.floor(pos[0]), Math.floor(pos[2]), model.footprint));
+      Array.isArray(pos) && pos.slice(0, 3).every(Number.isFinite) && validColumn(Math.floor(pos[0]), Math.floor(pos[2]), width, depth));
     if (candidates.length) { const pos = pick(candidates); bx = Math.floor(pos[0]); bz = Math.floor(pos[2]); }
   }
   const floor = ground(bx, bz);
   if (floor === null) return;
   const x = bx + 0.5, z = bz + 0.5, restY = floor + 1, y = restY + 20;
-  const made = [], gift = { parts: made, marker: null, x, y, z, restY, floor, size, big,
-    height: model.height, footprint: model.footprint, points: big ? size : 1,
+  const gift = { mesh: null, marker: null, x, y, z, restY, floor, size, big,
+    width, height, depth, points: big ? size : 1,
     speed: (big ? 22 : 10) * (1 + 0.07 * level), restMs: Math.max(9000, 30000 - 1500 * level),
     landedAt: null, crushed: new Set() };
   try {
-    for (const p of model.parts) {
-      const id = makePart({ width: p[6], height: p[7], depth: p[8], diffuseColor: [0, 0, 0], emissiveColor: p[9] },
-        [x + p[0], y + p[1], z + p[2]], [p[3], p[4], p[5]]);
-      if (id === null) throw new Error("mesh limit reached");
-      made.push({ id, p });
-    }
+    // Assume the BloxdBlock mesh is centred on its position (verify in game);
+    // gift.y tracks the bottom for landing and collision calculations.
+    gift.mesh = makeMesh("BloxdBlock", { blockName, size: [width, height, depth] }, [x, y + height / 2, z]);
+    if (gift.mesh === null) throw new Error("gift mesh unavailable");
     if (big) {
-      gift.marker = makePart({ width: model.footprint, height: 0.12, depth: model.footprint, texture: "Red Glass" }, [x, restY + 0.07, z]);
+      gift.marker = makeMesh("Box", { width, height: 0.12, depth, texture: "Red Glass" }, [x, restY + 0.07, z]);
       if (gift.marker === null) throw new Error("warning marker unavailable");
     }
-    for (const part of made) trash.delete(part.id);
+    trash.delete(gift.mesh);
     if (gift.marker !== null) trash.delete(gift.marker);
     gifts.push(gift);
   } catch (error) { log("create gift", error); flushTrash(); }
 }
-function move(gift) { for (const part of gift.parts) api.setPosition(part.id, gift.x + part.p[0], gift.y + part.p[1], gift.z + part.p[2]); }
+function move(gift) { api.setPosition(gift.mesh, gift.x, gift.y + gift.height / 2, gift.z); }
 function crush(gift, previousY, now) {
-  const r = gift.footprint / 2;
-  const ids = api.getEntitiesInRect([gift.x - r, gift.y - 0.1, gift.z - r], [gift.x + r, previousY + gift.height, gift.z + r]);
+  const rx = gift.width / 2, rz = gift.depth / 2;
+  const ids = api.getEntitiesInRect([gift.x - rx, gift.y - 0.1, gift.z - rz], [gift.x + rx, previousY + gift.height, gift.z + rz]);
   for (const id of ids) {
     const p = players.get(id);
     if (!p || p.role !== "active" || gift.crushed.has(id)) continue;
@@ -256,8 +257,8 @@ function crush(gift, previousY, now) {
   }
 }
 function collect(gift) {
-  const r = gift.footprint / 2 + 0.55;
-  const ids = api.getEntitiesInRect([gift.x - r, gift.y - 0.6, gift.z - r], [gift.x + r, gift.y + gift.height + 0.2, gift.z + r]);
+  const rx = gift.width / 2 + 0.55, rz = gift.depth / 2 + 0.55;
+  const ids = api.getEntitiesInRect([gift.x - rx, gift.y - 0.6, gift.z - rz], [gift.x + rx, gift.y + gift.height + 0.2, gift.z + rz]);
   for (const id of ids) {
     const p = players.get(id);
     if (!p || p.role !== "active") continue;

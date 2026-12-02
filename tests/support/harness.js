@@ -332,7 +332,7 @@ export function createWorld(existingMobs = new Map()) {
 
   class FakeDate extends Date { static now() { return state.now; } }
   const fakeMath = Object.create(Math);
-  fakeMath.random = () => state.random;
+  fakeMath.random = () => state.randomSequence?.length ? state.randomSequence.shift() : state.random;
   const sandbox = { api, console, Date: FakeDate, Math: fakeMath };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(BUNDLE, "utf8"), sandbox, { filename: "worldCode.js" });
