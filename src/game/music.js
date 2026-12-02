@@ -8,6 +8,10 @@ const TRACKS = new Map([
   ["hide_seek", { name: "snowflake-Ethereal-Space", duration: 76_000 }],
   ["ice_floor", { name: "LonePeakMusic-Highway-1", duration: 147_000 }],
   ["snowball_fight", { name: "Tower of Doom", duration: 153_000 }],
+  ["christmas_parkour", { name: "happy", duration: 181_000 }],
+  ["gift_factory", { name: "Heroic-Demise-New", duration: 302_000 }],
+  ["gift_rain", { name: "Awkward Comedy Quirky", duration: 29_000 }],
+  ["snow_race", { name: "Epic2", duration: 143_000 }],
 ]);
 const MANAGED_TRACKS = new Set([...TRACKS.values()].map((track) => track.name));
 const CHECK_MS = 5_000;

@@ -51,11 +51,14 @@ entities by scanning arbitrary locations.
 ## Music
 
 The lobby uses `TownTheme`; Hide & Seek uses `snowflake-Ethereal-Space`,
-Ice Floor (Spleef) uses `LonePeakMusic-Highway-1`, and Snowball Fight uses
-`Tower of Doom`. As in Dungeon Break, the `music` client option is checked
-every five seconds. Unlike that check alone, this implementation also stops
-and restarts each player's song after its documented duration (97, 76, 147 and
-153 seconds respectively), on separate ticks, to request a loop. The durations
+Ice Floor (Spleef) uses `LonePeakMusic-Highway-1`, Snowball Fight uses
+`Tower of Doom`, Christmas Parkour uses `happy`, Gift Factory uses
+`Heroic-Demise-New`, Gift Rain uses `Awkward Comedy Quirky`, and Snow Race uses
+`Epic2`. Christmas Parkour's music is configured in advance for its variation.
+As in Dungeon Break, the `music` client option is checked every five seconds.
+Unlike that check alone, this implementation also stops and restarts each
+player's song after its documented duration (97, 76, 147, 153, 181, 302, 29
+and 143 seconds respectively), on separate ticks, to request a loop. The durations
 in the official catalogue are rounded; exact timing, audible gaps and playback
 still need verification in Bloxd. On arrival in an unconfigured variation, a
 managed track is reset to that variation's default while unrelated music is
