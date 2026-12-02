@@ -41,7 +41,7 @@ test("waits for two players and countdown; late arrivals are spectators and cann
 test("small gifts fall, are collected once, and net gift points and placement are both paid", () => {
   const w = setup(); start(w); w.advance(2000);
   const first = bodies(w)[0]; assert.ok(first);
-  assert.equal(first.opts.blockName, "Blue Gift");
+  assert.equal(first.opts.blockName, "Blue Present");
   assert.deepEqual(Array.from(first.opts.size), [0.9 * 1.35, 0.9 * 0.8, 0.9]);
   assert.ok((first.pos[0] - CENTER[0]) ** 2 + (first.pos[2] - CENTER[2]) ** 2 < 18 ** 2);
   ticks(w, 21);
@@ -73,7 +73,7 @@ test("equal scores share placement points; an early departure is paid once and r
   assert.deepEqual([score(w, "p1"), score(w, "p2"), score(w, "p3")], [25, 25, 10 + earned]);
 });
 
-test("giant presents warn, sweep through players, squash once and restore prior speed and mesh scale", () => {
+test("giant presents warn, squash once, apply Slowness and restore mesh scale", () => {
   const w = setup(); start(w);
   const previous = { HeadMesh: [2, 2, 2] };
   w.callbacks.api.setClientOption("p1", "speedMultiplier", 1.5);
@@ -85,12 +85,15 @@ test("giant presents warn, sweep through players, squash once and restore prior 
   assert.ok(marker); assert.equal(marker.opts.width, 3);
   w.setPosition("p1", [marker.pos[0], 1048, marker.pos[2]]);
   ticks(w, 5);
-  assert.ok(Math.abs(w.option("p1", "speedMultiplier") - 0.9) < 1e-9);
+  assert.equal(w.option("p1", "speedMultiplier"), 1.5);
+  assert.equal(w.state.effects.filter(e => e.playerId === "p1" && e.name === "Slowness").length, 1);
+  const effect = w.state.effects.find(e => e.playerId === "p1" && e.name === "Slowness");
+  assert.equal(effect.duration, 4000); assert.equal(effect.opts.inbuiltLevel, 1);
   assert.deepEqual(Array.from(w.state.entitySettings.get("p1:meshScaling").TorsoNode), [1.15, 0.25, 1.15]);
   assert.match(w.text("p1"), /lost 0 gift points/);
   const crushedMessages = (w.text("p1").match(/SQUASHED/g) || []).length;
   ticks(w, 1); assert.equal((w.text("p1").match(/SQUASHED/g) || []).length, crushedMessages);
-  w.setPosition("p1", [1043.5, 1037, 2060]); w.advance(3000);
+  w.setPosition("p1", [1043.5, 1037, 2060]); w.advance(4000);
   assert.equal(w.option("p1", "speedMultiplier"), 1.5);
   assert.equal(w.state.entitySettings.get("p1:meshScaling"), previous);
   assert.equal(w.state.entitySettings.get("p2:p1:meshScaling"), viewerScale);
@@ -200,11 +203,11 @@ test("other variations never spawn presents or alter their damage", () => {
 
 test("native gift colors, fractional scales and shapes are passed to BloxdBlock meshes", () => {
   const examples = [
-    { color: 0, size: 0, shape: 0, block: "Yellow Gift", dimensions: [0.5, 0.5, 0.5] },
-    { color: 0.26, size: 0.26, shape: 0.26, block: "Red Gift", dimensions: [0.75, 1.0125, 0.75] },
-    { color: 0.51, size: 0.51, shape: 0.51, block: "Blue Gift", dimensions: [1.215, 0.72, 0.9] },
-    { color: 0.76, size: 0.76, shape: 0.76, block: "Green Gift", dimensions: [1, 0.8, 1.35] },
-    { color: 0.76, size: 0.76, shape: 0, block: "Green Gift", dimensions: [1, 1, 1] },
+    { color: 0, size: 0, shape: 0, block: "Yellow Present", dimensions: [0.5, 0.5, 0.5] },
+    { color: 0.26, size: 0.26, shape: 0.26, block: "Red Present", dimensions: [0.75, 1.0125, 0.75] },
+    { color: 0.51, size: 0.51, shape: 0.51, block: "Blue Present", dimensions: [1.215, 0.72, 0.9] },
+    { color: 0.76, size: 0.76, shape: 0.76, block: "Green Present", dimensions: [1, 0.8, 1.35] },
+    { color: 0.76, size: 0.76, shape: 0, block: "Green Present", dimensions: [1, 1, 1] },
   ];
   for (const example of examples) {
     const w = setup(); start(w);
@@ -214,7 +217,7 @@ test("native gift colors, fractional scales and shapes are passed to BloxdBlock 
     const mesh = bodies(w)[0]; assert.ok(mesh);
     assert.equal(mesh.opts.blockName, example.block);
     for (let i = 0; i < 3; i++) assert.ok(Math.abs(mesh.opts.size[i] - example.dimensions[i]) < 1e-10);
-    assert.ok(Math.abs(mesh.pos[1] - (1037 + 20 - 1 + example.dimensions[1] / 2)) < 1e-9);
+    assert.ok(Math.abs(mesh.pos[1] - (1037 + 20 - 1)) < 1e-9);
     w.callbacks.onClose();
   }
 });
@@ -246,4 +249,93 @@ test("a landed rectangular gift is collected across its long axis, not beyond it
   w.advance(100);
   assert.match(w.text("p1"), /COLLECTED/);
   assert.doesNotMatch(w.text("p2"), /COLLECTED/);
+});
+
+test("all resized presents land at floor height without a height-dependent offset", () => {
+  const examples = [[0, 0, 0], [0, 0.26, 0], [0, 0.51, 0], [0, 0.76, 0],
+    [0.9, 0, 0], [0.9, 0.26, 0.26], [0.9, 0.51, 0.51], [0.9, 0.76, 0.76]];
+  for (const [bigRoll, sizeRoll, shapeRoll] of examples) {
+    const w = setup(); start(w);
+    w.state.randomSequence = [bigRoll, sizeRoll, shapeRoll, 0, 0.5];
+    w.advance(2000);
+    const mesh = bodies(w)[0];
+    assert.ok(mesh); ticks(w, 22);
+    assert.equal(mesh.pos[1], 1037); // visual pivot assumption still needs in-game verification
+    w.callbacks.onClose();
+  }
+});
+
+test("larger giant sizes are reduced but still award the original 3 to 6 points", () => {
+  for (const [roll, width, points] of [[0, 3, 3], [0.26, 3.75, 4], [0.51, 4.25, 5], [0.76, 4.75, 6]]) {
+    const w = setup(); start(w);
+    w.state.randomSequence = [0, roll, 0, 0, 0.5]; w.advance(2000);
+    const mesh = bodies(w)[0]; assert.equal(mesh.opts.size[0], width);
+    ticks(w, 10);
+    w.setPosition("p1", [mesh.pos[0], 1037, mesh.pos[2]]); w.advance(500);
+    assert.match(w.text("p1"), new RegExp(`\\+${points} gift points`));
+    w.callbacks.onClose();
+  }
+});
+
+function crushedByFirstGiant(w) {
+  start(w); w.state.randomSequence = [0, 0, 0, 0, 0.5]; w.advance(2000);
+  const giant = bodies(w)[0];
+  w.state.random = 0.9;
+  w.setPosition("p1", [giant.pos[0], 1048, giant.pos[2]]);
+  for (let i = 0; i < 10 && !w.state.effects.some(e => e.playerId === "p1" && e.name === "Slowness"); i++) w.advance(100);
+  const effect = w.state.effects.find(e => e.playerId === "p1" && e.name === "Slowness");
+  assert.ok(effect);
+  return { giant, effect };
+}
+
+test("crushed player cannot collect until exactly four seconds after impact", () => {
+  const w = setup();
+  const { giant, effect } = crushedByFirstGiant(w);
+  w.setPosition("p1", [giant.pos[0], 1037, giant.pos[2]]);
+  ticks(w, 10);
+  assert.doesNotMatch(w.text("p1"), /COLLECTED/);
+  assert.ok([...w.state.meshes.values()].includes(giant));
+  w.advance(effect.at + 3999 - w.state.now);
+  assert.doesNotMatch(w.text("p1"), /COLLECTED/);
+  w.advance(1);
+  assert.match(w.text("p1"), /\+3 gift points/);
+});
+
+test("another eligible player can collect while a crushed player cannot", () => {
+  const w = setup(); const { giant } = crushedByFirstGiant(w);
+  w.setPosition("p1", [giant.pos[0], 1037, giant.pos[2]]); ticks(w, 10);
+  assert.doesNotMatch(w.text("p1"), /COLLECTED/);
+  w.setPosition("p2", [giant.pos[0], 1037, giant.pos[2]]); w.advance(100);
+  assert.match(w.text("p2"), /\+3 gift points/);
+  assert.doesNotMatch(w.text("p1"), /COLLECTED/);
+});
+
+test("a second giant renews Slowness and collection lockout", () => {
+  const w = setup(); const { giant, effect } = crushedByFirstGiant(w);
+  w.state.randomSequence = [0, 0, 0, 0, 0.5];
+  // The next queued giant spawns at the same column.
+  w.setPosition("p1", [giant.pos[0], 1048, giant.pos[2]]);
+  for (let i = 0; i < 20 && w.state.effects.filter(e => e.playerId === "p1" && e.name === "Slowness").length < 2; i++) w.advance(100);
+  const hits = w.state.effects.filter(e => e.playerId === "p1" && e.name === "Slowness");
+  assert.equal(hits.length, 2); assert.ok(hits[1].at > effect.at);
+  w.setPosition("p1", [giant.pos[0], 1037, giant.pos[2]]);
+  w.advance(effect.at + 4000 - w.state.now);
+  assert.doesNotMatch(w.text("p1"), /COLLECTED/);
+  w.advance(hits[1].at + 4000 - w.state.now);
+  assert.match(w.text("p1"), /COLLECTED/);
+});
+
+test("failed Slowness application does not bypass the collection cooldown", () => {
+  const w = setup(); start(w);
+  w.state.failEffectsFor.add("p1:Slowness");
+  w.state.randomSequence = [0, 0, 0, 0, 0.5]; w.advance(2000);
+  const giant = bodies(w)[0]; w.state.random = 0.9;
+  w.setPosition("p1", [giant.pos[0], 1048, giant.pos[2]]);
+  for (let i = 0; i < 10 && !/SQUASHED/.test(w.text("p1")); i++) w.advance(100);
+  assert.match(w.text("p1"), /SQUASHED/);
+  const hitAt = w.state.now;
+  w.setPosition("p1", [giant.pos[0], 1037, giant.pos[2]]); ticks(w, 10);
+  w.advance(hitAt + 3999 - w.state.now); assert.doesNotMatch(w.text("p1"), /COLLECTED/);
+  w.advance(1); assert.match(w.text("p1"), /COLLECTED/);
+  assert.ok(w.state.logs.some(line => line.includes("Slowness")));
 });
