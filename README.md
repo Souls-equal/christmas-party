@@ -222,8 +222,9 @@ batch can start after the previous gift leaves the machine. Each player can
 have up to 12 finished or travelling gifts awaiting delivery.
 
 Both paths travel at four blocks per second (up to 12.25 seconds for materials,
-depending on where each is deposited, and 11.5 seconds for gifts). Material and
-Present mesh coordinates are offset by `[+0.5, +0.5, +0.5]` from the path; the
+depending on where each is deposited, and 11.5 seconds for gifts). Material
+mesh coordinates are offset by `[+0.5, +0.5, +0.5]` from the path;
+finished Present meshes use `[+0.5, +0.225, +0.5]`, 0.275 blocks lower. The
 clicked block coordinates are unchanged. After the last material reaches the
 machine, the gift takes at least 15.5 seconds to reach delivery. Players and meshes
 share the visible paths, so meshes may overlap; batches and delivery queues
@@ -232,8 +233,10 @@ When a gift reaches the end, its mesh disappears and it enters its owner's
 queue. Click any Green, Red, Yellow or Blue Present block in the inclusive area
 `[-1965,1005,-1989]`–`[-1954,1013,-1980]` to submit the owner's oldest ready
 gift, regardless of the clicked Present's color. Private source arrows point to
-the exact missing materials of the current order: all Planks at
-`[-1979,1007,-1944]`, all Carpets at `[-1963,1006,-1954]`, and each toy at
+the exact missing materials of the current order: Blue Planks at
+`[-1977,1006,-1945]`, Yellow at `[-1979,1006,-1945]`, Red at
+`[-1982,1006,-1945]`, Green at `[-1985,1006,-1945]`, all Carpets at
+`[-1963,1006,-1954]`, and each toy at
 its own configured station in `src/game/giftFactory.js`. They disappear when
 the matching material is held or deposited, or when a matching gift is already
 in transit or ready; they update as inventory and orders change. A direction arrow points to

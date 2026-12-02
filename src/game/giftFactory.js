@@ -33,8 +33,10 @@ const ITEMS = {
 const KINDS = ["box", "ribbon", "toy"], ALL_ITEMS = KINDS.flatMap(kind => CATEGORIES[kind]);
 const PRESENTS = ["Green Present", "Red Present", "Yellow Present", "Blue Present"];
 const SPEED = 4, WAIT = 30_000, MACHINE = 4000, RETRY = 1000, ROUND_MS = 300_000, DEBOUNCE = 300, ALT_GAP = 1500;
-// Shared stations for every box/ribbon colour, plus the map's individual toys.
+// Box colours and toys have individual stations; ribbons share one station.
 const SOURCE_POSITIONS = {
+  "Blue Planks": [-1977,1006,-1945], "Yellow Planks": [-1979,1006,-1945],
+  "Red Planks": [-1982,1006,-1945], "Green Planks": [-1985,1006,-1945],
   "Pink Ceramic": [-1974,1006,-1995], "Red Ceramic": [-1970,1006,-1995],
   "Yellow Ceramic": [-1983,1009,-1995], "Blue Ceramic": [-1984,1011,-1995],
   "Green Ceramic": [-1978,1008,-1981], "Block of Moonstone": [-1984,1005,-1995],
@@ -42,7 +44,7 @@ const SOURCE_POSITIONS = {
   "Ancient Maple Log": [-1958,1010,-1941], "Bowling Alley Floor": [-1958,1008,-1941],
   "Ice Bricks": [-1958,1006,-1941], "Crystal Block": [-1972,1008,-1975],
 };
-const BOX_SOURCE = [-1979,1007,-1944], RIBBON_SOURCE = [-1963,1006,-1954];
+const RIBBON_SOURCE = [-1963,1006,-1954];
 const INPUT_ARROW = "gift-factory-input", DELIVERY_ARROW = "gift-factory-delivery";
 const SOURCE_ARROWS = Object.fromEntries(KINDS.map(kind => [kind, "gift-factory-source-" + kind]));
 // Two blocks beyond the end of the output conveyor, inside the delivery area.
@@ -88,11 +90,13 @@ function flushTrash() {
 }
 // Center and raise conveyor visuals without changing the block click paths.
 function meshPosition(position) { return position.map(value => value + 0.5); }
-function makeMesh(name, size, position) {
+// Finished presents ride 0.275 blocks lower than the material meshes.
+function giftPosition(position) { const [x, y, z] = meshPosition(position); return [x, y - 0.275, z]; }
+function makeMesh(name, size, position, positionForMesh = meshPosition) {
   const id = api.attemptCreateMeshEntity("BloxdBlock", { blockName: name, size }, "");
   if (id === null || id === undefined) throw new Error("mesh limit reached or invalid block: " + name);
   discard(id); // Even a failed position must be cleaned up.
-  api.setPosition(id, ...meshPosition(position));
+  api.setPosition(id, ...positionForMesh(position));
   trash.delete(id);
   return id;
 }
@@ -138,7 +142,7 @@ function updateArrows(id, p) {
   const pending = order && (p.transit.some(gift => same(gift.recipe, order)) || p.ready.some(gift => same(gift, order)));
   for (const kind of KINDS) {
     const name = order?.[kind];
-    const pos = kind === "box" ? BOX_SOURCE : kind === "ribbon" ? RIBBON_SOURCE : SOURCE_POSITIONS[name];
+    const pos = kind === "ribbon" ? RIBBON_SOURCE : SOURCE_POSITIONS[name];
     let missing = !!name && !!pos && !pending;
     if (missing && p.batch[kind]?.name === name) missing = false;
     if (missing) try {
@@ -306,7 +310,7 @@ function advancePlayer(id, p, now) {
       const recipe = Object.fromEntries(KINDS.map(kind => [kind, p.batch[kind].name]));
       const present = recipe.box.replace(" Planks", " Present");
       try {
-        const mesh = makeMesh(present, 0.8, OUTPUT[0]);
+        const mesh = makeMesh(present, 0.8, OUTPUT[0], giftPosition);
         // A delayed tick catches up to the scheduled time. After a failed
         // creation, begin the visible output journey when creation succeeds.
         const at = p.outputRetry ? now : completeAt;
@@ -318,7 +322,7 @@ function advancePlayer(id, p, now) {
   const travelling = [];
   for (const gift of p.transit) {
     if (now >= gift.at + OUTPUT_MS) { discard(gift.mesh); p.ready.push(gift.recipe); changed = true; say(id, "READY", "Your gift is ready to deliver!", C.gold); }
-    else { safe("move gift", () => api.setPosition(gift.mesh, ...meshPosition(positionAlong(OUTPUT, now - gift.at)))); travelling.push(gift); }
+    else { safe("move gift", () => api.setPosition(gift.mesh, ...giftPosition(positionAlong(OUTPUT, now - gift.at)))); travelling.push(gift); }
   }
   p.transit = travelling;
   flushTrash();

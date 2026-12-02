@@ -57,7 +57,7 @@ test("materials have separate moving meshes along each segment, before the 4-sec
   send(w, "p1", RECIPE[1]); send(w, "p1", RECIPE[2]);
   assert.equal(meshes(w, RECIPE[1]).length, 1); assert.equal(meshes(w, RECIPE[2]).length, 1);
   w.advance(INPUT_MS + MACHINE - 1); assert.equal(meshes(w, "Green Present").length, 0);
-  w.advance(1); m = meshes(w, "Green Present")[0]; assert.deepEqual(m.pos, [-1965.5,1005.5,-1958.5]);
+  w.advance(1); m = meshes(w, "Green Present")[0]; assert.deepEqual(m.pos, [-1965.5,1005.225,-1958.5]);
 });
 
 test("gift mesh traverses the second conveyor and only then can be delivered", () => {
@@ -65,11 +65,11 @@ test("gift mesh traverses the second conveyor and only then can be delivered", (
   w.advance(INPUT_MS + MACHINE); const m = meshes(w, "Green Present")[0];
   submit(w, "p1", "Red Present", [-1954,1013,-1980]); assert.match(w.text("p1"), /No gift has reached/);
   // Recover elapsed click delay, then check every corner in order.
-  w.advance(1750 - 301); assert.deepEqual(m.pos, [-1958.5,1005.5,-1958.5]);
-  w.advance(2000); assert.deepEqual(m.pos, [-1958.5,1005.5,-1966.5]);
-  w.advance(2000); assert.deepEqual(m.pos, [-1966.5,1005.5,-1966.5]);
-  w.advance(1750); assert.deepEqual(m.pos, [-1966.5,1005.5,-1973.5]);
-  w.advance(2000); assert.deepEqual(m.pos, [-1958.5,1005.5,-1973.5]);
+  w.advance(1750 - 301); assert.deepEqual(m.pos, [-1958.5,1005.225,-1958.5]);
+  w.advance(2000); assert.deepEqual(m.pos, [-1958.5,1005.225,-1966.5]);
+  w.advance(2000); assert.deepEqual(m.pos, [-1966.5,1005.225,-1966.5]);
+  w.advance(1750); assert.deepEqual(m.pos, [-1966.5,1005.225,-1973.5]);
+  w.advance(2000); assert.deepEqual(m.pos, [-1958.5,1005.225,-1973.5]);
   w.advance(1999); assert.equal(meshes(w, "Green Present").length, 1);
   w.advance(1); assert.equal(meshes(w, "Green Present").length, 0);
   assert.match(panel(w, "p1"), /Ready to deliver: 1/);
@@ -174,7 +174,7 @@ test("gift mesh creation failures retry without skipping its journey or losing r
   w.state.failMeshAt = w.state.meshCreateCount + 1; w.advance(INPUT_MS + MACHINE);
   assert.equal(meshes(w).length, 0); assert.match(panel(w, "p1"), /Ready to deliver: 0/);
   w.advance(999); assert.equal(meshes(w).length, 0);
-  w.advance(1); assert.deepEqual(meshes(w, "Green Present")[0].pos, [-1965.5,1005.5,-1958.5]);
+  w.advance(1); assert.deepEqual(meshes(w, "Green Present")[0].pos, [-1965.5,1005.225,-1958.5]);
   w.advance(OUTPUT_MS); submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3/);
 });
 
@@ -457,11 +457,24 @@ test("material source arrows point to each exact toy station from the map", () =
   for (let i = 0; i < toys.length; i++) {
     const w = setup(); w.state.randomSequence = [0, 0, (i + 0.1) / toys.length]; start(w);
     assert.ok(w.option("p1", "RightInfoText").some(entry => entry.icon === toys[i][0]), toys[i][0]);
-    assert.deepEqual(sourceArrow(w, "p1", "box").pos, [-1979,1007,-1944]);
+    assert.deepEqual(sourceArrow(w, "p1", "box").pos, [-1985,1006,-1945]);
     assert.deepEqual(sourceArrow(w, "p1", "ribbon").pos, [-1963,1006,-1954]);
     assert.deepEqual(sourceArrow(w, "p1", "toy").pos, toys[i][1], toys[i][0]);
     assert.match(sourceArrow(w, "p1", "toy").text, /^Collect /);
     assert.equal(sourceArrow(w, "late", "toy"), undefined);
+  }
+});
+
+test("box arrows point to the correctly coloured Planks for every order", () => {
+  const boxes = [
+    ["Green Planks", [-1985,1006,-1945]], ["Red Planks", [-1982,1006,-1945]],
+    ["Yellow Planks", [-1979,1006,-1945]], ["Blue Planks", [-1977,1006,-1945]],
+  ];
+  for (let i = 0; i < boxes.length; i++) {
+    const w = setup(); w.state.randomSequence = [(i + 0.1) / boxes.length, 0, 0]; start(w);
+    assert.ok(w.option("p1", "RightInfoText").some(entry => entry.icon === boxes[i][0]));
+    assert.deepEqual(sourceArrow(w, "p1", "box").pos, boxes[i][1]);
+    source(w, "p1", boxes[i][0]); assert.equal(sourceArrow(w, "p1", "box"), undefined);
   }
 });
 
@@ -482,6 +495,7 @@ test("source arrows guide only missing order items, are private, and coexist wit
   assert.equal(sourceArrow(w, "p1", "toy"), undefined); // ready, not collected twice
   w.state.randomSequence = [0.5, 0.75, 0.99]; submit(w, "p1");
   assert.equal(sourceArrow(w, "p1", "box").text, "Collect Yellow Gift Box");
+  assert.deepEqual(sourceArrow(w, "p1", "box").pos, [-1979,1006,-1945]);
   assert.equal(sourceArrow(w, "p1", "ribbon").text, "Collect Blue Ribbon");
   assert.deepEqual(sourceArrow(w, "p1", "toy").pos, [-1978,1008,-1981]);
   assert.equal(sourceArrow(w, "p1", "toy").text, "Collect Green Toy");
