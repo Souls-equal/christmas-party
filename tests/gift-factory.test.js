@@ -131,7 +131,7 @@ test("only the four Present block names inside the supplied inclusive zone valid
 
 test("sources provide the specified materials anywhere, with carry cap and no terrain writes", () => {
   const w = setup(); start(w);
-  const names = ["Green Planks","Red Planks","Yellow Planks","Blue Planks","Green Carpet","Red Carpet","Yellow Carpet","Blue Carpet","Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Block of Moonstone","Block of Gold","Block of Iron","Bowling Alley Floor","Crystal Block","Ice Bricks"];
+  const names = ["Green Planks","Red Planks","Yellow Planks","Blue Planks","Green Carpet","Red Carpet","Yellow Carpet","Blue Carpet","Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Block of Moonstone","Block of Gold","Block of Diamond","Block of Iron","Bowling Alley Floor","Crystal Block","Ice Bricks"];
   for (const name of names) { source(w, "p1", name); assert.equal(slot(w, "p1", name).amount, 1); }
   for (let i = 0; i < 4; i++) source(w, "p2", "Green Planks");
   assert.equal(slot(w, "p2", "Green Planks").amount, 3); assert.equal(w.state.blockWrites.length, 0);
@@ -248,7 +248,7 @@ test("random recipes cover configured materials and always contain exactly one o
       const [box, ribbon, toy] = line.slice(3).split(" / ");
       assert.ok(["Green Planks","Red Planks","Yellow Planks","Blue Planks"].includes(box));
       assert.ok(["Green Carpet","Red Carpet","Yellow Carpet","Blue Carpet"].includes(ribbon));
-      assert.ok(["Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Block of Moonstone","Block of Gold","Block of Iron","Bowling Alley Floor","Crystal Block","Ice Bricks"].includes(toy));
+      assert.ok(["Pink Ceramic","Red Ceramic","Yellow Ceramic","Blue Ceramic","Block of Moonstone","Block of Gold","Block of Diamond","Block of Iron","Bowling Alley Floor","Crystal Block","Ice Bricks"].includes(toy));
     }
   }
 });
@@ -266,4 +266,15 @@ test("empty or unloaded coordinates cannot launch materials on the belt", () => 
   click(w, "p1", [-1987,1005,-1980], "Air");
   click(w, "p1", [-1987,1005,-1980], "Unloaded");
   assert.equal(meshes(w).length, 0); assert.equal(slot(w, "p1", "Green Planks").amount, 1);
+});
+
+test("Block of Diamond can be requested, transported as a toy and delivered for points", () => {
+  const w = setup();
+  w.state.randomSequence = [0, 0, 0.55];
+  start(w);
+  assert.match(panel(w, "p1"), /1\. Green Planks \/ Green Carpet \/ Block of Diamond/);
+  sendAll(w, "p1", ["Green Planks", "Green Carpet", "Block of Diamond"]);
+  assert.equal(meshes(w, "Block of Diamond").length, 1);
+  waitReady(w); submit(w, "p1");
+  assert.match(panel(w, "p1"), /Factory points: 3.*Packed: 1/);
 });

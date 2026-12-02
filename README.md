@@ -206,7 +206,7 @@ of each in inventory); the names are:
 - Box: Green, Red, Yellow or Blue Planks.
 - Ribbon: Green, Red, Yellow or Blue Carpet.
 - Toy: Pink, Red, Yellow or Blue Ceramic; Block of Moonstone, Block of Gold,
-  Block of Iron, Bowling Alley Floor, Crystal Block, or Ice Bricks. The supplied
+  Block of Diamond, Block of Iron, Bowling Alley Floor, Crystal Block, or Ice Bricks. The supplied
   “Cristal Block” is named `Crystal Block` in the official block list.
 
 Holding a material, click any block on the first conveyor's path at Y 1005.

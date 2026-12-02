@@ -13,7 +13,7 @@ const DELIVERY_MIN = [-1965,1005,-1989], DELIVERY_MAX = [-1954,1013,-1980];
 const CATEGORIES = {
   box: ["Green Planks", "Red Planks", "Yellow Planks", "Blue Planks"],
   ribbon: ["Green Carpet", "Red Carpet", "Yellow Carpet", "Blue Carpet"],
-  toy: ["Pink Ceramic", "Red Ceramic", "Yellow Ceramic", "Blue Ceramic", "Block of Moonstone", "Block of Gold", "Block of Iron", "Bowling Alley Floor", "Crystal Block", "Ice Bricks"],
+  toy: ["Pink Ceramic", "Red Ceramic", "Yellow Ceramic", "Blue Ceramic", "Block of Moonstone", "Block of Gold", "Block of Diamond", "Block of Iron", "Bowling Alley Floor", "Crystal Block", "Ice Bricks"],
 };
 const KINDS = ["box", "ribbon", "toy"], ALL_ITEMS = KINDS.flatMap(kind => CATEGORIES[kind]);
 const PRESENTS = ["Green Present", "Red Present", "Yellow Present", "Blue Present"];
