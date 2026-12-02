@@ -61,8 +61,8 @@ test("spectators in both games are limited to a 350-block sphere around that gam
 
 test("spectator modes are restored at Ice Floor round end and Snowball next round or leave", () => {
   const ice = setup("ice_floor", 2); late(ice); ice.setPosition("p2", [1088, 1152, -920]); ice.advance(50);
-  assert.equal(ice.state.gamemodes.get("late"), "peacefuladventure");
-  assert.equal(ice.state.gamemodes.get("p2"), "peacefuladventure");
+  assert.equal(ice.state.gamemodes.get("late"), "survivaladventure");
+  assert.equal(ice.state.gamemodes.get("p2"), "survivaladventure");
   const snow = setup("snowball_fight", 2); late(snow); eliminateSnow(snow);
   assert.equal(snow.state.gamemodes.get("p2"), "spectator");
   snow.advance(30_000);
@@ -70,7 +70,7 @@ test("spectator modes are restored at Ice Floor round end and Snowball next roun
   const snow2 = setup("snowball_fight", 2); late(snow2); snow2.callbacks.onPlayerLeave("late");
   assert.equal(snow2.state.gamemodes.get("late"), "survivaladventure");
   const ice2 = setup("ice_floor", 2); late(ice2); ice2.callbacks.onPlayerLeave("late");
-  assert.equal(ice2.state.gamemodes.get("late"), "peacefuladventure");
+  assert.equal(ice2.state.gamemodes.get("late"), "survivaladventure");
 });
 
 test("failed or silently rejected spectator gamemode is logged and retried", () => {
@@ -98,20 +98,20 @@ test("a failed restore blocks starting a Snowball round until mode is restored",
 
 test("failed Ice Floor spectator restore prevents the next round until it succeeds", () => {
   const w = setup("ice_floor", 2); late(w);
-  w.state.failGamemodeFor.add("late:peacefuladventure");
+  w.state.failGamemodeFor.add("late:survivaladventure");
   w.setPosition("p2", [1088, 1152, -920]); w.advance(50);
   assert.equal(w.state.gamemodes.get("late"), "spectator");
   for (let i = 0; i < 80; i++) w.advance(50);
   w.advance(30_000);
   assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
   w.state.failGamemodeFor.clear(); w.advance(50);
-  assert.equal(w.state.gamemodes.get("late"), "peacefuladventure");
+  assert.equal(w.state.gamemodes.get("late"), "survivaladventure");
   assert.equal(w.state.players.get("p1").pos[1], 1219);
 });
 
 test("a failed restoration on leave is discarded; a later join is reset normally", () => {
   const w = setup("ice_floor", 2); late(w);
-  w.state.failGamemodeFor.add("late:peacefuladventure");
+  w.state.failGamemodeFor.add("late:survivaladventure");
   w.callbacks.onPlayerLeave("late"); w.state.failGamemodeFor.clear();
   w.setVariation("default"); w.callbacks.onPlayerJoin("late");
   assert.equal(w.state.gamemodes.get("late"), "peacefuladventure");

@@ -22,6 +22,7 @@ const PUSH_HORIZONTAL = 8;
 const PUSH_VERTICAL = 3;
 const PUSH_COOLDOWN_MS = 600;
 const KIT_RETRY_MS = 1_000;
+const PLAYER_MODE = "survivaladventure";
 const BUILD_BUDGET = 160;
 const players = new Map();
 const cracked = new Map();
@@ -54,6 +55,21 @@ function report(label, error) {
 }
 function attempt(label, fn) {
   try { return fn(); } catch (error) { report(label, error); return null; }
+}
+// Never start a round with a player still in peaceful or spectator mode.
+// Check the engine's actual result; failures are retried without flooding it.
+function ensurePlayerMode(id, p, now) {
+  if (now < p.nextModeRetry) return false;
+  try {
+    if (api.getPlayerGamemode(id) !== PLAYER_MODE) api.setPlayerGamemode(id, PLAYER_MODE);
+    if (api.getPlayerGamemode(id) !== PLAYER_MODE) throw new Error("requested " + PLAYER_MODE + " but mode did not change");
+    p.nextModeRetry = 0;
+    return true;
+  } catch (error) {
+    p.nextModeRetry = now + KIT_RETRY_MS;
+    report("player gamemode", error);
+    return false;
+  }
 }
 function spectatorPosition(id) { attempt("spectator teleport", () => api.setPosition(id, GAME.spawn[0], WAITING_Y, GAME.spawn[2])); }
 function rescueWaiting(id) {
@@ -163,7 +179,11 @@ function finish(now) {
   round = null;
   phase = "waiting";
   roundStartedAt = 0;
-  for (const [id, p] of players) { removeStick(id, p); spectators.leave(id); p.role = "waiting"; spectatorPosition(id); }
+  for (const [id, p] of players) {
+    removeStick(id, p);
+    p.modeReady = spectators.leave(id) && ensurePlayerMode(id, p, now);
+    p.role = "waiting"; spectatorPosition(id);
+  }
   resetBuild();
   countdown = players.size >= 2 ? now + WAIT : null;
   sidebar();
@@ -172,7 +192,11 @@ function start() {
   if (players.size < 2 || !ready) return;
   if (!loaded()) { resetBuild(); return; }
   for (const id of players.keys()) if (!attempt("alive check", () => api.isAlive(id))) return;
-  for (const id of players.keys()) if (!spectators.leave(id)) return;
+  for (const [id, p] of players) {
+    if (!spectators.leave(id)) { p.modeReady = false; return; }
+    p.modeReady = ensurePlayerMode(id, p, Date.now());
+    if (!p.modeReady) return;
+  }
   const positions = startingPositions(players.size);
   if (positions.length < players.size) return;
   round = createRound([...players.keys()]);
@@ -194,12 +218,13 @@ function start() {
 }
 export function join(id) {
   if (!inGame()) return;
-  const p = { role: phase === "playing" ? "spectator" : "waiting", stickGiven: false, nextKitRetry: 0, nextPush: 0 };
+  const p = { role: phase === "playing" ? "spectator" : "waiting", stickGiven: false, nextKitRetry: 0, nextPush: 0, modeReady: false, nextModeRetry: 0 };
   players.set(id, p);
   setNoNativeKnockback(id, p);
   spectatorPosition(id);
   if (phase === "playing") round?.attach(id);
-  if (phase === "playing") spectators.enter(id, GAME.spawn, "peacefuladventure");
+  if (phase === "playing") spectators.enter(id, GAME.spawn, PLAYER_MODE);
+  else p.modeReady = ensurePlayerMode(id, p, Date.now());
   if (phase === "waiting" && players.size >= 2 && countdown === null) countdown = Date.now() + WAIT;
   sidebar();
 }
@@ -295,9 +320,9 @@ export function tick() {
   const now = Date.now();
   if (phase === "waiting") {
     build();
-    for (const [id] of players) {
-      removeStick(id, players.get(id)); // Retry cleanup before the next round.
-      spectators.leave(id); // Retry restoring a spectator before the next round.
+    for (const [id, p] of players) {
+      removeStick(id, p); // Retry cleanup before the next round.
+      if (spectators.leave(id) && !p.modeReady) p.modeReady = ensurePlayerMode(id, p, now);
       const pos = attempt("player position", () => api.getPosition(id));
       if (Array.isArray(pos) && Number.isFinite(pos[1]) && pos[1] < WAITING_MIN_Y) rescueWaiting(id);
     }
@@ -316,11 +341,11 @@ export function tick() {
         p.role = "spectator";
         removeStick(id, p);
         spectatorPosition(id);
-        spectators.enter(id, GAME.spawn, "peacefuladventure");
+        spectators.enter(id, GAME.spawn, PLAYER_MODE);
         announce(id, notice("Frozen", "ELIMINATED", "You are now spectating.", C.coral));
       }
       if (p.role === "spectator") {
-        spectators.enter(id, GAME.spawn, "peacefuladventure");
+        spectators.enter(id, GAME.spawn, PLAYER_MODE);
         spectators.confine(id);
       }
     }

@@ -140,8 +140,9 @@ Each transition starts at 0.75 seconds and accelerates linearly over the first
 120 seconds of the round, down to a minimum of 0.25 seconds per transition.
 A tile keeps the interval it had when first stepped on; each visible stage lasts
 at least that interval even if a tick or chunk load is delayed. Active players
-receive a Frosty Push Stick: click a nearby active player to push them without
-damage. The stick has a 0.6-second cooldown and works only during a round;
+use `survivaladventure` and receive a Frosty Push Stick: click a nearby active
+player to push them without damage. Spectators return to `survivaladventure`
+when the round ends. The stick has a 0.6-second cooldown and works only during a round;
 spectators and waiting players cannot push or be pushed. All PvP damage in this
 variation returns zero. Falling below Y 1153 eliminates a player;
 the last survivor wins. Late joiners spectate until the next round.
@@ -303,7 +304,7 @@ Hider markers for four seconds without distance, and Hiders are warned.
 Seekers receive Updraft every 15 seconds and Snowdash every 8 seconds; Hiders
 receive them every 30 and 10 seconds respectively.
 
-Outside Snowball Fight, players use `peacefuladventure`. The full inventory is
+Outside Snowball Fight and Ice Floor, players use `peacefuladventure`. The full inventory is
 closed everywhere while the hotbar remains available. Inventory is cleared on
 every lobby arrival, including variation changes, not at the end of a round.
 
