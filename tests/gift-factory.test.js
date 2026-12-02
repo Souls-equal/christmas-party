@@ -334,3 +334,102 @@ test("only the shown order scores; a new order appears after success and is inde
   assert.match(panel(w, "p2"), /ORDER #1.*Green Gift Box.*Green Ribbon.*Pink Toy/s);
   assert.match(w.text("p1"), /NEW ORDER.*Red Gift Box \/ Red Ribbon \/ Diamond Toy/);
 });
+
+const inputArrow = (w, id) => w.state.arrows.get(id + ":gift-factory-input");
+const deliveryArrow = (w, id) => w.state.arrows.get(id + ":gift-factory-delivery");
+
+test("each material starts where it was deposited and follows the remaining path at four blocks per second", () => {
+  for (const [point, expected] of [
+    [[-1987,1005,-1978], [-1986.5,1005.5,-1975.5]], // first segment, turns after 0.5s
+    [[-1983,1005,-1976], [-1980.5,1005.5,-1975.5]],
+    [[-1979,1005,-1970], [-1978.5,1005.5,-1967.5]],
+    [[-1984,1005,-1965], [-1985.5,1005.5,-1964.5]],
+    [[-1989,1005,-1962], [-1988.5,1005.5,-1959.5]],
+    [[-1984,1005,-1959], [-1981.5,1005.5,-1958.5]],
+  ]) {
+    const w = setup(); start(w); source(w, "p1", "Green Planks");
+    click(w, "p1", point, "Belt");
+    const m = meshes(w, "Green Planks")[0]; assert.deepEqual(m.pos, point.map(n => n + 0.5));
+    w.advance(500); assert.deepEqual(m.pos, expected);
+  }
+});
+
+test("the machine waits for the slowest material's actual arrival and then exactly four seconds", () => {
+  const w = setup(); start(w); send(w, "p1", "Green Planks"); const slowStart = w.state.now;
+  source(w, "p1", "Green Carpet"); click(w, "p1", [-1984,1005,-1959], "Belt");
+  source(w, "p1", "Pink Ceramic"); click(w, "p1", [-1979,1005,-1959], "Belt");
+  assert.deepEqual(meshes(w, "Pink Ceramic")[0].pos, [-1978.5,1005.5,-1958.5]);
+  w.advance(1); assert.equal(meshes(w, "Pink Ceramic").length, 0);
+  w.advance(slowStart + INPUT_MS - w.state.now);
+  assert.equal(meshes(w, "Green Planks").length, 0);
+  assert.equal(meshes(w, "Green Present").length, 0);
+  w.advance(MACHINE - 1); assert.equal(meshes(w, "Green Present").length, 0);
+  w.advance(1); assert.equal(meshes(w, "Green Present").length, 1);
+  w.advance(OUTPUT_MS); submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3/);
+});
+
+test("guidance arrows are player-specific, track materials and ready gifts, and can coexist", () => {
+  const w = setup(); start(w);
+  source(w, "p1", "Green Planks"); source(w, "p1", "Green Carpet");
+  assert.equal(inputArrow(w, "p1"), undefined);
+  source(w, "p1", "Pink Ceramic");
+  assert.deepEqual(inputArrow(w, "p1").pos, [-1986.5,1005.5,-1979.5]);
+  assert.equal(inputArrow(w, "p2"), undefined);
+  for (const name of RECIPE) {
+    slot(w, "p1", name); click(w, "p1", [-1987,1005,-1980], "Belt");
+    if (name !== "Pink Ceramic") assert.ok(inputArrow(w, "p1"));
+  }
+  assert.equal(inputArrow(w, "p1"), undefined);
+  assert.equal(deliveryArrow(w, "p1"), undefined);
+  waitReady(w);
+  assert.deepEqual(deliveryArrow(w, "p1").pos, [-1958.5,1005.5,-1983.5]);
+  assert.equal(deliveryArrow(w, "p2"), undefined);
+  for (const name of RECIPE) source(w, "p1", name);
+  assert.ok(inputArrow(w, "p1")); assert.ok(deliveryArrow(w, "p1"));
+  submit(w, "p1");
+  assert.equal(deliveryArrow(w, "p1"), undefined); assert.ok(inputArrow(w, "p1"));
+  w.callbacks.onPlayerChat("p1", "!reset");
+  assert.equal(inputArrow(w, "p1"), undefined); assert.equal(deliveryArrow(w, "p1"), undefined);
+});
+
+test("arrows clear for native spectators, departure, round end and world close", () => {
+  for (const ending of ["spectator", "leave", "finish", "close"]) {
+    const w = setup(3); start(w); for (const name of RECIPE) source(w, "p1", name);
+    assert.ok(inputArrow(w, "p1"));
+    if (ending === "spectator") { w.state.gamemodes.set("p1", "spectator"); w.advance(1000); }
+    if (ending === "leave") w.removePlayer("p1");
+    if (ending === "finish") w.advance(180_000);
+    if (ending === "close") w.callbacks.onClose();
+    assert.equal(inputArrow(w, "p1"), undefined, ending);
+    assert.equal(deliveryArrow(w, "p1"), undefined, ending);
+  }
+});
+
+test("arrow and inventory API errors are logged, contained and retried", () => {
+  const w = setup(); start(w); source(w, "p1", "Green Planks"); source(w, "p1", "Green Carpet");
+  w.state.failSetArrowFor.add("p1:gift-factory-input"); source(w, "p1", "Pink Ceramic");
+  assert.equal(inputArrow(w, "p1"), undefined); assert.ok(w.state.logs.some(s => s.includes("arrow gift-factory-input")));
+  w.state.failSetArrowFor.clear(); w.advance(1000); assert.ok(inputArrow(w, "p1"));
+  w.state.failInventoryReadsFor.add("p1"); w.advance(1000); assert.equal(inputArrow(w, "p1"), undefined);
+  w.state.failInventoryReadsFor.clear(); w.advance(1000); assert.ok(inputArrow(w, "p1"));
+  w.state.failClearArrowFor.add("p1:gift-factory-input"); w.callbacks.onPlayerChat("p1", "!reset");
+  assert.ok(inputArrow(w, "p1"));
+  w.state.failClearArrowFor.clear(); w.advance(1000); assert.equal(inputArrow(w, "p1"), undefined);
+});
+
+test("a ready-gift arrow remains until the last queued delivery and is removed on exit", () => {
+  const w = setup(3); start(w); sendAll(w, "p1"); w.advance(INPUT_MS + MACHINE);
+  sendAll(w, "p1"); waitReady(w);
+  assert.match(panel(w, "p1"), /Ready to deliver: 2/); assert.ok(deliveryArrow(w, "p1"));
+  submit(w, "p1"); assert.match(panel(w, "p1"), /Ready to deliver: 1/); assert.ok(deliveryArrow(w, "p1"));
+  w.removePlayer("p1"); assert.equal(deliveryArrow(w, "p1"), undefined);
+});
+
+test("an arrival late in the conveyor reaches the machine sooner without moving earlier pieces", () => {
+  const w = setup(); start(w);
+  source(w, "p1", "Green Planks"); click(w, "p1", [-1984,1005,-1959], "Belt"); const t = w.state.now;
+  const m = meshes(w, "Green Planks")[0]; w.advance(1249);
+  assert.ok(Math.abs(m.pos[0] - (-1978.504)) < 1e-7);
+  w.advance(1); assert.equal(meshes(w, "Green Planks").length, 0);
+  assert.equal(w.state.now - t, 1250);
+});

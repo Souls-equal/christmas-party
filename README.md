@@ -212,25 +212,30 @@ of each in inventory); the names are:
   “Cristal Block” is named `Crystal Block` in the official block list.
 
 Holding a material, click any block on the first conveyor's path at Y 1005.
-It is removed from the hand and appears as its own moving mesh at the path's
-start. One material from each category is accepted per batch. After the last
-material reaches the machine, processing takes four seconds; a Present mesh
+It is removed from the hand and appears as its own moving mesh at the clicked
+block, following the rest of the path toward the machine. One material from
+each category is accepted per batch. After the last material reaches the
+machine, processing takes four seconds; a Present mesh
 then travels along the second conveyor. Its color follows the box material;
 the native model's ribbon color is not customized to match the order. A new
 batch can start after the previous gift leaves the machine. Each player can
 have up to 12 finished or travelling gifts awaiting delivery.
 
-Both paths travel at four blocks per second (12.25 seconds for materials,
-11.5 seconds for gifts). Material and Present mesh coordinates are offset by
-`[+0.5, +0.5, +0.5]` from the path; the clicked block coordinates are unchanged.
-The actual time from depositing all three materials until a gift reaches
-delivery is at least 27.75 seconds. Players and meshes
+Both paths travel at four blocks per second (up to 12.25 seconds for materials,
+depending on where each is deposited, and 11.5 seconds for gifts). Material and
+Present mesh coordinates are offset by `[+0.5, +0.5, +0.5]` from the path; the
+clicked block coordinates are unchanged. After the last material reaches the
+machine, the gift takes at least 15.5 seconds to reach delivery. Players and meshes
 share the visible paths, so meshes may overlap; batches and delivery queues
 remain independent.
 When a gift reaches the end, its mesh disappears and it enters its owner's
 queue. Click any Green, Red, Yellow or Blue Present block in the inclusive area
 `[-1965,1005,-1989]`–`[-1954,1013,-1980]` to submit the owner's oldest ready
-gift, regardless of the clicked Present's color. Correct recipes earn three
+gift, regardless of the clicked Present's color. A direction arrow points to
+the start of the first conveyor when all three material categories are in hand
+or already deposited; it disappears once all have been sent. A separate arrow
+points just past the second conveyor's exit when a gift is ready, until the
+player submits it. The arrows are private to each player. Correct recipes earn three
 factory points; incorrect ones cost one, floored at zero. Rankings use factory
 points at the deadline; ties share placement awards, departures count as an
 elimination, and the round ends early with at most one player remaining.

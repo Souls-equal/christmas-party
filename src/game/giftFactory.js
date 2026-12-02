@@ -32,6 +32,9 @@ const ITEMS = {
 const KINDS = ["box", "ribbon", "toy"], ALL_ITEMS = KINDS.flatMap(kind => CATEGORIES[kind]);
 const PRESENTS = ["Green Present", "Red Present", "Yellow Present", "Blue Present"];
 const SPEED = 4, WAIT = 30_000, MACHINE = 4000, RETRY = 1000, ROUND_MS = 180_000, DEBOUNCE = 300, ALT_GAP = 1500;
+const INPUT_ARROW = "gift-factory-input", DELIVERY_ARROW = "gift-factory-delivery";
+// Two blocks beyond the end of the output conveyor, inside the delivery area.
+const DELIVERY_TARGET = [-1958.5, 1005.5, -1983.5];
 const MAX_CARRY = 3, MAX_ORDERS = 1, MAX_PENDING = 12, EFFECT = "Factory Order";
 const players = new Map(), reported = new Set(), trash = new Set();
 let phase = "waiting", countdown = null, deadline = null, round = null, nextHud = 0, nextStart = 0, spawnSerial = 0;
@@ -81,7 +84,42 @@ function makeMesh(name, size, position) {
   trash.delete(id);
   return id;
 }
-function reset(p) {
+function setArrow(id, p, key, visible, position, label, color) {
+  if (p.arrows[key] === visible) return;
+  try {
+    if (visible) api.setDirectionArrow(id, key, position, label, true, { color });
+    else api.clearDirectionArrow(id, key);
+    p.arrows[key] = visible;
+  } catch (error) { log("arrow " + key, error); }
+}
+function clearArrows(id, p) {
+  for (const key of [INPUT_ARROW, DELIVERY_ARROW]) {
+    try { api.clearDirectionArrow(id, key); p.arrows[key] = false; }
+    catch (error) { log("clear arrow " + key, error); }
+  }
+}
+function updateArrows(id, p) {
+  let eligible = phase === "playing" && p.role === "active";
+  if (eligible) {
+    const mode = safe("arrow gamemode", () => api.getPlayerGamemode(id));
+    eligible = typeof mode === "string" && !!mode && mode !== "spectator";
+  }
+  let hasMaterials = false;
+  if (eligible && KINDS.some(kind => !p.batch[kind])) {
+    try {
+      // A category already on the belt counts, so guidance stays visible
+      // while the player deposits the remaining components.
+      hasMaterials = KINDS.every(kind => p.batch[kind] || CATEGORIES[kind].some(name => {
+        const amount = api.getInventoryItemAmount(id, name);
+        return typeof amount === "number" && Number.isFinite(amount) && amount !== 0;
+      }));
+    } catch (error) { log("arrow inventory", error); }
+  }
+  setArrow(id, p, INPUT_ARROW, eligible && hasMaterials, meshPosition(INPUT[0]), "Deposit materials", C.ice);
+  setArrow(id, p, DELIVERY_ARROW, eligible && p.ready.length > 0, DELIVERY_TARGET, "Deliver your gift", C.gold);
+}
+function reset(id, p) {
+  clearArrows(id, p);
   for (const piece of Object.values(p.batch || {})) discard(piece.mesh);
   for (const gift of p.transit || []) discard(gift.mesh);
   p.batch = {}; p.transit = []; p.ready = []; p.orders = []; p.orderSerial = 0; p.packed = 0; p.points = 0;
@@ -93,9 +131,9 @@ function pathLength(path) {
   for (let i = 1; i < path.length; i++) total += Math.hypot(...path[i].map((v, n) => v - path[i - 1][n]));
   return total;
 }
-const INPUT_MS = pathLength(INPUT) / SPEED * 1000, OUTPUT_MS = pathLength(OUTPUT) / SPEED * 1000;
-function positionAlong(path, elapsed) {
-  let distance = Math.max(0, elapsed) * SPEED / 1000;
+const INPUT_LENGTH = pathLength(INPUT), OUTPUT_MS = pathLength(OUTPUT) / SPEED * 1000;
+function positionAlong(path, elapsed, startDistance = 0) {
+  let distance = startDistance + Math.max(0, elapsed) * SPEED / 1000;
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1], b = path[i], length = Math.hypot(...b.map((v, n) => v - a[n]));
     if (distance <= length) return a.map((v, n) => v + (b[n] - v) * distance / length);
@@ -146,7 +184,7 @@ function start(now) {
   catch (error) { log("prepare inventory", error); return; }
   round = createRound([...players.keys()]); phase = "playing"; countdown = null; deadline = now + ROUND_MS;
   for (const [id, p] of players) {
-    reset(p); ensureOrders(p); p.role = "active"; teleport(id, p);
+    reset(id, p); ensureOrders(p); p.role = "active"; teleport(id, p);
     say(id, "GO", "Send one box, ribbon and toy down the conveyor for each order!", C.gold);
   }
   sidebar(now);
@@ -159,15 +197,15 @@ function finish(now) {
   round = null; phase = "waiting"; deadline = null;
   for (const [id, p] of players) {
     safe("clear inventory", () => api.clearInventory(id));
-    spectators.leave(id); reset(p); p.role = "waiting"; teleport(id, p);
+    spectators.leave(id); reset(id, p); p.role = "waiting"; teleport(id, p);
   }
   schedule(now); sidebar(now);
 }
 export function join(id) {
   if (!inGame() || players.has(id)) return;
   if (phase === "playing" && Date.now() >= deadline) finish(Date.now());
-  const p = { role: phase === "playing" ? "spectator" : "waiting", spawn: SPAWNS[spawnSerial++ % SPAWNS.length].slice(), effect: "" };
-  reset(p); players.set(id, p); teleport(id, p);
+  const p = { role: phase === "playing" ? "spectator" : "waiting", spawn: SPAWNS[spawnSerial++ % SPAWNS.length].slice(), effect: "", arrows: {} };
+  reset(id, p); players.set(id, p); teleport(id, p);
   if (phase === "playing") { round?.attach(id); spectate(id, p); }
   else if (players.size >= 2 && countdown === null) schedule(Date.now());
   say(id, "HOW TO PLAY", "Click materials to collect them. Hold each one and click the first conveyor, then click a Present in the delivery area.", C.gold);
@@ -179,14 +217,14 @@ export function leave(id) {
   if (phase === "playing" && Date.now() >= deadline) finish(Date.now());
   if (phase === "playing") { if (p.role === "active") round?.eliminate([id]); round?.detach(id); }
   safe("remove effect", () => api.removeEffect(id, EFFECT));
-  reset(p); spectators.leave(id); spectators.forget(id); players.delete(id);
+  reset(id, p); spectators.leave(id); spectators.forget(id); players.delete(id);
   safe("clear sidebar", () => api.setClientOptionToDefault(id, "RightInfoText"));
   if (phase === "playing" && active().length <= 1) finish(Date.now());
   if (phase === "waiting" && players.size < 2) countdown = null;
   sidebar(Date.now());
 }
 export function close() {
-  for (const [id, p] of players) { reset(p); safe("remove effect", () => api.removeEffect(id, EFFECT)); spectators.leave(id); }
+  for (const [id, p] of players) { reset(id, p); safe("remove effect", () => api.removeEffect(id, EFFECT)); spectators.leave(id); }
   flushTrash();
 }
 export function damage() { if (inGame()) return 0; }
@@ -207,16 +245,16 @@ function production(id, name) {
   if (api.giveItem(id, name, 1, { customDisplayName: itemName(name) }) !== 1) { say(id, "FULL", "Make room in your inventory.", C.coral); return; }
   say(id, "MATERIAL", "+1 " + itemName(name) + " (" + (amount + 1) + "/3)", C.mint); sound(id, "pickUp", 1.1);
 }
-function deposit(id, p, now) {
+function deposit(id, p, now, position, startDistance) {
   const h = held(id), kind = h && category(h.item.name);
   if (!kind) { say(id, "CONVEYOR", "Hold a box, ribbon or toy material.", C.muted); return; }
   if (p.batch[kind]) { say(id, "CONVEYOR", "Already sent a " + kind + " for this gift.", C.coral); return; }
   if (p.ready.length + p.transit.length >= MAX_PENDING) { say(id, "CONVEYOR", "Deliver your finished gifts first.", C.coral); return; }
   let mesh;
   try {
-    mesh = makeMesh(h.item.name, 0.5, INPUT[0]);
+    mesh = makeMesh(h.item.name, 0.5, position);
     if (!removeHeld(id, h)) throw new Error("invalid held item amount");
-    p.batch[kind] = { name: h.item.name, mesh, at: now };
+    p.batch[kind] = { name: h.item.name, mesh, at: now, startDistance, arrivesAt: now + (INPUT_LENGTH - startDistance) / SPEED * 1000 };
     say(id, "CONVEYOR", itemName(h.item.name) + " is on its way.", C.mint); sound(id, "chestOpen", 1.1);
   } catch (error) { discard(mesh); flushTrash(); log("deposit", error); say(id, "CONVEYOR", "Could not send the material; try again.", C.coral); }
 }
@@ -227,11 +265,11 @@ function advancePlayer(id, p, now) {
   for (const kind of KINDS) {
     const piece = p.batch[kind];
     if (!piece || piece.mesh === null) continue;
-    if (now >= piece.at + INPUT_MS) { discard(piece.mesh); piece.mesh = null; }
-    else safe("move material", () => api.setPosition(piece.mesh, ...meshPosition(positionAlong(INPUT, now - piece.at))));
+    if (now >= piece.arrivesAt) { discard(piece.mesh); piece.mesh = null; }
+    else safe("move material", () => api.setPosition(piece.mesh, ...meshPosition(positionAlong(INPUT, now - piece.at, piece.startDistance))));
   }
   if (KINDS.every(kind => p.batch[kind]) && now >= p.outputRetry) {
-    const completeAt = Math.max(...KINDS.map(kind => p.batch[kind].at + INPUT_MS)) + MACHINE;
+    const completeAt = Math.max(...KINDS.map(kind => p.batch[kind].arrivesAt)) + MACHINE;
     if (now >= completeAt) {
       const recipe = Object.fromEntries(KINDS.map(kind => [kind, p.batch[kind].name]));
       const present = recipe.box.replace(" Planks", " Present");
@@ -268,13 +306,19 @@ function submit(id, p) {
   if (p.packed % 10 === 0) for (const viewer of players.keys()) say(viewer, "FACTORY MILESTONE", (safe("name", () => api.getEntityName(id)) || "Player") + " packed " + p.packed + " orders!", C.gold);
 }
 function inBox(pos, min, max) { return pos.every((v, i) => Number.isFinite(v) && v >= min[i] && v <= max[i]); }
-function onInput(pos) {
-  if (!pos.every(Number.isFinite) || pos[1] !== INPUT[0][1]) return false;
-  return INPUT.slice(1).some((b, i) => {
-    const a = INPUT[i];
-    return pos[0] >= Math.min(a[0], b[0]) && pos[0] <= Math.max(a[0], b[0]) &&
-      pos[2] >= Math.min(a[2], b[2]) && pos[2] <= Math.max(a[2], b[2]);
-  });
+function inputDistance(pos) {
+  if (!pos.every(Number.isFinite) || pos[1] !== INPUT[0][1]) return null;
+  let distance = 0;
+  for (let i = 1; i < INPUT.length; i++) {
+    const a = INPUT[i - 1], b = INPUT[i];
+    const length = Math.hypot(...b.map((v, n) => v - a[n]));
+    if (pos[0] >= Math.min(a[0], b[0]) && pos[0] <= Math.max(a[0], b[0]) &&
+        pos[2] >= Math.min(a[2], b[2]) && pos[2] <= Math.max(a[2], b[2])) {
+      return distance + Math.hypot(...pos.map((v, n) => v - a[n]));
+    }
+    distance += length;
+  }
+  return null;
 }
 function targetBlock(id, x, y, z, block, target) {
   if (target !== null && target !== undefined) return null;
@@ -294,7 +338,8 @@ function route(id, x, y, z, block, target, isAlt) {
   const p = players.get(id); if (!p) return false;
   const clicked = targetBlock(id, x, y, z, block, target); if (!clicked) return false;
   const { pos, name } = clicked;
-  const action = onInput(pos) ? "conveyor" : inBox(pos, DELIVERY_MIN, DELIVERY_MAX) && PRESENTS.includes(name) ? "delivery" : ALL_ITEMS.includes(name) ? "source:" + name : "";
+  const startDistance = inputDistance(pos);
+  const action = startDistance !== null ? "conveyor" : inBox(pos, DELIVERY_MIN, DELIVERY_MAX) && PRESENTS.includes(name) ? "delivery" : ALL_ITEMS.includes(name) ? "source:" + name : "";
   if (!action) return false;
   const now = Date.now();
   if (phase === "playing" && now >= deadline) finish(now);
@@ -309,10 +354,10 @@ function route(id, x, y, z, block, target, isAlt) {
   if (p.clicks.has(action) && now - p.clicks.get(action) < DEBOUNCE) return true;
   p.clicks.set(action, now);
   advancePlayer(id, p, now);
-  if (action === "conveyor") deposit(id, p, now);
+  if (action === "conveyor") deposit(id, p, now, pos, startDistance);
   else if (action === "delivery") submit(id, p);
   else production(id, name);
-  sidebar(now); return true;
+  updateArrows(id, p); sidebar(now); return true;
 }
 export function click(id, alt, x, y, z, block, target) { return route(id, x, y, z, block, target, alt); }
 export function alt(id, x, y, z, block, target) { return route(id, x, y, z, block, target, true); }
@@ -324,7 +369,7 @@ export function chat(id, message) {
   if (!["!orders", "!order", "!box", "!points", "!score", "!reset", "!bin", "!factory", "!help"].includes(command)) return;
   if (command === "!reset") {
     if (phase !== "playing" || p.role !== "active") { say(id, "RESET", "You can reset during your active round.", C.muted); return false; }
-    try { api.clearInventory(id); reset(p); ensureOrders(p); say(id, "RESET", "Your factory progress was reset.", C.ice); }
+    try { api.clearInventory(id); reset(id, p); ensureOrders(p); say(id, "RESET", "Your factory progress was reset.", C.ice); }
     catch (error) { log("reset inventory", error); say(id, "RESET", "Could not reset your inventory; try again.", C.coral); }
   } else if (command === "!bin") {
     const mode = safe("read gamemode", () => api.getPlayerGamemode(id));
@@ -342,7 +387,7 @@ export function chat(id, message) {
   else if (command === "!orders" || command === "!order") {
     for (const order of p.orders) say(id, "ORDER " + order.id, recipeText(order), C.ice);
   } else say(id, "FACTORY", "Click material blocks, send one box, ribbon and toy on the first conveyor, then click a Present in the delivery area.", C.gold);
-  sidebar(Date.now()); return false;
+  updateArrows(id, p); sidebar(Date.now()); return false;
 }
 export function tick() {
   if (!inGame()) return;
@@ -356,7 +401,13 @@ export function tick() {
     if (now >= deadline) { finish(now); return; }
     let changed = false;
     for (const [id, p] of players) if (p.role === "active" && safe("advance conveyors", () => advancePlayer(id, p, now))) changed = true;
-    if (changed) sidebar(now);
+    if (changed) {
+      for (const [id, p] of players) updateArrows(id, p);
+      sidebar(now);
+    }
   }
-  if (now >= nextHud) sidebar(now);
+  if (now >= nextHud) {
+    for (const [id, p] of players) updateArrows(id, p);
+    sidebar(now);
+  }
 }
