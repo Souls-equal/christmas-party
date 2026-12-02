@@ -191,36 +191,57 @@ The largest gifts are scaled down without changing their point values. No gifts 
 
 ### Gift Factory (prototype)
 
-Two players start a 30-second countdown. Each player races independently to
-complete the four provisional orders from the supplied example. The first
-finisher starts a 60-second grace period; remaining players are ranked by
-finish time, with non-finishers tied behind them. Same-time finishes tie.
-Placement awards use the shared round scoring system; the example's +3 / -1
-factory points are displayed locally and do not separately add to the global
-score. If nobody finishes there is no race deadline; a race with nobody left
-and no finisher is canceled. Late arrivals spectate until the next round.
+Two or more players start a 30-second countdown, then play for **3 minutes**.
+Each active player has three independently generated open orders: one to three
+material kinds, one to three of each, and at most five items in total. Filling
+any order replaces it immediately with a fresh random one; there is no finish
+line or post-finish grace period. A correct delivery gives three factory points,
+a wrong gift costs one (minimum zero). The green slab consumes one held item,
+including wrong gifts and non-gifts; only authentic player-owned factory gifts
+can score. The remaining player(s) are ranked by factory points at the deadline,
+with equal scores sharing the occupied placement awards. Factory points decide
+placement but are not added separately to the global score. A departure counts
+as an elimination; the round ends early if at most one active player remains.
+Late arrivals spectate until the next round.
 
 The provisional production blocks are Dirt, Stone, Grass Block, Block of
 Diamond, and Block of Gold (maximum three of each in inventory). Red Concrete
 deposits one held material, Pine Trapdoor discards a held stack, Red Concrete
-Slab runs the three-second machine, and Green Concrete Slab submits the held
-Christmas Gift. Block names match throughout this variation, including meta
-variants; decorative copies also trigger the action. The game never places or
-removes terrain. Boxes, machines, gifts, and completed orders are per player;
-materials deposited while a machine runs go into the next box. Wrong gifts are
-retained and cost one factory point, never below zero. `/cp spawn` returns to
-the hub; `!orders`, `!box`, `!points`, `!reset`, and `!factory` are factory-only
-chat commands. Reset clears that player's inventory and race progress.
+Slab runs the three-second machine, and Green Concrete Slab submits one held
+item. Block names match throughout this variation, including meta variants;
+decorative copies also trigger actions. The game never places or removes
+terrain. Boxes, machines, gifts, and orders are per player; materials deposited
+while a machine runs go into the next box. `/cp spawn` returns to the hub;
+`!orders`, `!box`, `!points`, `!reset`, and `!factory` are factory-only chat
+commands. Reset clears that player's inventory, box, orders and factory score.
 
-Factory coordinates and the final block choices are intentionally not set;
-players stay at the engine's arrival point and spectators are confined around
-their own arrival or finish point until a shared anchor is supplied. The code
-clears inventory at round start/end and protects against dropping items. Gift
-identity and its contents are tracked only in server memory for the current
-round: disconnecting or reloading discards that player's in-progress box and
-machine. As with other rounds, unpaid scores may be queued only in the same
-lobby; it is not a durable transaction. Test actual block click callbacks,
-metadata, item handling, spectator mode, effects, sounds, and timing in Bloxd.
+#### Map details to provide
+
+The current implementation intentionally uses no factory coordinates. To
+integrate the map later, provide **world-space X, Y, Z** and indicate whether
+coordinates refer to a block or a player's feet:
+
+- Arrival/waiting spawn, round-start spawn(s), and orientation if important.
+- A safe spectator anchor and any intended arena boundaries; specify whether
+  players should be teleported back between rounds and after leaving the arena.
+- Optional return-to-hub portal block coordinate(s), if desired.
+- Exact block names for the five material sources, deposit box, bin, machine
+  and delivery station; whether to keep the provisional names above.
+- Station coordinates or a bounding region if only particular blocks should
+  trigger actions. Otherwise matching names are interactive anywhere in this
+  variation, including decorations. Multiple copies currently work.
+- Confirm the material item names if different from source blocks, plus the
+  base item and display name for the packed gift. The current code couples each
+  source's block name to its item name.
+- Desired number of players, layout/access rules (shared stations or separate
+  lanes), and any special mechanics, barriers or protected areas.
+
+The current game clears inventory at round start/end and prevents dropping.
+Gift identity and contents are tracked only in server memory for the current
+round: disconnecting or reloading discards that player's box and machine.
+Unpaid scores may be queued only in the same lobby, not durably. Verify actual
+block clicks, metadata, item handling, spectator mode, effects, sounds and
+machine timing in Bloxd; map coordinates and final block choices are pending.
 
 ### Snow Race
 
