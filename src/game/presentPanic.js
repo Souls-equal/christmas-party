@@ -5,12 +5,12 @@ import * as spectators from "./spectator.js";
 import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("present_panic");
-const WAIT = 30_000, FUSE = 20_000, PASS_COOLDOWN = 750, PARTICLE_INTERVAL = 400;
+const WAIT = 30_000, MOVE_TIME = 10_000, FUSE = 20_000, PASS_COOLDOWN = 750, PARTICLE_INTERVAL = 400;
 // Native gift model used elsewhere in the project; availability as a held
 // inventory item needs verification in Bloxd.
 const GIFT = "Red Present", SLOT = 0;
 const players = new Map(), reported = new Set();
-let phase = "waiting", countdown = null, round = null, holder = null, deadline = 0, passAt = 0, nextParticle = 0, nextHud = 0;
+let phase = "waiting", countdown = null, round = null, holder = null, releaseAt = 0, deadline = 0, passAt = 0, nextParticle = 0, nextHud = 0;
 function inGame() { try { return api.getVariation() === GAME.variation; } catch (_) { return false; } }
 function log(label, error) { if (reported.has(label)) return; reported.add(label); try { api.log("[Present Panic] " + label + ": " + (error?.message || String(error))); } catch (_) {} }
 function safe(label, fn) { try { return fn(); } catch (error) { log(label, error); return null; } }
@@ -31,8 +31,10 @@ function sidebar(now) {
     const panel = title("PRESENT PANIC", "fa-solid fa-gift");
     if (phase === "waiting") panel.push(text(countdown === null ? "Waiting for 2 players" : "Starts in: " + Math.max(0, Math.ceil((countdown - now) / 1000)) + "s", C.gold, true));
     else if (p.role !== "active") panel.push(text("Spectator", C.ice, true));
-    else {
-      const name = holder ? safe("name", () => api.getEntityName(holder)) || "Player" : "Assigning gift";
+    else if (!holder) {
+      panel.push(text(now < releaseAt ? "Move! Gift in: " + Math.ceil((releaseAt - now) / 1000) + "s" : "Preparing gift...", C.gold, true));
+    } else {
+      const name = safe("name", () => api.getEntityName(holder)) || "Player";
       panel.push(text(holder === id ? "YOU HAVE THE GIFT!" : "Gift: " + name, C.coral, true), text("\nExplosion in: " + Math.max(0, Math.ceil((deadline - now) / 1000)) + "s", C.gold, true));
     }
     safe("sidebar", () => api.setClientOption(id, "RightInfoText", panel));
@@ -45,29 +47,35 @@ function spectate(id) { const p = players.get(id); if (!p) return; if (!p.anchor
 function finish(now) {
   const left = active();
   if (left.length === 1) all("WINNER", (safe("name", () => api.getEntityName(left[0])) || "Player") + " wins!", C.mint);
-  round?.finish(players.keys()); round = null; phase = "waiting"; holder = null; deadline = 0;
+  round?.finish(players.keys()); round = null; phase = "waiting"; holder = null; releaseAt = 0; deadline = 0;
   for (const [id, p] of players) {
     safe("clear inventory", () => api.clearInventory(id)); spectators.leave(id); p.role = "waiting"; p.anchor = null;
   }
   schedule(now); sidebar(now);
 }
 function assign(now) {
+  if (now < releaseAt) return;
   const choices = active(); if (choices.length <= 1) { finish(now); return; }
   const id = choices[Math.floor(Math.random() * choices.length)];
   try { setGift(id, true); }
   catch (error) { log("give gift", error); safe("rollback gift", () => setGift(id, false)); return; }
-  holder = id; deadline = now + FUSE; passAt = now; nextParticle = 0;
+  holder = id; releaseAt = 0; deadline = now + FUSE; passAt = now; nextParticle = 0;
   all("TICK TOCK", (safe("name", () => api.getEntityName(id)) || "Player") + " has the explosive present!");
   sidebar(now);
 }
 function begin(now) {
   if (players.size < 2) { countdown = null; return; }
   for (const [id] of players) if (!safe("alive", () => api.isAlive(id)) || !spectators.leave(id)) return;
-  try { for (const id of players.keys()) { api.setPlayerGamemode(id, "survivaladventure"); api.clearInventory(id); } }
+  try { for (const id of players.keys()) {
+    api.setPlayerGamemode(id, "survivaladventure"); api.clearInventory(id);
+    api.setPosition(id, ...GAME.spawn); api.setVelocity(id, 0, 0, 0);
+  } }
   catch (error) { log("prepare", error); return; }
   round = createRound([...players.keys()]); phase = "playing"; countdown = null;
   for (const p of players.values()) p.role = "active";
-  assign(now); sidebar(now);
+  releaseAt = now + MOVE_TIME;
+  all("GET READY", "Move around! The explosive present arrives in 10 seconds.");
+  sidebar(now);
 }
 function explode(now) {
   if (!holder) return;
@@ -127,7 +135,7 @@ export function close() {
     safe("pickup restore", () => p.canPickUpItems == null ? api.setClientOptionToDefault(id, "canPickUpItems") : api.setClientOption(id, "canPickUpItems", p.canPickUpItems));
     safe("sidebar restore", () => api.setClientOptionToDefault(id, "RightInfoText"));
   }
-  players.clear(); phase = "waiting"; holder = null; round = null; countdown = null;
+  players.clear(); phase = "waiting"; holder = null; releaseAt = 0; round = null; countdown = null;
 }
 export function tick() {
   if (!inGame()) return;

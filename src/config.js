@@ -32,7 +32,7 @@ export const MINIGAMES = [
   { id: "gift_factory", variation: "gift_factory", title: "Gift Factory", npc: [70.5, 140, 67.5], spawn: null, returnPortal: null },
   { id: "hide_seek", variation: "hide_seek", title: "Hide & Seek", npc: [65.5, 140, 65.5], spawn: [1130, 1028, 1097], returnPortal: null },
   { id: "snow_race", variation: "snow_race", title: "Snow Race", npc: [60.5, 140, 65.5], spawn: [-769.5, 1059, -916.5], returnPortal: null },
-  { id: "present_panic", variation: "present_panic", title: "Present Panic", npc: [56.5, 140, 65.5], spawn: null, returnPortal: null },
+  { id: "present_panic", variation: "present_panic", title: "Present Panic", npc: [56.5, 140, 65.5], spawn: [2026.5, 1001, -1978.5], returnPortal: null },
 ];
 
 /* Délai anti-rebond entre deux envois d'un même joueur vers une variation :
