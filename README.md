@@ -204,11 +204,12 @@ reset on a pass, and a short 0.75-second cooldown prevents immediate tag-back.
 At the deadline the holder is eliminated, becomes a spectator, and a new gift
 with a fresh fuse is assigned among survivors; the last player wins. Late arrivals
 spectate. Departures count as eliminations and the remaining players continue.
-The gift is forced into the holder's selected hotbar slot, with firecracker
-particles while carried and on explosion; the game does not alter terrain.
+The gift is forced into the holder's selected hotbar slot, with small sparks
+while carried. Each elimination emits a larger yellow, orange, red and black
+particle burst; the game does not alter terrain.
 
 The NPC is at `[56.5,140,65.5]`; no arena boundary is enforced. The game uses `survivaladventure`;
-the real held item `Red Present`, melee callbacks, particle presets, spectator
+the real held item `Red Present`, melee callbacks, particle appearance, spectator
 mode, and alignment still need in-game testing. `Red Present` is used by the
 other games' native gift meshes but is not listed in the official item list.
 

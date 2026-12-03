@@ -21,10 +21,36 @@ function setGift(id, present) {
   api.setItemSlot(id, SLOT, present ? GIFT : "Air", present ? 1 : null, present ? { customDisplayName: "Explosive Present" } : undefined, true);
   if (present) api.setSelectedInventorySlotI(id, SLOT);
 }
-function particle(id, preset) {
+function particlePosition(id) {
   const pos = safe("position", () => api.getPosition(id));
-  if (!Array.isArray(pos) || pos.length < 3 || !pos.slice(0, 3).every(Number.isFinite)) return;
-  safe("particles", () => api.playParticleEffect({ presetId: preset, pos1: [pos[0] - 0.3, pos[1] + 0.5, pos[2] - 0.3], pos2: [pos[0] + 0.3, pos[1] + 1.5, pos[2] + 0.3] }));
+  return Array.isArray(pos) && pos.length >= 3 && pos.slice(0, 3).every(Number.isFinite) ? pos : null;
+}
+// Custom systems allow explicit particle sizes; firecracker presets do not.
+function sparks(id) {
+  const p = particlePosition(id); if (!p) return;
+  safe("particles", () => api.playParticleEffect({
+    texture: "glint", pos1: [p[0] - 0.25, p[1] + 0.5, p[2] - 0.25], pos2: [p[0] + 0.25, p[1] + 1.5, p[2] + 0.25],
+    dir1: [-0.4, 0.2, -0.4], dir2: [0.4, 1, 0.4], minLifeTime: 0.25, maxLifeTime: 0.5,
+    minEmitPower: 0.4, maxEmitPower: 1, minSize: 0.07, maxSize: 0.14, manualEmitCount: 5,
+    gravity: [0, -1, 0], velocityGradients: [{ timeFraction: 0, factor: 1, factor2: 1 }],
+    colorGradients: [{ timeFraction: 0, minColor: [255, 60, 20, 1], maxColor: [255, 190, 45, 1] }, { timeFraction: 1, minColor: [255, 60, 20, 0], maxColor: [255, 190, 45, 0] }],
+    blendMode: 1, hideDist: 100,
+  }));
+}
+function explosion(id) {
+  const p = particlePosition(id); if (!p) return;
+  // Separate bursts ensure all four colours are present at once. Standard
+  // alpha blending keeps the black smoke visible rather than additive black.
+  for (const rgb of [[255, 225, 20], [255, 100, 0], [230, 25, 10], [0, 0, 0]]) {
+    safe("particles", () => api.playParticleEffect({
+      texture: "square_particle", pos1: [p[0] - 0.25, p[1] + 0.7, p[2] - 0.25], pos2: [p[0] + 0.25, p[1] + 1.2, p[2] + 0.25],
+      dir1: [-1, -0.4, -1], dir2: [1, 1, 1], minLifeTime: 0.6, maxLifeTime: 1.2,
+      minEmitPower: 2.5, maxEmitPower: 6, minSize: 0.65, maxSize: 1.3, manualEmitCount: 20,
+      gravity: [0, -2, 0], velocityGradients: [{ timeFraction: 0, factor: 1, factor2: 1 }],
+      colorGradients: [{ timeFraction: 0, minColor: [...rgb, 1] }, { timeFraction: 1, minColor: [...rgb, 0] }],
+      blendMode: 1, hideDist: 100,
+    }));
+  }
 }
 function sidebar(now) {
   for (const [id, p] of players) {
@@ -80,7 +106,7 @@ function begin(now) {
 function explode(now) {
   if (!holder) return;
   const id = holder, p = players.get(id); holder = null;
-  particle(id, "redFirecrackerLarge");
+  explosion(id);
   safe("remove gift", () => setGift(id, false));
   if (p && p.role === "active") {
     p.role = "spectator"; p.anchor = anchor(id); round?.eliminate([id]);
@@ -156,7 +182,7 @@ export function tick() {
           else if (safe("selected slot", () => api.getSelectedInventorySlotI(id)) !== SLOT) safe("select gift", () => api.setSelectedInventorySlotI(id, SLOT));
         } else if (item?.name === GIFT) safe("remove stray gift", () => setGift(id, false));
       }
-      if (holder && now >= nextParticle) { particle(holder, "redFirecrackerSmall"); nextParticle = now + PARTICLE_INTERVAL; }
+      if (holder && now >= nextParticle) { sparks(holder); nextParticle = now + PARTICLE_INTERVAL; }
     }
   }
   if (now >= nextHud) sidebar(now);
