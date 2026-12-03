@@ -109,7 +109,7 @@ these APIs.
 | Ice Floor | `ice_floor` | Playable |
 | Gift Rain | `gift_rain` | Playable |
 | Gift Factory | `gift_factory` | Conveyor factory; in-game verification pending |
-| Present Panic | `present_panic` | Prototype; arena coordinates and in-game verification pending |
+| Present Panic | `present_panic` | Prototype; in-game verification pending |
 | Snow Race | `snow_race` | Playable |
 | Hide & Seek | `hide_seek` | Playable |
 
@@ -120,8 +120,7 @@ rotation is periodically reapplied toward the spawn while the held disabled AI
 keeps them still. The heading convention and visual result need in-game validation.
 NPC locations and variation names live
 in `src/config.js`. Christmas Parkour can be entered but has no configured spawn or rules. Gift
-Factory uses the supplied map coordinates. Present Panic has a provisional NPC position
-and no configured arena spawn; the engine chooses the player arrival until supplied.
+Factory uses the supplied map coordinates. Present Panic uses its supplied NPC and arena spawn positions.
 `/cp spawn` returns players to the hub. Buying a shop item with the key
 `lobbySpawn` also returns the buyer to the spawn: from other variations it
 syncs the leaderboard and requests `default`; in `default` it teleports them
@@ -197,8 +196,9 @@ The largest gifts are scaled down without changing their point values. No gifts 
 
 ### Present Panic
 
-An explosive present is assigned randomly after a 30-second countdown when at
-least two players are present. The holder passes it by striking another active
+With at least two players, a 30-second countdown starts the round; players
+spawn at `[2026.5,1001,-1978.5]` and have 10 seconds to move before the first
+explosive present is assigned randomly. The holder passes it by striking another active
 player in melee; all player hits deal zero damage. The 20-second fuse does not
 reset on a pass, and a short 0.75-second cooldown prevents immediate tag-back.
 At the deadline the holder is eliminated, becomes a spectator, and a new gift
@@ -207,9 +207,7 @@ spectate. Departures count as eliminations and the remaining players continue.
 The gift is forced into the holder's selected hotbar slot, with firecracker
 particles while carried and on explosion; the game does not alter terrain.
 
-The NPC at `[56.5,140,65.5]` is provisional. The `present_panic` variation has
-no specified spawn or arena yet, so players remain at their engine arrival
-positions and no arena boundary is enforced. The game uses `survivaladventure`;
+The NPC is at `[56.5,140,65.5]`; no arena boundary is enforced. The game uses `survivaladventure`;
 the real held item `Red Present`, melee callbacks, particle presets, spectator
 mode, and alignment still need in-game testing. `Red Present` is used by the
 other games' native gift meshes but is not listed in the official item list.
