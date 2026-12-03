@@ -21,7 +21,7 @@ test("waiting, survival adventure, configured spawn and one selected gift with p
   w.advance(1); assert.match(panel(w, "p1"), /Move! Gift in: 10s/);
   assert.equal(gift(w, "p1"), undefined); w.advance(10_000); assert.equal(gift(w, "p1"), "Red Present"); assert.equal(gift(w, "p2"), undefined);
   assert.equal(w.state.selectedSlots.get("p1"), 0); assert.equal(w.state.gamemodes.get("p2"), "survivaladventure");
-  assert.equal(w.state.particles.at(-1).presetId, "redFirecrackerSmall");
+  assert.equal(w.state.particles.at(-1).texture, "glint");
   assert.match(panel(w, "p1"), /YOU HAVE THE GIFT.*20s/s);
   assert.deepEqual(w.state.players.get("p1").pos, [2026.5,1001,-1978.5]);
 });
@@ -34,7 +34,7 @@ test("melee passes gift without damage, maintains the fuse and ignores unrelated
   w.advance(14_999); assert.equal(points(w, "p2"), 0); assert.match(panel(w, "p1"), /1s/);
   w.advance(1); assert.equal(points(w, "p2"), 10); assert.equal(w.state.gamemodes.get("p2"), "spectator");
   assert.equal(gift(w, "p2"), undefined); assert.equal(gift(w, "p1"), "Red Present");
-  assert.ok(w.state.particles.some(p => p.presetId === "redFirecrackerLarge")); assert.match(panel(w, "p1"), /20s/);
+  assert.equal(w.state.particles.filter(p => p.texture === "square_particle").length, 4); assert.match(panel(w, "p1"), /20s/);
   w.advance(20_000); assert.deepEqual([points(w,"p1"), points(w,"p2"), points(w,"p3")], [20,10,30]);
   assert.equal(w.state.gamemodes.get("p2"), "survivaladventure"); assert.match(w.text("p3"), /wins!/);
 });
@@ -83,7 +83,7 @@ test("close clears gifts and restores spectator state and options", () => {
 test("the holder can pass again after cooldown, particles follow the new holder, and fuse is not reset", () => {
   const w = setup(3); start(w); w.setPosition("p1", [1,2,3]); w.setPosition("p2", [11,12,13]);
   w.advance(1000); hit(w,"p1","p2"); w.advance(400);
-  const emitted = w.state.particles.at(-1); assert.equal(emitted.presetId,"redFirecrackerSmall");
+  const emitted = w.state.particles.at(-1); assert.equal(emitted.texture,"glint");
   assert.ok(emitted.pos1[0] > 10 && emitted.pos1[2] > 12);
   hit(w,"p2","p3"); assert.equal(gift(w,"p2"),"Red Present");
   w.advance(350); hit(w,"p2","p3"); assert.equal(gift(w,"p3"),"Red Present");
@@ -137,4 +137,33 @@ test("when too few players remain during movement, the round finishes without a 
   assert.equal(points(w,"p1"),10); assert.equal(points(w,"p2"),20);
   assert.match(panel(w,"p2"), /Waiting for 2/);
   w.advance(15_000); assert.equal(gift(w,"p2"),undefined); assert.equal(w.state.particles.length,0);
+});
+
+test("small sparks follow the holder and explosion emits a single large four-colour burst", () => {
+  const w = setup(3); start(w); w.setPosition("p1", [40, 60, 80]); w.advance(400);
+  const sparks = w.state.particles.at(-1);
+  assert.equal(sparks.texture, "glint"); assert.equal(sparks.manualEmitCount, 5);
+  assert.equal(sparks.minSize, 0.07); assert.equal(sparks.maxSize, 0.14);
+  assert.ok(sparks.pos1[0] > 39 && sparks.pos1[2] > 79);
+  w.state.particles.length = 0; w.advance(19_600);
+  const burst = w.state.particles.filter(p => p.texture === "square_particle");
+  assert.equal(burst.length, 4);
+  assert.deepEqual(burst.map(p => Array.from(p.colorGradients[0].minColor)), [
+    [255,225,20,1], [255,100,0,1], [230,25,10,1], [0,0,0,1],
+  ]);
+  for (const effect of burst) {
+    assert.ok(effect.minSize > sparks.maxSize); assert.equal(effect.maxSize, 1.3);
+    assert.equal(effect.manualEmitCount, 20); assert.equal(effect.blendMode, 1);
+    assert.ok(effect.pos1[0] > 39 && effect.pos1[2] > 79);
+  }
+  assert.equal(points(w,"p1"),10); assert.equal(gift(w,"p2"),"Red Present");
+  w.advance(400); assert.equal(w.state.particles.filter(p => p.texture === "square_particle").length, 4);
+  assert.equal(w.state.blockWrites.length, 0);
+});
+
+test("failed explosion particles do not block elimination or awarding the next gift", () => {
+  const w = setup(3); start(w); w.state.failParticles = true; w.advance(20_000);
+  assert.equal(points(w,"p1"), 10); assert.equal(w.state.gamemodes.get("p1"), "spectator");
+  assert.equal(gift(w,"p2"), "Red Present");
+  assert.equal(w.state.logs.filter(x => x.includes("[Present Panic] particles")).length, 1);
 });
