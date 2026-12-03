@@ -138,9 +138,11 @@ waiting only returns the player to spawn. There is no finish line or time limit.
 
 The shared path begins at `[2095, 1001, 2076]` and proceeds toward X+, with
 platforms from 1×1×2 to 3×1×3, varying in Z and by up to one Y level between
-successive platforms. The first four stay for 15 seconds after creation; later
-ones last 3.5 seconds. They may reappear after a one-second gap if a player is
-nearby. Each player earns one bonus point for each distinct generated platform
+successive platforms. The first stays for 15 seconds after creation, with each
+successive platform lasting 0.5 seconds less, down to a minimum of 3.5 seconds.
+A private direction arrow for every player, including spectators, points to the
+furthest intact, currently generated platform and disappears when none exists.
+Platforms may reappear after a one-second gap if a player is nearby. Each player earns one bonus point for each distinct generated platform
 they stand on during a round, even if it reappears; revisits give no extra
 points. This bonus is in addition to placement points. Failed bonus credits are
 retried during the lobby session; if both player and lobby storage remain

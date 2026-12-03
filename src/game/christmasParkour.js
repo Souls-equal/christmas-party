@@ -7,13 +7,15 @@ import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("christmas_parkour");
 const START = [2095, 1001, 2076];
-const WAIT = 30_000, FIRST_COUNT = 4, FIRST_LIFETIME = 15_000, LIFETIME = 3500;
+const WAIT = 30_000, FIRST_COUNT = 4, FIRST_LIFETIME = 15_000, LIFETIME_STEP = 500, MIN_LIFETIME = 3500;
+const MARKER = "christmas-parkour-last-platform";
 const REAPPEAR_DELAY = 1000, SCAN_INTERVAL = 250, FALL_DISTANCE = 5;
 // A repeating layout avoids an ever-rising floor, keeps consecutive height
 // changes to at most one block and gives adjacent platforms overlapping Z.
 const WIDTH = [2, 3, 1, 2, 3, 1], DEPTH = [2, 3, 2, 2, 3, 2];
 const XOFF = [0, 4, 9, 12, 16, 21], YOFF = [0, 1, 0, -1, 0, 1], ZOFF = [0, 1, 0, -1, 0, 1];
 const players = new Map(), platforms = new Map(), cooldowns = new Map(), reported = new Set();
+const arrowViewers = new Set(), arrowTargets = new Map();
 let phase = "waiting", countdown = null, round = null, nextScan = 0, nextHud = 0, nextPrepare = 0;
 function inGame() { return currentVariation() === GAME.variation; }
 function report(label, error) {
@@ -44,7 +46,7 @@ function build(index, now) {
     const platform = { positions: [], block, expires: now, complete: false };
     platforms.set(index, platform);
     for (const pos of positions) { platform.positions.push(pos); api.setBlock(...pos, block); }
-    platform.expires = now + (index < FIRST_COUNT ? FIRST_LIFETIME : LIFETIME);
+    platform.expires = now + Math.max(MIN_LIFETIME, FIRST_LIFETIME - index * LIFETIME_STEP);
     platform.complete = true;
   } catch (error) { report("build", error); }
 }
@@ -62,6 +64,38 @@ function cleanup(now, all = false) {
     if (!remaining.length) { platforms.delete(index); if (!all) cooldowns.set(index, now + REAPPEAR_DELAY); }
   }
   for (const [index, until] of cooldowns) if (now >= until) cooldowns.delete(index);
+}
+// Show the furthest still-intact generated platform to every player, including
+// spectators. Keep failed clears for retry; never intentionally point at an
+// expired, partially built, unloaded, or externally changed platform.
+function clearArrow(id) {
+  if (!arrowViewers.has(id)) return;
+  try { api.clearDirectionArrow(id, MARKER); arrowViewers.delete(id); arrowTargets.delete(id); }
+  catch (error) { report("clear arrow", error); }
+}
+function updateArrows(now) {
+  let last = -1;
+  if (phase === "playing") {
+    const candidates = [...platforms].filter(([,p]) => p.complete && now < p.expires).sort((a,b) => b[0] - a[0]);
+    for (const [index, platform] of candidates) {
+      try {
+        if (platform.positions.every(pos => api.isBlockInLoadedChunk(...pos) && api.getBlock(...pos) === platform.block)) { last = index; break; }
+      } catch (error) { report("arrow platform", error); }
+    }
+  }
+  for (const id of arrowViewers) if (last < 0 || !players.has(id)) clearArrow(id);
+  if (last < 0) return;
+  const { x, y, z, width, depth } = layout(last);
+  for (const id of players.keys()) {
+    if (arrowTargets.get(id) === last) continue;
+    arrowViewers.add(id);
+    try {
+      api.setDirectionArrow(id, MARKER, [x + width / 2, y + 1, z + depth / 2], "Last platform", false, { color: C.gold });
+      arrowTargets.set(id, last);
+    } catch (error) {
+      report("set arrow", error); arrowTargets.delete(id); clearArrow(id);
+    }
+  }
 }
 function active() { return [...players].filter(([,p]) => p.role === "active").map(([id]) => id); }
 function schedule(now) { countdown = players.size >= 2 ? now + WAIT : null; }
@@ -107,7 +141,7 @@ function finish(now) {
   if (left.length === 1) for (const id of players.keys()) safe("winner", () => api.sendMessage(id, notice("fa-solid fa-trophy", "WINNER", (safe("name", () => api.getEntityName(left[0])) || "Player") + " wins!", C.gold)));
   for (const [id,p] of players) flushBonus(id,p);
   round?.finish(players.keys()); round = null; phase = "waiting";
-  cleanup(now, true); cooldowns.clear();
+  cleanup(now, true); cooldowns.clear(); updateArrows(now);
   for (const [id,p] of players) { spectators.leave(id); p.role = "waiting"; p.rescue = true; rescue(id,p); }
   schedule(now); sidebar(now);
 }
@@ -117,13 +151,14 @@ export function join(id) {
   if (existing) {
     // The world join callback resets the gamemode even on a duplicate join.
     if (existing.role === "spectator") { spectators.forget(id); spectator(id); }
+    arrowTargets.delete(id); updateArrows(Date.now());
     return;
   }
   const p = { role: phase === "playing" ? "spectator" : "waiting", visited: new Set(), floorY: START[1], rescue: false, unpaid: 0, bonusRound: null };
   players.set(id,p);
   if (p.role === "spectator") spectator(id);
   else if (players.size >= 2 && countdown === null) schedule(Date.now());
-  sidebar(Date.now());
+  updateArrows(Date.now()); sidebar(Date.now());
 }
 export function leave(id) {
   if (!inGame()) return;
@@ -131,7 +166,7 @@ export function leave(id) {
   flushBonus(id,p);
   if (p.unpaid) report("progress credit", "Could not save progress before player left");
   if (phase === "playing") { if (p.role === "active") round?.eliminate([id]); round?.detach(id); }
-  spectators.leave(id); spectators.forget(id);
+  clearArrow(id); spectators.leave(id); spectators.forget(id);
   safe("sidebar restore", () => api.setClientOptionToDefault(id, "RightInfoText"));
   players.delete(id);
   if (phase === "playing" && active().length <= 1) finish(Date.now());
@@ -153,6 +188,7 @@ export function stand(id,x,y,z) {
 }
 export function close() {
   if (inGame()) cleanup(Date.now(), true);
+  for (const id of arrowViewers) clearArrow(id);
   for (const [id,p] of players) { flushBonus(id,p); spectators.leave(id); spectators.forget(id); safe("sidebar restore", () => api.setClientOptionToDefault(id, "RightInfoText")); }
   players.clear(); cooldowns.clear(); phase = "waiting"; round = null; countdown = null;
 }
@@ -194,5 +230,6 @@ export function tick() {
       for (const index of wanted) if (!platforms.has(index) && !cooldowns.has(index)) build(index, now);
     }
   }
+  updateArrows(now);
   if (now >= nextHud) sidebar(now);
 }
