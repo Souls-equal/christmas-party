@@ -333,7 +333,7 @@ test("unreadable waiting positions do not cause a reset; another game's falling 
   const w = setup(1); w.setPosition("p1",[0,995,0]); w.state.failPositionReadsFor.add("p1"); w.advance(1);
   assert.deepEqual(w.state.players.get("p1").pos,[0,995,0]);
   w.state.failPositionReadsFor.clear(); w.advance(1); assert.deepEqual(w.state.players.get("p1").pos,[2026.5,1001,-1978.5]);
-  const other = createWorld(); other.setVariation("christmas_parkour"); other.addPlayer("p1","Player",undefined,[0,995,0]);
+  const other = createWorld(); other.setVariation("default"); other.addPlayer("p1","Player",undefined,[0,995,0]);
   other.callbacks.onPlayerJoin("p1"); other.setPosition("p1",[0,995,0]); other.advance(1); assert.deepEqual(other.state.players.get("p1").pos,[0,995,0]);
 });
 

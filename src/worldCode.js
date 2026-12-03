@@ -140,6 +140,7 @@ onBlockStandStart = (playerId, x, y, z) => {
   } catch (error) {
     reportError("onBlockStandStart", error);
   }
+  try { christmasParkour.stand(playerId, x, y, z); } catch (error) { reportError("Christmas Parkour stand", error); }
   try { iceFloor.stand(playerId, x, y, z); } catch (error) { reportError("Ice Floor stand", error); }
 };
 

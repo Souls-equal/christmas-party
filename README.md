@@ -75,7 +75,7 @@ are credited to the existing global score and top 20 as soon as the place is
 fixed. Leaving while still competing counts as an elimination, and reconnecting
 does not earn a second award.
 
-In Ice Floor and Snowball Fight, later elimination means a higher place. In Gift
+In Ice Floor, Snowball Fight and Christmas Parkour, later elimination means a higher place. In Gift
 Rain, gift scores rank the remaining players, with ties shared; leaving early
 counts as an elimination. Each player's net gift score (after crush penalties)
 is credited separately in addition to placement points, at round end or on
@@ -127,17 +127,31 @@ directly to the spawn point. The item must be configured in the shop separately.
 
 ### Christmas Parkour
 
-Players arrive at `[2075.5, 1002, 2072.5]`. Near the route beginning at
-`[2095, 1001, 2076]`, shared 2×1×2 wool platforms appear ahead in X+, four
-blocks apart. Each disappears 3.5 seconds after it is created, whether or not
-anyone uses it. After a one-second gap it can reappear if a player is nearby;
-players therefore share platform timing. Generation uses only empty, loaded
-space and does not replace existing blocks. Failed or unloaded cleanup is
-retried while the lobby runs. Cleanup at lobby close is best-effort; platform
-ownership is kept in memory, so an abrupt shutdown or reload can leave blocks
-behind. This prototype has no finish line, scoring,
-round timer or automatic fall rescue. The starting approach, jump distances,
-chunk loading and platform timing need verification in Bloxd.
+Players arrive at `[2075.5, 1002, 2072.5]`. With two players a 30-second
+countdown begins; everyone is returned to spawn with an empty inventory when
+the round starts. Late arrivals spectate until the next round. A player falling
+five blocks below the last platform they stood on (or the starting level) is
+eliminated and returned to spawn as a spectator. Simultaneous falls tie;
+leaving counts as elimination. The round ends when at most one player remains,
+with the standard placement points awarded to the last survivor. A fall during
+waiting only returns the player to spawn. There is no finish line or time limit.
+
+The shared path begins at `[2095, 1001, 2076]` and proceeds toward X+, with
+platforms from 1×1×2 to 3×1×3, varying in Z and by up to one Y level between
+successive platforms. The first four stay for 15 seconds after creation; later
+ones last 3.5 seconds. They may reappear after a one-second gap if a player is
+nearby. Each player earns one bonus point for each distinct generated platform
+they stand on during a round, even if it reappears; revisits give no extra
+points. This bonus is in addition to placement points. Failed bonus credits are
+retried during the lobby session; if both player and lobby storage remain
+unavailable when a player leaves, those credits cannot be guaranteed.
+
+Generation uses only empty, loaded space and does not replace existing blocks.
+Failed or unloaded cleanup is retried while the lobby runs. Cleanup at lobby
+close is best-effort; platform ownership is kept in memory, so an abrupt
+shutdown or reload can leave blocks behind. The starting approach, jump
+reachability, spectator mode, chunk loading and timing need verification in
+Bloxd.
 
 ### Ice Floor
 
