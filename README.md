@@ -204,8 +204,10 @@ player in melee; all player hits deal zero damage. The 20-second fuse does not
 reset on a pass, and a short 0.75-second cooldown prevents immediate tag-back.
 At the deadline the holder is eliminated, becomes a spectator, and a new gift
 with a fresh fuse is assigned among survivors; the last player wins. Late arrivals
-spectate. Falling to Y 996 or lower (five blocks below the spawn) immediately
-eliminates an active player, including during the opening movement period; they
+spectate. During the pre-round wait, falling to Y 996 or lower (five blocks
+below spawn) returns the player to spawn without elimination or points. During
+an active round, including the opening movement period, the same fall threshold
+immediately eliminates the player; they
 are returned to the spawn as a spectator. Simultaneous falls tie. If the holder
 falls, another survivor receives a fresh gift and fuse. Departures also count as
 eliminations and the remaining players continue.

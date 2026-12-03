@@ -263,9 +263,10 @@ test("a falling holder loses the gift; another survivor gets a new fuse and arro
   w.advance(1); assert.equal(points(w,"p2"),20); assert.equal(points(w,"p3"),30);
 });
 
-test("falls in the initial movement phase do not start the gift early; waiting and spectators are ignored", () => {
+test("falls in the initial movement phase do not start the gift early; waiting is safe and spectators are ignored", () => {
   const w = setup(4); w.setPosition("p1", [0,900,0]); w.advance(1);
   assert.equal(points(w,"p1"),0); // waiting, not a participant yet
+  assert.deepEqual(w.state.players.get("p1").pos, [2026.5,1001,-1978.5]);
   w.advance(29_999); w.addPlayer("late","Late"); w.callbacks.onPlayerJoin("late");
   w.setPosition("late", [0,900,0]); w.setPosition("p1", [0,995,0]); w.advance(1);
   assert.equal(points(w,"p1"),10); assert.equal(points(w,"late"),0);
@@ -297,4 +298,39 @@ test("failed fall teleport retries after round end and blocks restarting until r
   w.state.failPlayerPositionFor.clear(); w.advance(1);
   assert.deepEqual(w.state.players.get("p1").pos,[2026.5,1001,-1978.5]);
   assert.match(panel(w,"p2"),/Move! Gift in: 10s/); assert.equal(points(w,"p1"),10);
+});
+
+test("waiting players falling five blocks are returned without elimination, points or a countdown reset", () => {
+  const w = setup(1);
+  w.setPosition("p1", [1, 996.001, 2]); w.advance(1);
+  assert.deepEqual(w.state.players.get("p1").pos, [1,996.001,2]);
+  w.setPosition("p1", [1, 996, 2]); w.state.velocities.set("p1", [1,-10,2]); w.advance(1);
+  assert.deepEqual(w.state.players.get("p1").pos, [2026.5,1001,-1978.5]);
+  assert.deepEqual(w.state.velocities.get("p1"), [0,0,0]);
+  assert.equal(w.state.gamemodes.get("p1"),"survivaladventure"); assert.equal(points(w,"p1"),0);
+  assert.doesNotMatch(w.text("p1"), /ELIMINATED|ROUND RESULTS/);
+  w.addPlayer("p2", "Player 2"); w.callbacks.onPlayerJoin("p2"); w.advance(10_000);
+  w.setPosition("p1",[0,900,0]); w.setPosition("p2",[0,950,0]); w.advance(1);
+  assert.deepEqual(w.state.players.get("p1").pos,[2026.5,1001,-1978.5]);
+  assert.deepEqual(w.state.players.get("p2").pos,[2026.5,1001,-1978.5]);
+  assert.match(panel(w,"p1"),/Starts in: 20s/); assert.equal(points(w,"p2"),0);
+  w.advance(19_999); assert.match(panel(w,"p1"),/Move! Gift in: 10s/);
+});
+
+test("waiting fall teleport failures retry and prevent starting until the player is rescued", () => {
+  const w = setup(2); w.setPosition("p1",[0,995,0]); w.state.failPlayerPositionFor.add("p1");
+  w.advance(1); assert.deepEqual(w.state.players.get("p1").pos,[0,995,0]); assert.equal(points(w,"p1"),0);
+  w.advance(29_999); assert.match(panel(w,"p2"), /Starts in: 0s/); assert.equal(gift(w,"p1"),undefined);
+  assert.equal(w.state.logs.filter(s => s.includes("[Present Panic] fall rescue")).length,1);
+  w.state.failPlayerPositionFor.clear(); w.advance(1);
+  assert.deepEqual(w.state.players.get("p1").pos,[2026.5,1001,-1978.5]);
+  assert.match(panel(w,"p2"),/Move! Gift in: 10s/); assert.equal(points(w,"p1"),0);
+});
+
+test("unreadable waiting positions do not cause a reset; another game's falling players are untouched", () => {
+  const w = setup(1); w.setPosition("p1",[0,995,0]); w.state.failPositionReadsFor.add("p1"); w.advance(1);
+  assert.deepEqual(w.state.players.get("p1").pos,[0,995,0]);
+  w.state.failPositionReadsFor.clear(); w.advance(1); assert.deepEqual(w.state.players.get("p1").pos,[2026.5,1001,-1978.5]);
+  const other = createWorld(); other.setVariation("christmas_parkour"); other.addPlayer("p1","Player",undefined,[0,995,0]);
+  other.callbacks.onPlayerJoin("p1"); other.advance(1); assert.deepEqual(other.state.players.get("p1").pos,[0,995,0]);
 });
