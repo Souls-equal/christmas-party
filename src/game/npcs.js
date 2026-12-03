@@ -18,6 +18,7 @@ const descriptions = {
   gift_rain: "Catch gifts and dodge giant presents!",
   gift_factory: "Pack orders and race to finish first!",
   snow_race: "Race your kart around the icy track!",
+  present_panic: "Pass the explosive present before it blows!",
 };
 const colors = [C.ice, C.mint, C.gold, C.coral, C.bronze, C.ice];
 

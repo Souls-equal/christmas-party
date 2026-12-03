@@ -37,7 +37,7 @@ export function createWorld(existingMobs = new Map()) {
     meshes: new Map(), nextMesh: 0, meshCreateCount: 0,
     failMeshAt: null, failMeshDelete: false, failMeshPosition: false, failMeshUpdate: false,
     failEntityScan: false, failLobbyDbReads: false, cosmetics: new Map(),
-    giftFloor: false, sounds: [],
+    giftFloor: false, sounds: [], particles: [], failParticles: false,
     blocks: new Map(),
     blockWrites: [],
     unloadedChunks: new Set(),
@@ -193,6 +193,7 @@ export function createWorld(existingMobs = new Map()) {
       if (state.failEntityScan) throw new Error("entity scan failed");
       return [...state.players, ...state.meshes, ...state.mobs].filter(([, p]) => p.pos.every((v, i) => v >= min[i] && v <= max[i])).map(([id]) => id);
     },
+    playParticleEffect(opts) { if (state.failParticles) throw new Error("particles failed"); state.particles.push(opts); },
     broadcastSound(name, volume, rate, settings) { state.sounds.push({ name, volume, rate, settings }); },
     playSound(id, name, volume, rate) { state.sounds.push({ id, name, volume, rate }); },
     getOtherEntitySetting(viewer, target, setting) {
@@ -274,6 +275,7 @@ export function createWorld(existingMobs = new Map()) {
       const item = (state.inventories.get(id) || [])[0];
       return item ? { name: item.item, amount: item.amount } : null;
     },
+    setSelectedInventorySlotI(id, slot) { state.selectedSlots.set(id, slot); },
     getSelectedInventorySlotI(id) { return state.selectedSlots.get(id) ?? 0; },
     getItemSlot(id, index) {
       const item = (state.inventories.get(id) || [])[index];
