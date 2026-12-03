@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createWorld, visibleText } from "./support/harness.js";
+
+function setup(count = 2) {
+  const w = createWorld(); w.setVariation("present_panic");
+  for (let i = 1; i <= count; i++) { w.addPlayer("p" + i, "Player " + i, undefined, [10*i,100,0]); w.callbacks.onPlayerJoin("p" + i); }
+  return w;
+}
+function gift(w, id) { return (w.state.inventories.get(id) || [])[0]?.item; }
+function hit(w, a, b, cause = "Melee") { return w.callbacks.onPlayerDamagingOtherPlayer(a, b, 20, "Red Present", "Body", null, { cause }); }
+function panel(w, id) { return visibleText(w.option(id, "RightInfoText")); }
+function points(w, id) { return w.playerDb(id, "cp.score") || 0; }
+
+test("waiting, survival adventure, temporary positions and one selected gift with particles", () => {
+  const w = setup(1); assert.deepEqual(w.state.players.get("p1").pos, [10,100,0]);
+  assert.equal(w.state.gamemodes.get("p1"), "survivaladventure"); w.advance(60_000);
+  assert.match(panel(w, "p1"), /Waiting for 2/);
+  w.addPlayer("p2", "Bob"); w.callbacks.onPlayerJoin("p2"); w.advance(29_999); assert.equal(gift(w, "p1"), undefined);
+  w.advance(1); assert.equal(gift(w, "p1"), "Red Present"); assert.equal(gift(w, "p2"), undefined);
+  assert.equal(w.state.selectedSlots.get("p1"), 0); assert.equal(w.state.gamemodes.get("p2"), "survivaladventure");
+  assert.equal(w.state.particles.at(-1).presetId, "redFirecrackerSmall");
+  assert.match(panel(w, "p1"), /YOU HAVE THE GIFT.*20s/s);
+  assert.deepEqual(w.state.players.get("p1").pos, [10,100,0]);
+});
+
+test("melee passes gift without damage, maintains the fuse and ignores unrelated hits", () => {
+  const w = setup(3); w.advance(30_000); w.advance(5000);
+  assert.equal(hit(w, "p3", "p2"), 0); assert.equal(hit(w, "p1", "p2", "Projectile"), 0); assert.equal(gift(w, "p1"), "Red Present");
+  assert.equal(hit(w, "p1", "p2"), 0); assert.equal(gift(w, "p1"), undefined); assert.equal(gift(w, "p2"), "Red Present");
+  assert.equal(hit(w, "p2", "p1"), 0); assert.equal(gift(w, "p2"), "Red Present");
+  w.advance(14_999); assert.equal(points(w, "p2"), 0); assert.match(panel(w, "p1"), /1s/);
+  w.advance(1); assert.equal(points(w, "p2"), 10); assert.equal(w.state.gamemodes.get("p2"), "spectator");
+  assert.equal(gift(w, "p2"), undefined); assert.equal(gift(w, "p1"), "Red Present");
+  assert.ok(w.state.particles.some(p => p.presetId === "redFirecrackerLarge")); assert.match(panel(w, "p1"), /20s/);
+  w.advance(20_000); assert.deepEqual([points(w,"p1"), points(w,"p2"), points(w,"p3")], [20,10,30]);
+  assert.equal(w.state.gamemodes.get("p2"), "survivaladventure"); assert.match(w.text("p3"), /wins!/);
+});
+
+test("late spectators cannot receive or pass the gift, inventory cannot be moved or dropped", () => {
+  const w = setup(2); w.advance(30_000); w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late");
+  assert.equal(w.state.gamemodes.get("late"), "spectator"); w.advance(1000);
+  assert.equal(hit(w, "p1", "late"), 0); assert.equal(gift(w, "p1"), "Red Present");
+  assert.equal(w.callbacks.onPlayerDropItem("p1", 0,0,0,"Red Present"), "preventDrop");
+  assert.equal(w.callbacks.onPlayerSwapInvenSlots("p1",0,1), "preventChange");
+  assert.equal(w.callbacks.onPlayerMoveItemIntoIdxs("p1",0,2,0,1), "preventChange");
+  assert.equal(w.callbacks.onPlayerMoveItemOutOfInventory("p1","Red Present",1,0,"Chest"), "preventChange");
+  w.state.selectedSlots.set("p1", 4); w.advance(50); assert.equal(w.state.selectedSlots.get("p1"), 0);
+  w.state.inventories.set("p1", []); w.advance(50); assert.equal(gift(w, "p1"), "Red Present");
+});
+
+test("departures transfer or end the round and clean up the gift", () => {
+  const w = setup(3); w.advance(30_000); w.removePlayer("p1");
+  assert.equal(points(w, "p1"), 10); assert.equal(gift(w, "p1"), undefined); assert.equal(gift(w, "p2"), "Red Present");
+  w.removePlayer("p3"); assert.equal(points(w, "p2"), 30); assert.equal(gift(w, "p2"), undefined);
+  assert.match(panel(w, "p2"), /Waiting for 2/);
+});
+
+test("failed item writes do not transfer ownership and retry, particle failures are contained", () => {
+  const w = setup(2); w.state.failSlotWritesFor.add("p1"); w.advance(30_000);
+  assert.equal(gift(w,"p1"), undefined); w.state.failSlotWritesFor.clear(); w.advance(1000); assert.equal(gift(w,"p1"), "Red Present");
+  w.state.failSlotWritesFor.add("p1"); assert.equal(hit(w,"p1","p2"), 0);
+  assert.equal(gift(w,"p1"), "Red Present"); assert.equal(gift(w,"p2"), undefined);
+  w.state.failSlotWritesFor.clear(); w.state.failParticles = true; w.advance(800);
+  assert.equal(hit(w,"p1","p2"), 0); assert.equal(gift(w,"p2"), "Red Present");
+  assert.ok(w.state.logs.some(x => x.includes("[Present Panic] particles")));
+});
+
+test("a hit at the exact deadline explodes rather than passing the present", () => {
+  const w = setup(); w.advance(30_000); w.state.now += 20_000;
+  assert.equal(hit(w,"p1","p2"), 0); assert.equal(points(w,"p1"),10); assert.equal(points(w,"p2"),20);
+  assert.equal(gift(w,"p2"),undefined);
+});
+
+test("close clears gifts and restores spectator state and options", () => {
+  const w = setup(2); w.advance(30_000); w.addPlayer("late","Late"); w.callbacks.onPlayerJoin("late");
+  w.callbacks.onClose(); assert.equal(gift(w,"p1"),undefined); assert.equal(w.state.gamemodes.get("late"),"survivaladventure");
+  assert.equal(w.option("p1","canPickUpItems"),true);
+});
+
+test("the holder can pass again after cooldown, particles follow the new holder, and fuse is not reset", () => {
+  const w = setup(3); w.advance(30_000); w.setPosition("p1", [1,2,3]); w.setPosition("p2", [11,12,13]);
+  w.advance(1000); hit(w,"p1","p2"); w.advance(400);
+  const emitted = w.state.particles.at(-1); assert.equal(emitted.presetId,"redFirecrackerSmall");
+  assert.ok(emitted.pos1[0] > 10 && emitted.pos1[2] > 12);
+  hit(w,"p2","p3"); assert.equal(gift(w,"p2"),"Red Present");
+  w.advance(350); hit(w,"p2","p3"); assert.equal(gift(w,"p3"),"Red Present");
+  w.advance(18_250); assert.equal(points(w,"p3"),10); assert.equal(w.state.gamemodes.get("p3"),"spectator");
+});
+
+test("new round starts with clean state and former spectators rejoin", () => {
+  const w = setup(2); w.advance(30_000); w.advance(20_000);
+  assert.equal(w.state.gamemodes.get("p1"),"survivaladventure");
+  w.advance(30_000); assert.equal(gift(w,"p1"),"Red Present");
+  assert.match(panel(w,"p1"), /20s/); assert.equal(points(w,"p1"),10);
+});
+
+test("a failed recipient write keeps the gift with its holder until a successful hit", () => {
+  const w = setup(2); w.advance(30_000); w.advance(1000);
+  w.state.failSlotWritesFor.add("p2"); hit(w,"p1","p2");
+  assert.equal(gift(w,"p1"),"Red Present"); assert.equal(gift(w,"p2"),undefined);
+  w.state.failSlotWritesFor.clear(); hit(w,"p1","p2"); assert.equal(gift(w,"p2"),"Red Present");
+});

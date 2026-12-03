@@ -15,50 +15,50 @@ test("an unloaded destination is retried after loading without duplicating the o
   const w = start();
   w.state.unloadedNpcPositions.add("67,140,83");
   w.callbacks.onPlayerJoin("p1");
-  assert.equal(w.state.mobs.size, 6);
+  assert.equal(w.state.mobs.size, 7);
   assert.equal(mobFor(w, "Snowball Fight"), undefined);
   assert.equal(w.state.spawnAttempts.includes("Snowball Fight"), false);
   w.state.unloadedNpcPositions.clear();
   retry(w);
-  assert.equal(w.state.mobs.size, 7);
+  assert.equal(w.state.mobs.size, 8);
   assert.deepEqual(mobFor(w, "Snowball Fight")[1].pos, MINIGAMES[0].npc);
   retry(w);
-  assert.equal(w.state.mobs.size, 7);
+  assert.equal(w.state.mobs.size, 8);
 });
 
 test("one thrown spawn failure does not block other NPCs and retries later", () => {
   const w = start();
   w.state.failSpawnFor.add("Snowball Fight");
   w.callbacks.onPlayerJoin("p1");
-  assert.equal(w.state.mobs.size, 6);
+  assert.equal(w.state.mobs.size, 7);
   assert.ok(mobFor(w, "Hide & Seek"));
   assert.match(w.state.logs.join("\n"), /snowball_fight spawn: spawn failed/);
   retry(w);
   assert.equal(w.state.logs.filter((s) => s.includes("snowball_fight spawn")).length, 1);
   w.state.failSpawnFor.clear();
   retry(w);
-  assert.equal(w.state.mobs.size, 7);
+  assert.equal(w.state.mobs.size, 8);
   assert.deepEqual(w.state.mobs.get(mobFor(w, "Snowball Fight")[0]).pos, MINIGAMES[0].npc);
 });
 
 test("a failed mob list is retried, never used as proof existing NPCs are absent", () => {
   const w = start();
   w.callbacks.onPlayerJoin("p1");
-  assert.equal(w.state.mobs.size, 7);
+  assert.equal(w.state.mobs.size, 8);
   w.state.failMobList = true;
   const attempts = w.state.spawnAttempts.length;
   retry(w);
   assert.equal(w.state.spawnAttempts.length, attempts);
   w.state.failMobList = false;
   retry(w);
-  assert.equal(w.state.mobs.size, 7);
+  assert.equal(w.state.mobs.size, 8);
 });
 
 test("AI configuration errors do not block other NPCs, labels or clicking, and get retried", () => {
   const w = start();
   w.state.failAiFor.add("Snowball Fight");
   w.callbacks.onPlayerJoin("p1");
-  assert.equal(w.state.mobs.size, 7);
+  assert.equal(w.state.mobs.size, 8);
   const [npc] = mobFor(w, "Snowball Fight");
   assert.ok(w.state.entitySettings.get(npc + ":nameTagInfo"));
   assert.equal(w.state.entitySettings.get(npc + ":interactable"), true);
@@ -69,14 +69,14 @@ test("AI configuration errors do not block other NPCs, labels or clicking, and g
   retry(w);
   assert.equal(w.state.mobs.get(npc).ai[0], "disabled");
   assert.equal(w.state.mobs.get(npc).ai[2].hold, true);
-  assert.equal(w.state.mobs.size, 7);
+  assert.equal(w.state.mobs.size, 8);
 });
 
 test("when a runtime rejects null AI parameters, NPCs still freeze and held AI is retried", () => {
   const w = start();
   w.state.rejectNullAi = true;
   w.callbacks.onPlayerJoin("p1");
-  assert.equal(w.state.mobs.size, 7);
+  assert.equal(w.state.mobs.size, 8);
   for (const mob of w.state.mobs.values()) assert.equal(mob.ai[0], "disabled");
   w.state.rejectNullAi = false;
   retry(w);
@@ -89,14 +89,14 @@ test("nametag and interaction failures retry independently without new mobs", ()
   w.state.failSettingFor.add("Snowball Fight:interactable");
   w.callbacks.onPlayerJoin("p1");
   const [npc] = mobFor(w, "Snowball Fight");
-  assert.equal(w.state.mobs.size, 7);
+  assert.equal(w.state.mobs.size, 8);
   assert.equal(w.state.entitySettings.get(npc + ":nameTagInfo"), undefined);
   w.state.failSettingFor.clear();
   retry(w);
   const tag = w.state.entitySettings.get(npc + ":nameTagInfo");
   assert.match(tag.subtitle[0].str, /snowballs/i);
   assert.equal(w.state.entitySettings.get(npc + ":interactable"), true);
-  assert.equal(w.state.mobs.size, 7);
+  assert.equal(w.state.mobs.size, 8);
 });
 
 test("alternate interaction and click both route via the same anti-bounce guard", () => {
@@ -115,7 +115,7 @@ test("only implemented games have subtitles; recovered NPCs receive updated name
   const recovered = createWorld(w.state.mobs);
   recovered.addPlayer("p2", "Bob");
   recovered.callbacks.onPlayerJoin("p2");
-  assert.equal(recovered.state.mobs.size, 7);
+  assert.equal(recovered.state.mobs.size, 8);
   for (const [id, mob] of recovered.state.mobs) {
     const tag = recovered.state.entitySettings.get(id + ":nameTagInfo");
     assert.equal(tag.content[0].str, `✦ ${mob.name} ✦`);
@@ -124,6 +124,7 @@ test("only implemented games have subtitles; recovered NPCs receive updated name
     else if (mob.name === "Ice Floor") assert.match(tag.subtitle[0].str, /ice/i);
     else if (mob.name === "Gift Rain") assert.match(tag.subtitle[0].str, /gifts/i);
     else if (mob.name === "Gift Factory") assert.match(tag.subtitle[0].str, /orders/i);
+    else if (mob.name === "Present Panic") assert.match(tag.subtitle[0].str, /explosive/i);
     else if (mob.name === "Snow Race") assert.match(tag.subtitle[0].str, /kart/i);
     else if (mob.name === "Hide & Seek") assert.match(tag.subtitle[0].str, /hide|seekers/i);
     else assert.equal(tag.subtitle, undefined);
@@ -160,12 +161,12 @@ test("orientation is corrected periodically and for recovered or recreated NPCs"
   const recovered = createWorld(w.state.mobs);
   recovered.addPlayer("p2", "Bob");
   recovered.callbacks.onPlayerJoin("p2");
-  assert.equal(recovered.state.mobs.size, 7);
-  assert.equal(recovered.state.rotationCalls.length, 7);
+  assert.equal(recovered.state.mobs.size, 8);
+  assert.equal(recovered.state.rotationCalls.length, 8);
   assert.ok(recovered.state.entitySettings.get(id + ":lockHeadToBody"));
   recovered.state.mobs.delete(id);
   retry(recovered);
-  assert.equal(recovered.state.mobs.size, 7);
+  assert.equal(recovered.state.mobs.size, 8);
   const [newId, newMob] = mobFor(recovered, "Snowball Fight");
   assert.notEqual(newId, id);
   assert.ok(newMob.rotation);
@@ -187,7 +188,7 @@ test("rotation and head-lock failures do not block NPC labels and interactions a
   retry(w);
   assert.ok(mob.rotation);
   assert.equal(w.state.entitySettings.get(id + ":lockHeadToBody"), true);
-  assert.equal(w.state.mobs.size, 7);
+  assert.equal(w.state.mobs.size, 8);
 });
 
 test("a NPC at the spawn horizontal position is left with its existing orientation", () => {

@@ -32,6 +32,7 @@ import * as snowRace from "./game/snowRace.js";
 import * as snowballFight from "./game/snowballFight.js";
 import * as portals from "./game/portals.js";
 import * as podium from "./game/podium.js";
+import * as presentPanic from "./game/presentPanic.js";
 import * as roundResults from "./game/roundResults.js";
 import * as virus from "./game/virus.js";
 import { C, notice } from "./game/ui.js";
@@ -50,6 +51,7 @@ function reportError(where, error) {
 }
 
 tick = () => {
+  try { presentPanic.tick(); } catch (error) { reportError("tick Present Panic", error); }
   try { music.tick(); } catch (error) { reportError("tick music", error); }
   try { podium.tick(); } catch (error) { reportError("tick podium", error); }
   try { npcs.tick(); } catch (error) { reportError("tick NPC", error); }
@@ -62,6 +64,7 @@ tick = () => {
 };
 
 onClose = () => {
+  try { presentPanic.close(); } catch (error) { reportError("close Present Panic", error); }
   try { giftFactory.close(); } catch (error) { reportError("close Gift Factory", error); }
   try { podium.close(); } catch (error) { reportError("close podium", error); }
   try { snowRace.close(); } catch (error) { reportError("close Snow Race", error); }
@@ -83,6 +86,7 @@ onPlayerJoin = (playerId) => {
     const top = virus.syncPlayer(playerId);
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
     portals.arrive(playerId);
+    try { presentPanic.join(playerId); } catch (error) { reportError("arrival Present Panic", error); }
     try { snowRace.join(playerId); } catch (error) { reportError("arrival Snow Race", error); }
     try { giftFactory.join(playerId); } catch (error) { reportError("arrival Gift Factory", error); }
     try { giftRain.join(playerId); } catch (error) { reportError("arrival Gift Rain", error); }
@@ -107,6 +111,7 @@ onPlayerLeave = (playerId) => {
     music.leave(playerId);
     portals.forget(playerId);
     npcs.forget(playerId);
+    presentPanic.leave(playerId);
     snowRace.leave(playerId);
     giftFactory.leave(playerId);
     giftRain.leave(playerId);
@@ -197,6 +202,7 @@ onPlayerDamagingMob = (playerId, mobId) => {
 
 onPlayerDamagingOtherPlayer = (attacker, victim, damage, item, bodyPart, dbId, info) => {
   try {
+    if (presentPanic.damage(attacker, victim, info) === 0) return 0;
     if (snowRace.damage() === 0) return 0;
     if (giftRain.damage() === 0) return 0;
     if (giftFactory.damage() === 0) return 0;
@@ -219,8 +225,18 @@ onRespawnRequest = (id) => {
   catch (error) { reportError("onRespawnRequest", error); }
 };
 onPlayerDropItem = (id, x, y, z, item) => {
-  try { return giftFactory.drop(id, item) || iceFloor.drop(id, item) || snowballFight.drop(id, item); }
+  try { return presentPanic.drop(id) || giftFactory.drop(id, item) || iceFloor.drop(id, item) || snowballFight.drop(id, item); }
   catch (error) { reportError("onPlayerDropItem", error); }
+};
+
+onPlayerSwapInvenSlots = (id) => {
+  try { return presentPanic.move(id); } catch (error) { reportError("Present Panic swap", error); }
+};
+onPlayerMoveItemIntoIdxs = (id) => {
+  try { return presentPanic.move(id); } catch (error) { reportError("Present Panic move", error); }
+};
+onPlayerMoveItemOutOfInventory = (id) => {
+  try { return presentPanic.move(id); } catch (error) { reportError("Present Panic move out", error); }
 };
 
 playerCommand = (playerId, command) => {
