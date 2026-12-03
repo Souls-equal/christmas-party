@@ -54,7 +54,7 @@ The lobby uses `TownTheme`; Hide & Seek uses `snowflake-Ethereal-Space`,
 Ice Floor (Spleef) uses `LonePeakMusic-Highway-1`, Snowball Fight uses
 `Tower of Doom`, Christmas Parkour uses `happy`, Gift Factory uses
 `Heroic-Demise-New`, Gift Rain uses `Awkward Comedy Quirky`, and Snow Race uses
-`Epic2`. Christmas Parkour's music is configured in advance for its variation.
+`Epic2`. Christmas Parkour uses this track in its variation.
 As in Dungeon Break, the `music` client option is checked every five seconds.
 Unlike that check alone, this implementation also stops and restarts each
 player's song after its documented duration (97, 76, 147, 153, 181, 302, 29
@@ -105,7 +105,7 @@ these APIs.
 | NPC / mini-game | Variation | Status |
 | --- | --- | --- |
 | Snowball Fight | `snowball_fight` | Playable |
-| Christmas Parkour | `christmas_parkour` | Not implemented yet |
+| Christmas Parkour | `christmas_parkour` | Prototype; in-game verification pending |
 | Ice Floor | `ice_floor` | Playable |
 | Gift Rain | `gift_rain` | Playable |
 | Gift Factory | `gift_factory` | Conveyor factory; in-game verification pending |
@@ -114,18 +114,30 @@ these APIs.
 | Hide & Seek | `hide_seek` | Playable |
 
 NPCs are restored after reload and creation is retried when a chunk loads or a
-spawn fails. Their labels describe the implemented games; the Parkour NPC
-keeps its name without a description. Their head and body are aligned and their
+spawn fails. Their labels describe the implemented games. Their head and body are aligned and their
 rotation is periodically reapplied toward the spawn while the held disabled AI
 keeps them still. The heading convention and visual result need in-game validation.
 Snow Race's NPC name is blue and Present Panic's is red.
 NPC locations and variation names live
-in `src/config.js`. Christmas Parkour can be entered but has no configured spawn or rules. Gift
-Factory uses the supplied map coordinates. Present Panic uses its supplied NPC and arena spawn positions.
+in `src/config.js`. Gift Factory uses the supplied map coordinates. Present Panic uses its supplied NPC and arena spawn positions.
 `/cp spawn` returns players to the hub. Buying a shop item with the key
 `lobbySpawn` also returns the buyer to the spawn: from other variations it
 syncs the leaderboard and requests `default`; in `default` it teleports them
 directly to the spawn point. The item must be configured in the shop separately.
+
+### Christmas Parkour
+
+Players arrive at `[2075.5, 1002, 2072.5]`. Near the route beginning at
+`[2095, 1001, 2076]`, shared 2×1×2 wool platforms appear ahead in X+, four
+blocks apart. Each disappears 3.5 seconds after it is created, whether or not
+anyone uses it. After a one-second gap it can reappear if a player is nearby;
+players therefore share platform timing. Generation uses only empty, loaded
+space and does not replace existing blocks. Failed or unloaded cleanup is
+retried while the lobby runs. Cleanup at lobby close is best-effort; platform
+ownership is kept in memory, so an abrupt shutdown or reload can leave blocks
+behind. This prototype has no finish line, scoring,
+round timer or automatic fall rescue. The starting approach, jump distances,
+chunk loading and platform timing need verification in Bloxd.
 
 ### Ice Floor
 
