@@ -17,6 +17,7 @@ const CAPTURE_BONUS = 10;
 const FREEZE_MS = 10_000;
 const ROLE_TEXT_MS = 4_000;
 const MARKER_REFRESH_MS = 250;
+const PREPARE_RETRY_MS = 1_000;
 const players = new Map(); // id -> { role, updraft, snowdash }
 const arrows = new Map(); // spectateur -> Set d'identifiants directionArrow
 let round = null;
@@ -28,6 +29,7 @@ let revealUntil = 0;
 let nextSidebar = 0;
 let nextMarkers = 0;
 let captureEnabledAt = 0;
+let nextPrepare = 0;
 let reported = "";
 
 function inGame() { return currentVariation() === GAME.variation; }
@@ -124,7 +126,16 @@ function updateSidebar(now) {
 }
 function begin(now) {
   const ids = [...players.keys()];
-  if (ids.length < 2) return;
+  if (ids.length < 2 || now < nextPrepare) return;
+  nextPrepare = now + PREPARE_RETRY_MS;
+  // Do not start or assign roles until every player's inventory is clean.
+  // If any clear fails, repeat the whole preparation so nobody retains a
+  // previous round's abilities, even if inventory changed during the retry.
+  const prepared = safe("clear round inventories", () => {
+    for (const id of ids) api.clearInventory(id);
+    return true;
+  });
+  if (!prepared) return;
   const chosen = ids[Math.floor(Math.random() * ids.length)];
   round = createRound(ids);
   round.reserveLast(chosen);

@@ -348,8 +348,10 @@ change is logged and retried rather than silently treated as successful.
 ### Hide & Seek
 
 Spawn: `[1130, 1028, 1097]`. At least two players are needed, followed by a
-30-second countdown. Everyone returns to the couch and sees their role for
-four seconds: Seeker in red or Hider in light blue. The Seeker is blind and
+30-second countdown. Every player's inventory is cleared at the start of
+each round, including consecutive rounds in the same lobby. If clearing fails,
+the round waits and retries before assigning roles or granting abilities.
+Everyone returns to the couch and sees their role for four seconds: Seeker in red or Hider in light blue. The Seeker is blind and
 immobilized for 10 seconds; capture is disabled during that time. Hiders
 within five blocks of a Seeker are automatically caught, become Seekers, and
 return to the couch. Close clicks and contact also work. Late arrivals become
@@ -363,7 +365,8 @@ receive them every 30 and 10 seconds respectively.
 
 Outside Snowball Fight and Ice Floor, players use `peacefuladventure`. The full inventory is
 closed everywhere while the hotbar remains available. Inventory is cleared on
-every lobby arrival, including variation changes, not at the end of a round.
+every lobby arrival, including variation changes; individual games may also
+clear it at round boundaries.
 
 Player-initiated block changes are blocked in every variation, including
 placement, breaking, and block-state changes handled by `onPlayerChangeBlock`.
