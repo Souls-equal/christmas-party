@@ -151,8 +151,8 @@ function explode(now) {
   }
   if (active().length <= 1) finish(now); else assign(now);
 }
-// Rescue eliminated players from the void without changing the map. Retry a
-// failed teleport on later ticks, including if the round ends immediately.
+// Rescue waiting or eliminated players from the void without changing the map.
+// Retry a failed teleport on later ticks, including after a round ends.
 function rescueFall(id, p) {
   if (!p.fallRescue) return;
   try {
@@ -244,7 +244,16 @@ export function tick() {
   const now = Date.now();
   for (const [id, p] of players) rescueFall(id, p);
   if (phase === "waiting") {
-    for (const [id] of players) spectators.leave(id);
+    for (const [id, p] of players) {
+      spectators.leave(id);
+      // Falling before the round starts is only a reset, not elimination.
+      // A pending rescue is retried above and blocks round start on failure.
+      if (p.fallRescue) continue;
+      const pos = safe("fall position", () => api.getPosition(id));
+      if (Array.isArray(pos) && Number.isFinite(pos[1]) && pos[1] <= FALL_Y) {
+        p.fallRescue = true; rescueFall(id, p);
+      }
+    }
     if (countdown !== null && now >= countdown) begin(now);
   }
   if (phase === "playing") {
