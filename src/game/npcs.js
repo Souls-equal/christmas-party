@@ -13,6 +13,7 @@ let ticks = 0;
 
 const descriptions = {
   snowball_fight: "Battle with snowballs. Last player standing wins!",
+  christmas_parkour: "Leap across platforms before they disappear!",
   hide_seek: "Hide from the Seekers or hunt down the Hiders!",
   ice_floor: "Keep moving as the ice breaks. Last player wins!",
   gift_rain: "Catch gifts and dodge giant presents!",

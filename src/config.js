@@ -26,7 +26,7 @@ export const SPAWN = {
  * null laisse le moteur gérer l'arrivée et désactive la plaque de retour. */
 export const MINIGAMES = [
   { id: "snowball_fight", variation: "snowball_fight", title: "Snowball Fight", npc: [67.5, 140, 83.5], spawn: [-878, 1052, 1057], returnPortal: null },
-  { id: "christmas_parkour", variation: "christmas_parkour", title: "Christmas Parkour", npc: [69.5, 140, 79.5], spawn: null, returnPortal: null },
+  { id: "christmas_parkour", variation: "christmas_parkour", title: "Christmas Parkour", npc: [69.5, 140, 79.5], spawn: [2075.5, 1002, 2072.5], returnPortal: null },
   { id: "ice_floor", variation: "ice_floor", title: "Ice Floor", npc: [70.5, 140, 75.5], spawn: [1088, 1218, -920], returnPortal: null },
   { id: "gift_rain", variation: "gift_rain", title: "Gift Rain", npc: [71.5, 140, 71.5], spawn: [1043.5, 1037, 2037.5], returnPortal: null },
   { id: "gift_factory", variation: "gift_factory", title: "Gift Factory", npc: [70.5, 140, 67.5], spawn: null, returnPortal: null },

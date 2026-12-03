@@ -22,6 +22,7 @@
  */
 
 import * as commands from "./game/commands.js";
+import * as christmasParkour from "./game/christmasParkour.js";
 import * as giftRain from "./game/giftRain.js";
 import * as giftFactory from "./game/giftFactory.js";
 import * as hideSeek from "./game/hideSeek.js";
@@ -51,6 +52,7 @@ function reportError(where, error) {
 }
 
 tick = () => {
+  try { christmasParkour.tick(); } catch (error) { reportError("tick Christmas Parkour", error); }
   try { presentPanic.tick(); } catch (error) { reportError("tick Present Panic", error); }
   try { music.tick(); } catch (error) { reportError("tick music", error); }
   try { podium.tick(); } catch (error) { reportError("tick podium", error); }
@@ -64,6 +66,7 @@ tick = () => {
 };
 
 onClose = () => {
+  try { christmasParkour.close(); } catch (error) { reportError("close Christmas Parkour", error); }
   try { presentPanic.close(); } catch (error) { reportError("close Present Panic", error); }
   try { giftFactory.close(); } catch (error) { reportError("close Gift Factory", error); }
   try { podium.close(); } catch (error) { reportError("close podium", error); }
@@ -86,6 +89,7 @@ onPlayerJoin = (playerId) => {
     const top = virus.syncPlayer(playerId);
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
     portals.arrive(playerId);
+    try { christmasParkour.join(playerId); } catch (error) { reportError("arrival Christmas Parkour", error); }
     try { presentPanic.join(playerId); } catch (error) { reportError("arrival Present Panic", error); }
     try { snowRace.join(playerId); } catch (error) { reportError("arrival Snow Race", error); }
     try { giftFactory.join(playerId); } catch (error) { reportError("arrival Gift Factory", error); }
@@ -111,6 +115,7 @@ onPlayerLeave = (playerId) => {
     music.leave(playerId);
     portals.forget(playerId);
     npcs.forget(playerId);
+    christmasParkour.leave(playerId);
     presentPanic.leave(playerId);
     snowRace.leave(playerId);
     giftFactory.leave(playerId);

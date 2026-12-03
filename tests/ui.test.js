@@ -29,6 +29,7 @@ test("the lobby welcome, leaderboard, commands and NPC labels use English styled
     assert.equal(tag.content[0].str, "✦ " + mob.name + " ✦");
     assert.match(tag.content[0].style.color, /^#[0-9A-F]{6}$/);
     if (mob.name === "Snowball Fight") assert.match(tag.subtitle[0].str, /snowballs/);
+    else if (mob.name === "Christmas Parkour") assert.match(tag.subtitle[0].str, /platforms/i);
     else if (mob.name === "Ice Floor") assert.match(tag.subtitle[0].str, /ice/i);
     else if (mob.name === "Gift Rain") assert.match(tag.subtitle[0].str, /gifts/i);
     else if (mob.name === "Gift Factory") assert.match(tag.subtitle[0].str, /orders/i);
