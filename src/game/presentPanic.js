@@ -5,13 +5,14 @@ import * as spectators from "./spectator.js";
 import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("present_panic");
-const WAIT = 30_000, MOVE_TIME = 10_000, FUSE = 20_000, PASS_COOLDOWN = 750, PARTICLE_INTERVAL = 400, MARKER_INTERVAL = 250;
+const WAIT = 30_000, MOVE_TIME = 10_000, FUSE = 20_000, PASS_COOLDOWN = 750, PARTICLE_INTERVAL = 400, MARKER_INTERVAL = 250, SPEED_INTERVAL = 1000;
 // Native gift model used elsewhere in the project; availability as a held
 // inventory item needs verification in Bloxd.
 const GIFT = "Red Present", SLOT = 0, MARKER = "present-panic-target";
 const FALL_Y = GAME.spawn[1] - 5;
-const players = new Map(), reported = new Set(), markerViewers = new Set();
-let phase = "waiting", countdown = null, round = null, holder = null, releaseAt = 0, deadline = 0, passAt = 0, nextParticle = 0, nextHud = 0, nextMarkers = 0;
+const players = new Map(), reported = new Set(), markerViewers = new Set(), speedOwned = new Set();
+const customParticleRetryAt = { sparks: 0, explosion: 0 };
+let phase = "waiting", countdown = null, round = null, holder = null, releaseAt = 0, deadline = 0, passAt = 0, nextParticle = 0, nextHud = 0, nextMarkers = 0, nextSpeed = 0;
 function inGame() { try { return api.getVariation() === GAME.variation; } catch (_) { return false; } }
 function log(label, error) { if (reported.has(label)) return; reported.add(label); try { api.log("[Present Panic] " + label + ": " + (error?.message || String(error))); } catch (_) {} }
 function safe(label, fn) { try { return fn(); } catch (error) { log(label, error); return null; } }
@@ -59,31 +60,64 @@ function refreshMarkers(now) {
   }
   nextMarkers = now + MARKER_INTERVAL;
 }
+// Only remove Speed that this game applied; pre-existing Speed is left alone.
+// The finite duration is bounded by the fuse in case a player disconnects.
+function clearSpeed(id) {
+  if (!speedOwned.has(id)) return;
+  try { api.removeEffect(id, "Speed"); speedOwned.delete(id); }
+  catch (error) { log("remove Speed", error); }
+}
+function refreshSpeed(now) {
+  const wanted = phase === "playing" && holder && players.get(holder)?.role === "active" ? holder : null;
+  for (const id of speedOwned) if (id !== wanted) clearSpeed(id);
+  if (wanted && deadline > now) {
+    const level = safe("read Speed", () => api.getEffectLevel(wanted, "Speed"));
+    if (typeof level === "number" && Number.isFinite(level) && level <= 0) {
+      try {
+        speedOwned.add(wanted);
+        api.applyEffect(wanted, "Speed", deadline - now, { inbuiltLevel: 1 });
+      } catch (error) { log("apply Speed", error); }
+    }
+  }
+  nextSpeed = now + SPEED_INTERVAL;
+}
+// If a custom system is rejected by a runtime, use documented native
+// firecracker presets instead; record the original error once for diagnosis.
+function emitParticles(kind, opts, preset) {
+  if (Date.now() >= customParticleRetryAt[kind]) {
+    try { api.playParticleEffect(opts, null); customParticleRetryAt[kind] = 0; return; }
+    catch (error) { customParticleRetryAt[kind] = Date.now() + 30_000; log("particles " + kind + " custom", error); }
+  }
+  safe("particles " + kind + " fallback", () => api.playParticleEffect({ presetId: preset, pos1: opts.pos1, pos2: opts.pos2 }, null));
+}
 // Custom systems allow explicit particle sizes; firecracker presets do not.
 function sparks(id) {
   const p = particlePosition(id); if (!p) return;
-  safe("particles", () => api.playParticleEffect({
+  emitParticles("sparks", {
     texture: "glint", pos1: [p[0] - 0.25, p[1] + 0.5, p[2] - 0.25], pos2: [p[0] + 0.25, p[1] + 1.5, p[2] + 0.25],
     dir1: [-0.4, 0.2, -0.4], dir2: [0.4, 1, 0.4], minLifeTime: 0.25, maxLifeTime: 0.5,
     minEmitPower: 0.4, maxEmitPower: 1, minSize: 0.07, maxSize: 0.14, manualEmitCount: 5,
     gravity: [0, -1, 0], velocityGradients: [{ timeFraction: 0, factor: 1, factor2: 1 }],
     colorGradients: [{ timeFraction: 0, minColor: [255, 60, 20, 1], maxColor: [255, 190, 45, 1] }, { timeFraction: 1, minColor: [255, 60, 20, 0], maxColor: [255, 190, 45, 0] }],
     blendMode: 1, hideDist: 100,
-  }));
+  }, "redFirecrackerSmall");
 }
 function explosion(id) {
   const p = particlePosition(id); if (!p) return;
   // Separate bursts ensure all four colours are present at once. Standard
   // alpha blending keeps the black smoke visible rather than additive black.
-  for (const rgb of [[255, 225, 20], [255, 100, 0], [230, 25, 10], [0, 0, 0]]) {
-    safe("particles", () => api.playParticleEffect({
+  for (const [rgb, preset] of [
+    [[255, 225, 20], "yellowFirecrackerLarge"], [[255, 100, 0], "orangeFirecrackerLarge"],
+    [[230, 25, 10], "redFirecrackerLarge"], [[0, 0, 0], "blackFirecrackerLarge"],
+  ]) {
+    emitParticles("explosion", {
       texture: "square_particle", pos1: [p[0] - 0.25, p[1] + 0.7, p[2] - 0.25], pos2: [p[0] + 0.25, p[1] + 1.2, p[2] + 0.25],
       dir1: [-1, -0.4, -1], dir2: [1, 1, 1], minLifeTime: 0.6, maxLifeTime: 1.2,
       minEmitPower: 2.5, maxEmitPower: 6, minSize: 0.65, maxSize: 1.3, manualEmitCount: 20,
       gravity: [0, -2, 0], velocityGradients: [{ timeFraction: 0, factor: 1, factor2: 1 }],
-      colorGradients: [{ timeFraction: 0, minColor: [...rgb, 1] }, { timeFraction: 1, minColor: [...rgb, 0] }],
+      colorGradients: [{ timeFraction: 0, minColor: [...rgb, 1], maxColor: [...rgb, 1] }, { timeFraction: 1, minColor: [...rgb, 0], maxColor: [...rgb, 0] }],
       blendMode: 1, hideDist: 100,
-    }));
+    }, preset);
   }
 }
 function sidebar(now) {
@@ -108,7 +142,7 @@ function finish(now) {
   const left = active();
   if (left.length === 1) all("WINNER", (safe("name", () => api.getEntityName(left[0])) || "Player") + " wins!", C.mint);
   round?.finish(players.keys()); round = null; phase = "waiting"; holder = null; releaseAt = 0; deadline = 0;
-  refreshMarkers(now);
+  refreshMarkers(now); refreshSpeed(now);
   for (const [id, p] of players) {
     safe("clear inventory", () => api.clearInventory(id)); spectators.leave(id); p.role = "waiting"; p.anchor = null;
   }
@@ -122,7 +156,7 @@ function assign(now) {
   catch (error) { log("give gift", error); safe("rollback gift", () => setGift(id, false)); return; }
   holder = id; releaseAt = 0; deadline = now + FUSE; passAt = now; nextParticle = 0;
   all("TICK TOCK", (safe("name", () => api.getEntityName(id)) || "Player") + " has the explosive present!");
-  refreshMarkers(now); sidebar(now);
+  refreshMarkers(now); refreshSpeed(now); sidebar(now);
 }
 function begin(now) {
   if (players.size < 2) { countdown = null; return; }
@@ -141,7 +175,7 @@ function begin(now) {
 function explode(now) {
   if (!holder) return;
   const id = holder, p = players.get(id); holder = null;
-  refreshMarkers(now); // Clear old targets even if the next assignment fails.
+  refreshMarkers(now); refreshSpeed(now); // Clear old targets and Speed even if reassignment fails.
   explosion(id);
   safe("remove gift", () => setGift(id, false));
   if (p && p.role === "active") {
@@ -172,7 +206,7 @@ function checkFalls(now) {
   const lostGift = fallen.includes(holder);
   if (lostGift) {
     safe("remove fallen gift", () => setGift(holder, false));
-    holder = null;
+    holder = null; refreshSpeed(now);
   }
   for (const id of fallen) {
     const p = players.get(id); p.role = "spectator"; p.anchor = GAME.spawn.slice(); p.fallRescue = true;
@@ -202,6 +236,7 @@ export function leave(id) {
   const p = players.get(id); if (!p) return;
   if (phase === "playing") { if (p.role === "active") round?.eliminate([id]); round?.detach(id); }
   if (holder === id) holder = null;
+  refreshSpeed(Date.now());
   safe("clear inventory", () => api.clearInventory(id)); spectators.leave(id); spectators.forget(id);
   safe("pickup restore", () => p.canPickUpItems == null ? api.setClientOptionToDefault(id, "canPickUpItems") : api.setClientOption(id, "canPickUpItems", p.canPickUpItems));
   clearMarker(id);
@@ -224,13 +259,14 @@ export function damage(attacker, victim, info) {
     try { setGift(victim, true); } catch (error) { safe("rollback gift", () => setGift(victim, false)); throw error; }
     try { setGift(attacker, false); } catch (error) { safe("rollback gift", () => setGift(victim, false)); throw error; }
     holder = victim; passAt = now; nextParticle = 0;
-    say(victim, "TICK TOCK", "Pass the present before it explodes!", C.coral); refreshMarkers(now); sidebar(now);
+    say(victim, "TICK TOCK", "Pass the present before it explodes!", C.coral); refreshMarkers(now); refreshSpeed(now); sidebar(now);
   } catch (error) { log("pass gift", error); }
   return 0;
 }
 export function drop(id) { if (inGame() && players.has(id)) return "preventDrop"; }
 export function move(id) { if (inGame() && players.has(id)) return "preventChange"; }
 export function close() {
+  for (const id of speedOwned) clearSpeed(id);
   for (const id of markerViewers) clearMarker(id);
   for (const [id, p] of players) {
     safe("clear inventory", () => api.clearInventory(id)); spectators.leave(id); spectators.forget(id);
@@ -273,5 +309,6 @@ export function tick() {
     }
   }
   if (now >= nextMarkers) refreshMarkers(now);
+  if (now >= nextSpeed) refreshSpeed(now);
   if (now >= nextHud) sidebar(now);
 }

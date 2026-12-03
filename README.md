@@ -213,9 +213,15 @@ falls, another survivor receives a fresh gift and fuse. Departures also count as
 eliminations and the remaining players continue.
 Active players see a private arrow towards the holder; the holder instead sees
 an arrow to the nearest other active player, updated every 250 ms as they move.
-Spectators do not see or become targets of these arrows. The gift is forced into the holder's selected hotbar slot, with small sparks
-while carried. Each elimination emits a larger yellow, orange, red and black
-particle burst; the game does not alter terrain.
+Spectators do not see or become targets of these arrows. The gift is forced
+into the holder's selected hotbar slot. Its carrier receives
+level 1 `Speed` for the remaining fuse, which transfers with the gift; an
+existing Speed effect is not overwritten or removed. Small sparks appear
+while carried. A fuse explosion emits a larger yellow, orange, red and black
+particle burst; the game does not alter terrain. If the runtime rejects a
+custom particle system, the error is logged once and documented firecracker
+presets are used instead (preset sizes cannot be customized); custom systems
+are retried after 30 seconds.
 
 The NPC is at `[56.5,140,65.5]`; no arena boundary is enforced. The game uses `survivaladventure`;
 the real held item `Red Present`, melee callbacks, particle appearance, spectator
