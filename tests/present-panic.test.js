@@ -165,7 +165,9 @@ test("failed explosion particles do not block elimination or awarding the next g
   const w = setup(3); start(w); w.state.failParticles = true; w.advance(20_000);
   assert.equal(points(w,"p1"), 10); assert.equal(w.state.gamemodes.get("p1"), "spectator");
   assert.equal(gift(w,"p2"), "Red Present");
-  assert.equal(w.state.logs.filter(x => x.includes("[Present Panic] particles")).length, 1);
+  for (const kind of ["sparks custom", "sparks fallback", "explosion custom", "explosion fallback"]) {
+    assert.equal(w.state.logs.filter(x => x.includes("[Present Panic] particles " + kind)).length, 1);
+  }
 });
 
 const marker = (w, id) => w.state.arrows.get(id + ":present-panic-target");
@@ -333,4 +335,82 @@ test("unreadable waiting positions do not cause a reset; another game's falling 
   w.state.failPositionReadsFor.clear(); w.advance(1); assert.deepEqual(w.state.players.get("p1").pos,[2026.5,1001,-1978.5]);
   const other = createWorld(); other.setVariation("christmas_parkour"); other.addPlayer("p1","Player",undefined,[0,995,0]);
   other.callbacks.onPlayerJoin("p1"); other.advance(1); assert.deepEqual(other.state.players.get("p1").pos,[0,995,0]);
+});
+
+const speedLevel = (w, id) => w.callbacks.api.getEffectLevel(id, "Speed");
+test("Speed follows the gift, lasts only for the remaining fuse, and ends after explosion", () => {
+  const w = setup(3); w.advance(30_000); assert.equal(speedLevel(w,"p1"),0);
+  w.advance(10_000); assert.equal(speedLevel(w,"p1"),1); assert.equal(speedLevel(w,"p2"),0);
+  const initial = w.state.effects.find(e => e.playerId === "p1" && e.name === "Speed");
+  assert.equal(initial.duration,20_000); assert.equal(initial.opts.inbuiltLevel,1);
+  w.advance(5000); hit(w,"p1","p2");
+  assert.equal(speedLevel(w,"p1"),0); assert.equal(speedLevel(w,"p2"),1);
+  assert.equal(w.state.effects.filter(e => e.playerId === "p2" && e.name === "Speed").at(-1).duration,15_000);
+  w.advance(15_000); assert.equal(speedLevel(w,"p2"),0); assert.equal(speedLevel(w,"p1"),1);
+  w.advance(20_000); assert.equal(speedLevel(w,"p1"),0); assert.equal(speedLevel(w,"p3"),0);
+});
+
+test("Speed is removed on fall, departure and close, without stripping pre-existing Speed", () => {
+  const w = setup(3); w.callbacks.api.applyEffect("p2","Speed",null,{inbuiltLevel:2}); start(w);
+  w.advance(1000); hit(w,"p1","p2");
+  assert.equal(speedLevel(w,"p1"),0); assert.equal(speedLevel(w,"p2"),2);
+  assert.equal(w.state.effects.filter(e => e.playerId === "p2" && e.name === "Speed").length,1);
+  w.advance(1000); hit(w,"p2","p3"); assert.equal(speedLevel(w,"p2"),2); assert.equal(speedLevel(w,"p3"),1);
+  w.setPosition("p3",[0,995,0]); w.advance(1); assert.equal(speedLevel(w,"p3"),0);
+  assert.equal(speedLevel(w,"p1"),1); w.removePlayer("p1"); assert.equal(speedLevel(w,"p1"),0);
+  assert.equal(speedLevel(w,"p2"),2);
+  const other = setup(2); start(other); other.callbacks.onClose(); assert.equal(speedLevel(other,"p1"),0);
+});
+
+test("Speed errors retry without blocking transfers and missing carrier Speed is restored", () => {
+  const w = setup(3); w.state.failEffectsFor.add("p1:Speed"); start(w);
+  assert.equal(speedLevel(w,"p1"),0); assert.ok(w.state.logs.some(s => s.includes("apply Speed")));
+  w.state.failEffectsFor.clear(); w.advance(1000); assert.equal(speedLevel(w,"p1"),1);
+  w.callbacks.api.removeEffect("p1","Speed"); w.advance(1000); assert.equal(speedLevel(w,"p1"),1);
+  w.state.failRemoveEffectsFor.add("p1:Speed"); hit(w,"p1","p2"); assert.equal(gift(w,"p2"),"Red Present");
+  assert.equal(speedLevel(w,"p2"),1); assert.equal(speedLevel(w,"p1"),1);
+  w.state.failRemoveEffectsFor.clear(); w.advance(1000); assert.equal(speedLevel(w,"p1"),0);
+  assert.equal(speedLevel(w,"p2"),1);
+});
+
+test("failed effect reads never overwrite unknown Speed and are retried", () => {
+  const w = setup(); w.state.failEffectReadsFor.add("p1:Speed"); start(w);
+  assert.equal(w.state.effects.filter(e => e.name === "Speed").length,0);
+  w.state.failEffectReadsFor.clear(); w.advance(1000); assert.equal(speedLevel(w,"p1"),1);
+});
+
+test("particle calls use documented arguments and fall back to all four native colours when custom systems fail", () => {
+  const w = setup(3); w.state.rejectCustomParticles = true; start(w);
+  assert.equal(w.state.particles.at(-1).presetId,"redFirecrackerSmall");
+  assert.equal(w.state.particleAttempts.filter(a => !a.opts.presetId && a.opts.texture === "glint").length,1);
+  w.advance(400); assert.equal(w.state.particleAttempts.filter(a => !a.opts.presetId && a.opts.texture === "glint").length,1);
+  w.state.particles.length = 0; w.advance(19_600);
+  assert.deepEqual(w.state.particles.filter(p => p.presetId?.endsWith("Large")).map(p => p.presetId), [
+    "yellowFirecrackerLarge","orangeFirecrackerLarge","redFirecrackerLarge","blackFirecrackerLarge",
+  ]);
+  assert.equal(w.state.particleAttempts.filter(a => !a.opts.presetId && a.opts.texture === "square_particle").length,1);
+  assert.ok(w.state.particleAttempts.every(a => a.clientPredictedBy === null));
+  assert.equal(points(w,"p1"),10); assert.equal(gift(w,"p2"),"Red Present");
+  assert.ok(w.state.logs.some(s => s.includes("particles sparks custom: particles failed")));
+});
+
+test("custom particle gradients use the documented min and max colours", () => {
+  const w = setup(3); start(w); w.advance(20_000);
+  const custom = w.state.particleAttempts.filter(a => !a.opts.presetId);
+  assert.ok(custom.length >= 5);
+  for (const {opts, clientPredictedBy} of custom) {
+    assert.equal(clientPredictedBy,null);
+    for (const gradient of opts.colorGradients) {
+      assert.equal(gradient.minColor.length,4); assert.equal(gradient.maxColor.length,4);
+    }
+  }
+});
+
+test("custom sparks recover after a temporary particle failure and backoff", () => {
+  const w = setup(3); w.state.rejectCustomParticles = true; start(w);
+  assert.equal(w.state.particles.at(-1).presetId,"redFirecrackerSmall");
+  w.state.rejectCustomParticles = false; w.advance(1000);
+  assert.equal(w.state.particles.at(-1).presetId,"redFirecrackerSmall");
+  w.advance(20_000); w.advance(9_000);
+  assert.equal(w.state.particles.at(-1).texture,"glint");
 });

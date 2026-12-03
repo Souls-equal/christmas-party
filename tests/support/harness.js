@@ -37,7 +37,7 @@ export function createWorld(existingMobs = new Map()) {
     meshes: new Map(), nextMesh: 0, meshCreateCount: 0,
     failMeshAt: null, failMeshDelete: false, failMeshPosition: false, failMeshUpdate: false,
     failEntityScan: false, failLobbyDbReads: false, cosmetics: new Map(),
-    giftFloor: false, sounds: [], particles: [], failParticles: false,
+    giftFloor: false, sounds: [], particles: [], failParticles: false, rejectCustomParticles: false, rejectParticlePresets: false, particleAttempts: [],
     blocks: new Map(),
     blockWrites: [],
     unloadedChunks: new Set(),
@@ -85,7 +85,7 @@ export function createWorld(existingMobs = new Map()) {
     failClearFor: new Set(),
     arrows: new Map(), failSetArrowFor: new Set(), failClearArrowFor: new Set(), failInventoryReadsFor: new Set(),
     effects: [],
-    failEffectsFor: new Set(),
+    failEffectsFor: new Set(), failRemoveEffectsFor: new Set(), failEffectReadsFor: new Set(), effectLevels: new Map(),
     removedEffects: [],
     clientOptions: [], // [playerId, option, value]
     failMusicReadsFor: new Set(),
@@ -193,7 +193,11 @@ export function createWorld(existingMobs = new Map()) {
       if (state.failEntityScan) throw new Error("entity scan failed");
       return [...state.players, ...state.meshes, ...state.mobs].filter(([, p]) => p.pos.every((v, i) => v >= min[i] && v <= max[i])).map(([id]) => id);
     },
-    playParticleEffect(opts) { if (state.failParticles) throw new Error("particles failed"); state.particles.push(opts); },
+    playParticleEffect(opts, clientPredictedBy) {
+      state.particleAttempts.push({ opts, clientPredictedBy });
+      if (state.failParticles || (state.rejectCustomParticles && !opts.presetId) || (state.rejectParticlePresets && opts.presetId)) throw new Error("particles failed");
+      state.particles.push(opts);
+    },
     broadcastSound(name, volume, rate, settings) { state.sounds.push({ name, volume, rate, settings }); },
     playSound(id, name, volume, rate) { state.sounds.push({ id, name, volume, rate }); },
     getOtherEntitySetting(viewer, target, setting) {
@@ -355,11 +359,22 @@ export function createWorld(existingMobs = new Map()) {
       const value = option === "music" ? null : ({ speedMultiplier: 1, jumpAmount: 8, maxHealth: 100, healthRegenAmount: 0.05, horizontalKnockbackMultiplier: 1, verticalKnockbackMultiplier: 1, autoRespawn: false, secsToRespawn: 5, canPickUpItems: true, gameCamera: { mode: "default" } })[option] ?? "";
       state.clientOptions.push([playerId, option, value]);
     },
+    getEffectLevel(playerId, name) {
+      const key = playerId + ":" + name;
+      if (state.failEffectReadsFor.has(key)) throw new Error("effect read failed");
+      const effect = state.effectLevels.get(key);
+      if (!effect || (effect.expires !== null && state.now >= effect.expires)) return 0;
+      return effect.level;
+    },
     applyEffect(playerId, name, duration, opts) {
       if (state.failEffectsFor.has(playerId + ":" + name)) throw new Error("effect failed");
       state.effects.push({ playerId, name, duration, opts, at: state.now });
+      state.effectLevels.set(playerId + ":" + name, { level: opts?.inbuiltLevel ?? 1, expires: duration == null ? null : state.now + duration });
     },
-    removeEffect(playerId, name) { state.removedEffects.push([playerId, name]); },
+    removeEffect(playerId, name) {
+      if (state.failRemoveEffectsFor.has(playerId + ":" + name)) throw new Error("effect removal failed");
+      state.effectLevels.delete(playerId + ":" + name); state.removedEffects.push([playerId, name]);
+    },
     setClientOption(playerId, option, value) {
       if (option === "music" && state.failMusicWritesFor.has(playerId)) throw new Error("music write failed");
       if (option === "rightInfoText") throw new Error("Option invalide : utiliser RightInfoText");
