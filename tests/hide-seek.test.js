@@ -370,3 +370,52 @@ test("expired rounds and invalid captures never award a find bonus", () => {
   assert.equal(personalScore(w, "p1"), 10); // last place only
   assert.doesNotMatch(w.text("p1"), /HIDER FOUND/);
 });
+
+const inventory = (w, id) => (w.state.inventories.get(id) || []).filter(Boolean);
+test("every Hide & Seek round starts with all inventories empty, including late joiners from the previous round", () => {
+  const w = setup(3);
+  w.callbacks.api.giveItem("p1", "Diamond", 2);
+  w.callbacks.api.giveItem("p2", "Snowdash", 5);
+  w.callbacks.api.giveItem("p3", "Updraft", 3);
+  w.advance(29_999); assert.equal(inventory(w, "p2").length, 1);
+  w.advance(1);
+  for (const id of ["p1", "p2", "p3"]) assert.deepEqual(inventory(w,id), []);
+  assert.match(role(w,"p1"), /Seeker/); assert.match(role(w,"p2"), /Hider/);
+  w.setPosition("p2", [1200,1028,1097]); w.setPosition("p3", [1210,1028,1097]);
+  w.addPlayer("p4", "Late"); w.callbacks.onPlayerJoin("p4"); w.setPosition("p4", [1220,1028,1097]);
+  w.advance(30_000);
+  for (const id of ["p1", "p2", "p3", "p4"]) assert.ok(inventory(w,id).length > 0, id);
+  w.callbacks.onEntityCollision("p1", "p2"); w.callbacks.onEntityCollision("p1", "p3");
+  assert.match(role(w,"p1"),/Waiting/);
+  w.advance(29_999); assert.ok(inventory(w,"p2").length > 0);
+  w.advance(1);
+  for (const id of ["p1", "p2", "p3", "p4"]) assert.deepEqual(inventory(w,id), [], id);
+  assert.match(role(w,"p1"),/Seeker/); assert.match(role(w,"p4"),/Hider/);
+  w.setPosition("p2", [1200,1028,1097]); w.setPosition("p3", [1210,1028,1097]); w.setPosition("p4", [1220,1028,1097]);
+  w.advance(8_000); assert.equal(inventory(w,"p1").filter(item => item.item === "Snowdash").length, 1);
+  assert.equal(inventory(w,"p2").length, 0);
+  w.advance(2_000); assert.equal(inventory(w,"p2").filter(item => item.item === "Snowdash").length, 1);
+});
+
+test("round start waits and retries every inventory clear if one fails", () => {
+  const w = setup(3); for (const id of ["p1","p2","p3"]) w.callbacks.api.giveItem(id,"Snowdash",3);
+  w.state.failClearFor.add("p2"); w.advance(30_000);
+  assert.match(role(w,"p1"),/Waiting/); assert.equal(inventory(w,"p1").length,0);
+  assert.equal(inventory(w,"p2").length,1); assert.equal(inventory(w,"p3").length,1);
+  assert.equal(w.state.arrows.size,0); assert.equal(w.state.effects.length,0);
+  assert.ok(w.state.logs.some(line => line.includes("clear round inventories")));
+  w.addPlayer("p4","Late"); w.callbacks.onPlayerJoin("p4"); assert.match(role(w,"p4"),/Waiting/);
+  w.callbacks.api.giveItem("p1","Diamond",1); w.state.failClearFor.clear();
+  w.advance(999); assert.match(role(w,"p1"),/Waiting/); assert.equal(inventory(w,"p1").length,1);
+  w.advance(1);
+  for (const id of ["p1","p2","p3","p4"]) assert.deepEqual(inventory(w,id),[],id);
+  assert.match(role(w,"p1"),/Seeker/); assert.match(role(w,"p4"),/Hider/);
+});
+
+test("Hide & Seek round cleanup does not clear inventories in other variations", () => {
+  const w = createWorld(); w.setVariation("christmas_parkour");
+  for (const id of ["p1","p2"]) { w.addPlayer(id,id); w.callbacks.onPlayerJoin(id); w.callbacks.api.giveItem(id,"Diamond",1); }
+  const clears = w.state.clearInventoryCalls.length; w.advance(60_000);
+  assert.equal(w.state.clearInventoryCalls.length,clears);
+  assert.equal(inventory(w,"p1")[0].item,"Diamond"); assert.equal(inventory(w,"p2")[0].item,"Diamond");
+});
