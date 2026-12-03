@@ -1,37 +1,51 @@
-/* Christmas Parkour: temporary shared platforms, generated near players.
- * Block API: Bloxdy/code-api API_REFERENCE.md, BLOCK_NAMES.txt. */
+/* Christmas Parkour: shared temporary platforms and last-survivor rounds. */
 import { minigameById } from "../core/portals.js";
+import { createRound } from "./roundResults.js";
 import { currentVariation } from "./portals.js";
+import * as spectators from "./spectator.js";
+import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("christmas_parkour");
 const START = [2095, 1001, 2076];
-const SPACING = 4, LIFETIME = 3500, REAPPEAR_DELAY = 1000, SCAN_INTERVAL = 250;
-const players = new Set(), platforms = new Map(), cooldowns = new Map(), reported = new Set();
-let nextScan = 0;
+const WAIT = 30_000, FIRST_COUNT = 4, FIRST_LIFETIME = 15_000, LIFETIME = 3500;
+const REAPPEAR_DELAY = 1000, SCAN_INTERVAL = 250, FALL_DISTANCE = 5;
+// A repeating layout avoids an ever-rising floor, keeps consecutive height
+// changes to at most one block and gives adjacent platforms overlapping Z.
+const WIDTH = [2, 3, 1, 2, 3, 1], DEPTH = [2, 3, 2, 2, 3, 2];
+const XOFF = [0, 4, 9, 12, 16, 21], YOFF = [0, 1, 0, -1, 0, 1], ZOFF = [0, 1, 0, -1, 0, 1];
+const players = new Map(), platforms = new Map(), cooldowns = new Map(), reported = new Set();
+let phase = "waiting", countdown = null, round = null, nextScan = 0, nextHud = 0, nextPrepare = 0;
 function inGame() { return currentVariation() === GAME.variation; }
 function report(label, error) {
   if (reported.has(label)) return;
   reported.add(label);
   try { api.log("[Christmas Parkour] " + label + ": " + (error?.message || String(error))); } catch (_) {}
 }
+function safe(label, fn) { try { return fn(); } catch (error) { report(label, error); return null; } }
+function layout(index) {
+  const i = index % 6;
+  return { x: START[0] + Math.floor(index / 6) * 24 + XOFF[i], y: START[1] + YOFF[i], z: START[2] + ZOFF[i], width: WIDTH[i], depth: DEPTH[i] };
+}
+function indexAt(x) {
+  if (x < START[0]) return 0;
+  const cycle = Math.floor((x - START[0]) / 24), offset = x - START[0] - cycle * 24;
+  let i = 0; while (i < 5 && offset >= XOFF[i + 1]) i++;
+  return cycle * 6 + i;
+}
 function cells(index) {
-  const x = START[0] + index * SPACING, y = START[1], z = START[2];
-  return [[x,y,z], [x+1,y,z], [x,y,z+1], [x+1,y,z+1]];
+  const { x, y, z, width, depth } = layout(index), positions = [];
+  for (let dx = 0; dx < width; dx++) for (let dz = 0; dz < depth; dz++) positions.push([x + dx, y, z + dz]);
+  return positions;
 }
 function build(index, now) {
   const positions = cells(index), block = index % 2 ? "Green Wool" : "Red Wool";
   try {
-    // Never replace existing terrain and never guess about unloaded chunks.
-    if (!positions.every(([x,y,z]) => api.isBlockInLoadedChunk(x,y,z) && api.getBlock(x,y,z) === "Air")) return;
-    const platform = { positions: [], block, expires: now };
+    if (!positions.every(pos => api.isBlockInLoadedChunk(...pos) && api.getBlock(...pos) === "Air")) return;
+    const platform = { positions: [], block, expires: now, complete: false };
     platforms.set(index, platform);
-    for (const pos of positions) {
-      // Track before the write, so even a write that throws after changing a
-      // block can be cleaned up. Only our own material is ever removed.
-      platform.positions.push(pos);
-      api.setBlock(...pos, block);
-    }
-    platform.expires = now + LIFETIME;
+    for (const pos of positions) { platform.positions.push(pos); api.setBlock(...pos, block); }
+    platform.expires = now + (index < FIRST_COUNT ? FIRST_LIFETIME : LIFETIME);
+    platform.complete = true;
   } catch (error) { report("build", error); }
 }
 function cleanup(now, all = false) {
@@ -45,36 +59,140 @@ function cleanup(now, all = false) {
       } catch (error) { remaining.push(pos); report("cleanup", error); }
     }
     platform.positions = remaining;
-    if (!remaining.length) {
-      platforms.delete(index);
-      if (!all) cooldowns.set(index, now + REAPPEAR_DELAY);
-    }
+    if (!remaining.length) { platforms.delete(index); if (!all) cooldowns.set(index, now + REAPPEAR_DELAY); }
   }
   for (const [index, until] of cooldowns) if (now >= until) cooldowns.delete(index);
 }
-export function join(id) { if (inGame()) players.add(id); }
-export function leave(id) {
-  players.delete(id);
-  if (inGame() && players.size === 0) cleanup(Date.now(), true);
+function active() { return [...players].filter(([,p]) => p.role === "active").map(([id]) => id); }
+function schedule(now) { countdown = players.size >= 2 ? now + WAIT : null; }
+function position(id) {
+  const pos = safe("position", () => api.getPosition(id));
+  return Array.isArray(pos) && pos.length >= 3 && pos.slice(0,3).every(Number.isFinite) ? pos : null;
 }
-export function close() { if (inGame()) cleanup(Date.now(), true); players.clear(); }
+function rescue(id, p) {
+  if (!p.rescue) return;
+  try { api.setPosition(id, ...GAME.spawn); api.setVelocity(id, 0, 0, 0); p.rescue = false; }
+  catch (error) { report("rescue", error); }
+}
+function spectator(id) { spectators.enter(id, GAME.spawn, "peacefuladventure"); }
+function sidebar(now) {
+  for (const [id, p] of players) {
+    const panel = title("CHRISTMAS PARKOUR", "fa-solid fa-gift");
+    if (phase === "waiting") panel.push(text(countdown === null ? "Waiting for 2 players" : "Starts in: " + Math.max(0, Math.ceil((countdown-now)/1000)) + "s", C.gold, true));
+    else if (p.role !== "active") panel.push(text("Spectator", C.ice, true));
+    else panel.push(text("Players left: " + active().length, C.mint, true), text("\nPlatforms: " + p.visited.size, C.gold, true));
+    safe("sidebar", () => api.setClientOption(id, "RightInfoText", panel));
+  }
+  nextHud = now + 1000;
+}
+function flushBonus(id, p) {
+  if (!p.unpaid || !p.bonusRound) return;
+  const result = p.bonusRound.bonus(id, p.unpaid);
+  if (result !== "failed") { p.unpaid = 0; p.bonusRound = null; }
+}
+function begin(now) {
+  if (players.size < 2) { countdown = null; return; }
+  if (now < nextPrepare || platforms.size) return;
+  nextPrepare = now + 1000;
+  for (const [id, p] of players) if (p.rescue || p.unpaid || !safe("alive", () => api.isAlive(id)) || !spectators.leave(id)) return;
+  try { for (const id of players.keys()) { api.clearInventory(id); api.setPosition(id, ...GAME.spawn); api.setVelocity(id, 0, 0, 0); } }
+  catch (error) { report("prepare", error); return; }
+  round = createRound([...players.keys()], "parkour bonus"); phase = "playing"; countdown = null;
+  for (const p of players.values()) { p.role = "active"; p.visited = new Set(); p.floorY = START[1]; }
+  for (const id of players.keys()) safe("message", () => api.sendMessage(id, notice("fa-solid fa-gift", "PARKOUR", "Reach new platforms for points. Last player standing wins!", C.mint)));
+  sidebar(now);
+}
+function finish(now) {
+  const left = active();
+  if (left.length === 1) for (const id of players.keys()) safe("winner", () => api.sendMessage(id, notice("fa-solid fa-trophy", "WINNER", (safe("name", () => api.getEntityName(left[0])) || "Player") + " wins!", C.gold)));
+  for (const [id,p] of players) flushBonus(id,p);
+  round?.finish(players.keys()); round = null; phase = "waiting";
+  cleanup(now, true); cooldowns.clear();
+  for (const [id,p] of players) { spectators.leave(id); p.role = "waiting"; p.rescue = true; rescue(id,p); }
+  schedule(now); sidebar(now);
+}
+export function join(id) {
+  if (!inGame()) return;
+  const existing = players.get(id);
+  if (existing) {
+    // The world join callback resets the gamemode even on a duplicate join.
+    if (existing.role === "spectator") { spectators.forget(id); spectator(id); }
+    return;
+  }
+  const p = { role: phase === "playing" ? "spectator" : "waiting", visited: new Set(), floorY: START[1], rescue: false, unpaid: 0, bonusRound: null };
+  players.set(id,p);
+  if (p.role === "spectator") spectator(id);
+  else if (players.size >= 2 && countdown === null) schedule(Date.now());
+  sidebar(Date.now());
+}
+export function leave(id) {
+  if (!inGame()) return;
+  const p = players.get(id); if (!p) return;
+  flushBonus(id,p);
+  if (p.unpaid) report("progress credit", "Could not save progress before player left");
+  if (phase === "playing") { if (p.role === "active") round?.eliminate([id]); round?.detach(id); }
+  spectators.leave(id); spectators.forget(id);
+  safe("sidebar restore", () => api.setClientOptionToDefault(id, "RightInfoText"));
+  players.delete(id);
+  if (phase === "playing" && active().length <= 1) finish(Date.now());
+  else if (phase === "waiting" && players.size < 2) countdown = null;
+  if (!players.size) { cleanup(Date.now(), true); cooldowns.clear(); }
+}
+export function stand(id,x,y,z) {
+  const p = players.get(id);
+  if (!inGame() || phase !== "playing" || !p || p.role !== "active") return;
+  const index = indexAt(x), platform = platforms.get(index);
+  if (!platform || !platform.complete || Date.now() >= platform.expires || !platform.positions.some(pos => pos[0] === x && pos[1] === y && pos[2] === z)) return;
+  if (safe("stand block", () => api.getBlock(x,y,z)) !== platform.block) return;
+  p.floorY = y;
+  if (p.visited.has(index)) return;
+  p.visited.add(index);
+  // Retain failed bonus writes for retry; pending credits count as saved.
+  p.unpaid++; p.bonusRound = round; flushBonus(id,p);
+  sidebar(Date.now());
+}
+export function close() {
+  if (inGame()) cleanup(Date.now(), true);
+  for (const [id,p] of players) { flushBonus(id,p); spectators.leave(id); spectators.forget(id); safe("sidebar restore", () => api.setClientOptionToDefault(id, "RightInfoText")); }
+  players.clear(); cooldowns.clear(); phase = "waiting"; round = null; countdown = null;
+}
 export function tick() {
   if (!inGame()) return;
-  const now = Date.now();
-  cleanup(now);
-  if (now < nextScan || players.size === 0) return;
-  nextScan = now + SCAN_INTERVAL;
-  const wanted = new Set();
-  for (const id of players) {
-    try {
-      const pos = api.getPosition(id);
-      if (!Array.isArray(pos) || pos.length < 3 || !pos.slice(0,3).every(Number.isFinite)) continue;
-      // Begin shortly before the first platform, and only follow players
-      // who are close to the route and approximately at platform height.
-      if (pos[0] < START[0] - 13 || Math.abs(pos[2] - START[2]) > 12 || Math.abs(pos[1] - (START[1] + 1)) > 8) continue;
-      const first = Math.max(0, Math.floor((pos[0] - START[0]) / SPACING));
-      for (let index = first; index < first + 4; index++) wanted.add(index);
-    } catch (error) { report("player position", error); }
+  const now = Date.now(); cleanup(now, phase === "waiting");
+  for (const [id,p] of players) { rescue(id,p); flushBonus(id,p); }
+  if (phase === "waiting") {
+    for (const [id,p] of players) {
+      spectators.leave(id);
+      const pos = position(id);
+      if (pos && pos[1] <= GAME.spawn[1] - FALL_DISTANCE) { p.rescue = true; rescue(id,p); }
+    }
+    if (countdown !== null && now >= countdown) begin(now);
+  } else {
+    const fallen = [];
+    for (const [id,p] of players) {
+      if (p.role === "spectator") { spectator(id); spectators.confine(id); continue; }
+      const pos = position(id);
+      if (pos && pos[1] <= p.floorY + 1 - FALL_DISTANCE) fallen.push(id);
+    }
+    if (fallen.length) {
+      round?.eliminate(fallen);
+      for (const id of fallen) { const p = players.get(id); p.role = "spectator"; p.rescue = true; spectator(id); rescue(id,p); }
+      if (active().length <= 1) finish(now);
+    }
+    if (phase === "playing" && now >= nextScan) {
+      nextScan = now + SCAN_INTERVAL;
+      const wanted = new Set();
+      for (const id of active()) {
+        const pos = position(id);
+        if (!pos || pos[0] < START[0] - 13 || Math.abs(pos[2] - START[2]) > 12 || Math.abs(pos[1] - (START[1] + 1)) > 8) continue;
+        const first = indexAt(pos[0]);
+        // The first four give the group time to start. Thereafter only the
+        // current and next platform appear, so they don't expire too early.
+        if (first < FIRST_COUNT) for (let i = first; i < FIRST_COUNT; i++) wanted.add(i);
+        wanted.add(first); wanted.add(first + 1);
+      }
+      for (const index of wanted) if (!platforms.has(index) && !cooldowns.has(index)) build(index, now);
+    }
   }
-  for (const index of wanted) if (!platforms.has(index) && !cooldowns.has(index)) build(index, now);
+  if (now >= nextHud) sidebar(now);
 }

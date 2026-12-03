@@ -152,7 +152,7 @@ test("un Hider converti reçoit les objets au rythme Seeker", () => {
 
 test("les autres variations ne lancent pas de partie Hide & Seek", () => {
   const w = createWorld();
-  w.setVariation("christmas_parkour");
+  w.setVariation("default");
   w.addPlayer("p1", "Alice");
   w.addPlayer("p2", "Bob");
   w.callbacks.onPlayerJoin("p1");
@@ -413,7 +413,7 @@ test("round start waits and retries every inventory clear if one fails", () => {
 });
 
 test("Hide & Seek round cleanup does not clear inventories in other variations", () => {
-  const w = createWorld(); w.setVariation("christmas_parkour");
+  const w = createWorld(); w.setVariation("default");
   for (const id of ["p1","p2"]) { w.addPlayer(id,id); w.callbacks.onPlayerJoin(id); w.callbacks.api.giveItem(id,"Diamond",1); }
   const clears = w.state.clearInventoryCalls.length; w.advance(60_000);
   assert.equal(w.state.clearInventoryCalls.length,clears);
