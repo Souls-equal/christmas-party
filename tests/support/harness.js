@@ -68,7 +68,7 @@ export function createWorld(existingMobs = new Map()) {
     unavailablePlayerDbId: new Set(),
     gamemodes: new Map(),
     failGamemodeFor: new Set(),
-    failGamemodeReadsFor: new Set(), failPositionReadsFor: new Set(),
+    failGamemodeReadsFor: new Set(), failPositionReadsFor: new Set(), failPlayerPositionFor: new Set(),
     ignoreGamemodeFor: new Set(),
     velocities: new Map(),
     impulses: [],
@@ -251,6 +251,7 @@ export function createWorld(existingMobs = new Map()) {
       const found = state.players.get(id) || state.meshes.get(id) || state.vehicles.get(id);
       if (!found) return;
       if (state.meshes.has(id) && state.failMeshPosition) throw new Error("mesh position failed");
+      if (state.players.has(id) && state.failPlayerPositionFor.has(id)) throw new Error("player position failed");
       if (Array.isArray(x)) found.pos = [x[0], x[1], x[2]];
       else found.pos = [x, y, z];
       if (state.vehicles.has(id)) for (const [player, kart] of state.mounted) {

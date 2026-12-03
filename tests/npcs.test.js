@@ -199,3 +199,15 @@ test("a NPC at the spawn horizontal position is left with its existing orientati
   retry(w);
   assert.deepEqual(mob.rotation, [0, 1, 0]);
 });
+
+test("Snow Race and Present Panic have distinct named colours, including recovered NPCs", () => {
+  const w = start(); w.callbacks.onPlayerJoin("p1");
+  const names = [["Snow Race", "#75BFFF"], ["Present Panic", "#FF6B6B"]];
+  for (const [title, color] of names) {
+    const [id] = mobFor(w, title); assert.equal(w.state.entitySettings.get(id + ":nameTagInfo").content[0].style.color, color);
+  }
+  const recovered = createWorld(w.state.mobs); recovered.addPlayer("p2", "Bob"); recovered.callbacks.onPlayerJoin("p2");
+  for (const [title, color] of names) {
+    const [id] = mobFor(recovered, title); assert.equal(recovered.state.entitySettings.get(id + ":nameTagInfo").content[0].style.color, color);
+  }
+});

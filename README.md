@@ -118,6 +118,7 @@ spawn fails. Their labels describe the implemented games; the Parkour NPC
 keeps its name without a description. Their head and body are aligned and their
 rotation is periodically reapplied toward the spawn while the held disabled AI
 keeps them still. The heading convention and visual result need in-game validation.
+Snow Race's NPC name is blue and Present Panic's is red.
 NPC locations and variation names live
 in `src/config.js`. Christmas Parkour can be entered but has no configured spawn or rules. Gift
 Factory uses the supplied map coordinates. Present Panic uses its supplied NPC and arena spawn positions.
@@ -203,7 +204,11 @@ player in melee; all player hits deal zero damage. The 20-second fuse does not
 reset on a pass, and a short 0.75-second cooldown prevents immediate tag-back.
 At the deadline the holder is eliminated, becomes a spectator, and a new gift
 with a fresh fuse is assigned among survivors; the last player wins. Late arrivals
-spectate. Departures count as eliminations and the remaining players continue.
+spectate. Falling to Y 996 or lower (five blocks below the spawn) immediately
+eliminates an active player, including during the opening movement period; they
+are returned to the spawn as a spectator. Simultaneous falls tie. If the holder
+falls, another survivor receives a fresh gift and fuse. Departures also count as
+eliminations and the remaining players continue.
 Active players see a private arrow towards the holder; the holder instead sees
 an arrow to the nearest other active player, updated every 250 ms as they move.
 Spectators do not see or become targets of these arrows. The gift is forced into the holder's selected hotbar slot, with small sparks
