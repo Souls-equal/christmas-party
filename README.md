@@ -204,7 +204,9 @@ reset on a pass, and a short 0.75-second cooldown prevents immediate tag-back.
 At the deadline the holder is eliminated, becomes a spectator, and a new gift
 with a fresh fuse is assigned among survivors; the last player wins. Late arrivals
 spectate. Departures count as eliminations and the remaining players continue.
-The gift is forced into the holder's selected hotbar slot, with small sparks
+Active players see a private arrow towards the holder; the holder instead sees
+an arrow to the nearest other active player, updated every 250 ms as they move.
+Spectators do not see or become targets of these arrows. The gift is forced into the holder's selected hotbar slot, with small sparks
 while carried. Each elimination emits a larger yellow, orange, red and black
 particle burst; the game does not alter terrain.
 

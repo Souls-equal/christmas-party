@@ -167,3 +167,75 @@ test("failed explosion particles do not block elimination or awarding the next g
   assert.equal(gift(w,"p2"), "Red Present");
   assert.equal(w.state.logs.filter(x => x.includes("[Present Panic] particles")).length, 1);
 });
+
+const marker = (w, id) => w.state.arrows.get(id + ":present-panic-target");
+test("private arrows track the bomb carrier and the carrier tracks the nearest active player", () => {
+  const w = setup(4); w.advance(30_000);
+  assert.equal(w.state.arrows.size, 0); // No bomb during the movement phase.
+  w.advance(10_000);
+  w.setPosition("p1", [0, 10, 0]); w.setPosition("p2", [5, 10, 0]);
+  w.setPosition("p3", [0, 14, 0]); w.setPosition("p4", [0, 10, 10]); w.advance(250);
+  assert.deepEqual(marker(w, "p1").pos, [0, 14, 0]); // 3D nearest is p3
+  assert.equal(marker(w, "p1").text, "Nearest player"); assert.equal(marker(w, "p1").showDistance, false);
+  for (const id of ["p2", "p3", "p4"]) {
+    assert.deepEqual(marker(w, id).pos, [0,10,0]); assert.equal(marker(w,id).text, "Explosive present");
+  }
+  w.setPosition("p2", [1, 10, 0]); w.setPosition("p1", [0, 10, 2]); w.advance(250);
+  assert.deepEqual(marker(w,"p1").pos,[1,10,0]);
+  assert.deepEqual(marker(w,"p3").pos,[0,10,2]);
+  w.advance(250); assert.equal(hit(w,"p1","p2"),0); // update immediately on pass
+  assert.deepEqual(marker(w,"p1").pos,[1,10,0]);
+  assert.equal(marker(w,"p1").text,"Explosive present");
+  assert.deepEqual(marker(w,"p2").pos,[0,10,2]);
+  assert.equal(marker(w,"p2").text,"Nearest player");
+  assert.deepEqual(marker(w,"p3").pos,[1,10,0]);
+});
+
+test("spectators, dead players and failed mode reads are never nearest targets or arrow recipients", () => {
+  const w = setup(4); start(w);
+  w.setPosition("p1",[0,0,0]); w.setPosition("p2",[1,0,0]); w.setPosition("p3",[2,0,0]); w.setPosition("p4",[3,0,0]);
+  w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late"); w.setPosition("late",[0,0,0]);
+  w.state.gamemodes.set("p2", "spectator"); w.state.players.get("p3").alive = false;
+  w.advance(250); assert.deepEqual(marker(w,"p1").pos,[3,0,0]);
+  assert.equal(marker(w,"p2"),undefined); assert.equal(marker(w,"p3"),undefined); assert.equal(marker(w,"late"),undefined);
+  w.state.failGamemodeReadsFor.add("p4"); w.advance(250); assert.equal(marker(w,"p1"),undefined);
+  w.state.failGamemodeReadsFor.clear(); w.advance(250); assert.deepEqual(marker(w,"p1").pos,[3,0,0]);
+});
+
+test("arrows update on explosion and departures and are cleared at round end and close", () => {
+  const w = setup(4); start(w); w.setPosition("p2",[2,0,0]); w.setPosition("p3",[3,0,0]);
+  w.setPosition("p4",[4,0,0]); w.advance(20_000);
+  assert.equal(marker(w,"p1"),undefined); assert.equal(w.state.gamemodes.get("p1"),"spectator");
+  assert.equal(marker(w,"p2").text,"Nearest player"); assert.deepEqual(marker(w,"p2").pos,[3,0,0]);
+  assert.deepEqual(marker(w,"p3").pos,[2,0,0]);
+  w.removePlayer("p3"); assert.equal(marker(w,"p3"),undefined); assert.deepEqual(marker(w,"p2").pos,[4,0,0]);
+  w.removePlayer("p4"); assert.equal(marker(w,"p2"),undefined); assert.equal(w.state.arrows.size,0);
+  const v = setup(3); start(v); assert.ok(marker(v,"p1")); v.callbacks.onClose(); assert.equal(v.state.arrows.size,0);
+});
+
+test("arrow API and position failures clear stale markers and retry without affecting gameplay", () => {
+  const w = setup(3); const key = "p2:present-panic-target";
+  w.state.failSetArrowFor.add(key); start(w);
+  assert.equal(marker(w,"p2"),undefined); assert.ok(marker(w,"p3"));
+  assert.ok(w.state.logs.some(s => s.includes("[Present Panic] set marker")));
+  w.state.failSetArrowFor.clear(); w.advance(250); assert.ok(marker(w,"p2"));
+  w.state.failPositionReadsFor.add("p1"); w.advance(250);
+  for (const id of ["p1","p2","p3"]) assert.equal(marker(w,id),undefined);
+  w.state.failPositionReadsFor.clear(); w.advance(250); assert.ok(marker(w,"p2"));
+  w.state.failClearArrowFor.add(key); w.advance(20_000);
+  assert.ok(marker(w,"p2")); // p2 now has a new target, not removed
+  assert.equal(marker(w,"p1"),undefined);
+  w.removePlayer("p3"); assert.ok(marker(w,"p2")); // cleanup failed at round end
+  w.state.failClearArrowFor.clear(); w.advance(250); assert.equal(marker(w,"p2"),undefined);
+  assert.equal(points(w,"p1"),10);
+});
+
+test("a failed gift reassignment clears the old bomb marker until the gift can be assigned", () => {
+  const w = setup(3); start(w); assert.ok(marker(w,"p3"));
+  w.state.failSlotWritesFor.add("p2"); w.advance(20_000);
+  assert.equal(gift(w,"p2"),undefined);
+  assert.equal(marker(w,"p1"),undefined); assert.equal(marker(w,"p2"),undefined); assert.equal(marker(w,"p3"),undefined);
+  w.state.failSlotWritesFor.clear(); w.advance(250);
+  assert.equal(gift(w,"p2"),"Red Present"); assert.equal(marker(w,"p2").text,"Nearest player");
+  assert.equal(marker(w,"p3").text,"Explosive present");
+});

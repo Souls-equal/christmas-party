@@ -68,7 +68,7 @@ export function createWorld(existingMobs = new Map()) {
     unavailablePlayerDbId: new Set(),
     gamemodes: new Map(),
     failGamemodeFor: new Set(),
-    failGamemodeReadsFor: new Set(),
+    failGamemodeReadsFor: new Set(), failPositionReadsFor: new Set(),
     ignoreGamemodeFor: new Set(),
     velocities: new Map(),
     impulses: [],
@@ -243,6 +243,7 @@ export function createWorld(existingMobs = new Map()) {
       state.matchmakes.push([playerId, varname]);
     },
     getPosition(id) {
+      if (state.failPositionReadsFor.has(id)) throw new Error("position read failed");
       const found = state.players.get(id) || state.mobs.get(id) || state.vehicles.get(id);
       return found ? found.pos.slice() : null;
     },
