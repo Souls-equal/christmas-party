@@ -9,6 +9,7 @@ const WAIT = 30_000, MOVE_TIME = 10_000, FUSE = 20_000, PASS_COOLDOWN = 750, PAR
 // Native gift model used elsewhere in the project; availability as a held
 // inventory item needs verification in Bloxd.
 const GIFT = "Red Present", SLOT = 0, MARKER = "present-panic-target";
+const FALL_Y = GAME.spawn[1] - 5;
 const players = new Map(), reported = new Set(), markerViewers = new Set();
 let phase = "waiting", countdown = null, round = null, holder = null, releaseAt = 0, deadline = 0, passAt = 0, nextParticle = 0, nextHud = 0, nextMarkers = 0;
 function inGame() { try { return api.getVariation() === GAME.variation; } catch (_) { return false; } }
@@ -125,7 +126,7 @@ function assign(now) {
 }
 function begin(now) {
   if (players.size < 2) { countdown = null; return; }
-  for (const [id] of players) if (!safe("alive", () => api.isAlive(id)) || !spectators.leave(id)) return;
+  for (const [id, p] of players) if (p.fallRescue || !safe("alive", () => api.isAlive(id)) || !spectators.leave(id)) return;
   try { for (const id of players.keys()) {
     api.setPlayerGamemode(id, "survivaladventure"); api.clearInventory(id);
     api.setPosition(id, ...GAME.spawn); api.setVelocity(id, 0, 0, 0);
@@ -149,6 +150,43 @@ function explode(now) {
     all("BOOM!", (safe("name", () => api.getEntityName(id)) || "Player") + " was eliminated!", C.coral);
   }
   if (active().length <= 1) finish(now); else assign(now);
+}
+// Rescue eliminated players from the void without changing the map. Retry a
+// failed teleport on later ticks, including if the round ends immediately.
+function rescueFall(id, p) {
+  if (!p.fallRescue) return;
+  try {
+    api.setPosition(id, ...GAME.spawn); api.setVelocity(id, 0, 0, 0);
+    p.fallRescue = false;
+  } catch (error) { log("fall rescue", error); }
+}
+function checkFalls(now) {
+  if (phase !== "playing") return;
+  const fallen = [];
+  for (const [id, p] of players) {
+    if (p.role !== "active") continue;
+    const pos = safe("fall position", () => api.getPosition(id));
+    if (Array.isArray(pos) && Number.isFinite(pos[1]) && pos[1] <= FALL_Y) fallen.push(id);
+  }
+  if (!fallen.length) return;
+  const lostGift = fallen.includes(holder);
+  if (lostGift) {
+    safe("remove fallen gift", () => setGift(holder, false));
+    holder = null;
+  }
+  for (const id of fallen) {
+    const p = players.get(id); p.role = "spectator"; p.anchor = GAME.spawn.slice(); p.fallRescue = true;
+    spectate(id); rescueFall(id, p);
+  }
+  // Resolve falls from the same tick together so simultaneous falls tie.
+  round?.eliminate(fallen);
+  for (const id of fallen) {
+    say(id, "ELIMINATED", "You fell off the map!", C.coral);
+    all("FALL", (safe("name", () => api.getEntityName(id)) || "Player") + " fell off the map!", C.coral);
+  }
+  if (active().length <= 1) finish(now);
+  else if (lostGift) { refreshMarkers(now); assign(now); }
+  else { refreshMarkers(now); sidebar(now); }
 }
 export function join(id) {
   if (!inGame() || players.has(id)) return;
@@ -175,6 +213,7 @@ export function leave(id) {
 export function damage(attacker, victim, info) {
   if (!inGame()) return;
   const now = Date.now();
+  checkFalls(now);
   if (phase === "playing" && holder && now >= deadline) { explode(now); return 0; }
   if (phase !== "playing" || holder !== attacker || attacker === victim || players.get(victim)?.role !== "active" || players.get(attacker)?.role !== "active" || now < passAt + PASS_COOLDOWN || (info?.cause && info.cause !== "Melee")) return 0;
   const a = safe("attacker mode", () => api.getPlayerGamemode(attacker)), v = safe("victim mode", () => api.getPlayerGamemode(victim));
@@ -203,12 +242,14 @@ export function close() {
 export function tick() {
   if (!inGame()) return;
   const now = Date.now();
+  for (const [id, p] of players) rescueFall(id, p);
   if (phase === "waiting") {
     for (const [id] of players) spectators.leave(id);
     if (countdown !== null && now >= countdown) begin(now);
   }
   if (phase === "playing") {
-    if (holder && now >= deadline) explode(now);
+    checkFalls(now);
+    if (phase === "playing" && holder && now >= deadline) explode(now);
     if (phase === "playing" && !holder) assign(now);
     if (phase === "playing") {
       for (const [id, p] of players) {

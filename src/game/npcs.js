@@ -21,6 +21,8 @@ const descriptions = {
   present_panic: "Pass the explosive present before it blows!",
 };
 const colors = [C.ice, C.mint, C.gold, C.coral, C.bronze, C.ice];
+// Explicit game IDs keep these two names distinct even if NPC order changes.
+const gameColors = { snow_race: "#75BFFF", present_panic: "#FF6B6B" };
 
 function report(key, error) {
   if (reported.has(key)) return;
@@ -66,7 +68,7 @@ function configure(id, game) {
     }
   } catch (error) { report(game.id + " orientation", error); }
   if (!steps.label) {
-    const color = colors[MINIGAMES.findIndex((entry) => entry.id === game.id)] || C.gold;
+    const color = gameColors[game.id] || colors[MINIGAMES.findIndex((entry) => entry.id === game.id)] || C.gold;
     const tag = {
       content: [text("✦ " + game.title + " ✦", color, true)],
       backgroundColor: "rgba(12, 31, 48, 0.85)",
