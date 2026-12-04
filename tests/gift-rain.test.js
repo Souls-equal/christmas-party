@@ -48,6 +48,7 @@ test("small gifts fall, are collected once, and net gift points and placement ar
   w.setPosition("p1", [first.pos[0], 2, first.pos[2]]);
   w.advance(500);
   const earned = giftScore(w, "p1"); assert.ok(earned >= 1);
+  assert.equal(visibleText(w.state.entitySettings.get("p2:p1:nameTagInfo").subtitle), "Gift points: " + earned);
   assert.equal(score(w, "p1"), 0); // Net points settle once, after any crush penalty.
   w.setPosition("p1", [544, 2, 58.5]);
   w.advance(177_000);
@@ -393,4 +394,57 @@ test("height correction is maintained during the fall without changing the warni
   w.advance(100); assert.ok(Math.abs(mesh.pos[1] - (firstVisual - 2.2)) < 1e-9);
   ticks(w, 10);
   assert.ok(Math.abs(mesh.pos[1] + height / 2 - 2) < 1e-9);
+});
+
+
+test("round nametags show local scores to everyone, preserve viewer tags and clear on finish", () => {
+  const w = setup(3);
+  const original = { content: [{str:"Fancy name"}], subtitle: [{str:"VIP"}], backgroundColor:"blue" };
+  w.state.entitySettings.set("p2:p1:nameTagInfo", original);
+  assert.equal(w.state.entitySettings.has("p3:p1:nameTagInfo"), false);
+  start(w);
+  let tag = w.state.entitySettings.get("p2:p1:nameTagInfo");
+  assert.equal(visibleText(tag.content), "Fancy name");
+  assert.equal(visibleText(tag.subtitle), "VIP  |  Gift points: 0");
+  assert.equal(tag.backgroundColor, "blue");
+  assert.equal(visibleText(w.state.entitySettings.get("p3:p1:nameTagInfo").content), "p1");
+  join(w, "late");
+  assert.equal(visibleText(w.state.entitySettings.get("late:p1:nameTagInfo").subtitle), "Gift points: 0");
+  assert.equal(w.state.entitySettings.has("p1:late:nameTagInfo"), false);
+  w.removePlayer("p3"); assert.equal(w.state.entitySettings.get("p2:p3:nameTagInfo"), null);
+  assert.equal(w.state.entitySettings.get("p3:p1:nameTagInfo"), null);
+  w.advance(180_000);
+  assert.equal(w.state.entitySettings.get("p2:p1:nameTagInfo"), original);
+  assert.equal(w.state.entitySettings.get("late:p1:nameTagInfo"), null);
+  start(w); assert.equal(visibleText(w.state.entitySettings.get("p2:p1:nameTagInfo").subtitle), "VIP  |  Gift points: 0");
+  w.callbacks.onClose(); assert.equal(w.state.entitySettings.get("p2:p1:nameTagInfo"), original);
+});
+
+test("nametag API errors never change scoring and are retried, including restoration", () => {
+  const w = setup(); const api = w.callbacks.api, write = api.setOtherEntitySetting;
+  let fail = true;
+  api.setOtherEntitySetting = (viewer,target,setting,value) => {
+    if (setting === "nameTagInfo" && viewer === "p2" && target === "p1" && fail) throw new Error("tag failure");
+    return write(viewer,target,setting,value);
+  };
+  start(w); assert.equal(w.state.entitySettings.has("p2:p1:nameTagInfo"), false);
+  assert.ok(w.state.logs.some(line => line.includes("score nametag") && line.includes("tag failure")));
+  fail = false; w.advance(1000);
+  assert.equal(visibleText(w.state.entitySettings.get("p2:p1:nameTagInfo").subtitle), "Gift points: 0");
+  fail = true; w.advance(180_000);
+  assert.ok(w.state.logs.some(line => line.includes("restore score nametag")));
+  fail = false; w.advance(1000); assert.equal(w.state.entitySettings.get("p2:p1:nameTagInfo"), null);
+});
+
+
+test("gift crush penalty immediately updates the visible local score", () => {
+  const w = setup(); start(w); w.advance(2000);
+  const gift = bodies(w)[0]; ticks(w,21);
+  w.setPosition("p1", [gift.pos[0], 2, gift.pos[2]]); w.advance(500);
+  const earned = giftScore(w, "p1"); assert.ok(earned > 0);
+  w.state.random = 0; w.advance(10_000);
+  const marker = [...w.state.meshes.values()].find(m => m.opts.texture === "Red Glass"); assert.ok(marker);
+  w.setPosition("p1", [marker.pos[0], 13, marker.pos[2]]); ticks(w, 5);
+  assert.match(w.text("p1"), /SQUASHED/);
+  assert.equal(visibleText(w.state.entitySettings.get("p2:p1:nameTagInfo").subtitle), "Gift points: " + Math.max(0, earned - 3));
 });

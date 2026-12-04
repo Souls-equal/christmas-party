@@ -551,3 +551,27 @@ test("source arrows retry API failures and track discarded or externally changed
   w.state.randomSequence = [0, 0, 0.99]; w.callbacks.onPlayerChat("p1", "!reset");
   assert.deepEqual(sourceArrow(w, "p1", "toy").pos, [-1978,1008,-1981]);
 });
+
+
+test("factory nametags follow deliveries, penalties and reset without showing global score", () => {
+  const w = setup(); start(w);
+  const subtitle = () => visibleText(w.state.entitySettings.get("p2:p1:nameTagInfo").subtitle);
+  assert.equal(subtitle(), "Factory points: 0");
+  join(w, "late"); assert.equal(visibleText(w.state.entitySettings.get("late:p1:nameTagInfo").subtitle), "Factory points: 0");
+  assert.equal(w.state.entitySettings.has("p1:late:nameTagInfo"), false);
+  sendAll(w, "p1"); waitReady(w); submit(w, "p1"); assert.equal(subtitle(), "Factory points: 3");
+  sendAll(w, "p1", ["Red Planks", "Green Carpet", "Pink Ceramic"]); waitReady(w); submit(w, "p1");
+  assert.equal(subtitle(), "Factory points: 2");
+  assert.equal(w.callbacks.onPlayerChat("p1", "!reset"), false); assert.equal(subtitle(), "Factory points: 0");
+  w.advance(300_000); assert.equal(w.state.entitySettings.get("p2:p1:nameTagInfo"), null);
+  assert.ok(score(w, "p1") > 0);
+});
+
+test("factory departure, close and external nametag changes are respected", () => {
+  const w = setup(3); start(w);
+  const external = { content: [{str:"Changed"}], subtitle: [{str:"Elsewhere"}] };
+  w.state.entitySettings.set("p2:p1:nameTagInfo", external);
+  w.removePlayer("p1"); assert.equal(w.state.entitySettings.get("p2:p1:nameTagInfo"), external);
+  assert.equal(w.state.entitySettings.get("p3:p1:nameTagInfo"), null);
+  w.callbacks.onClose(); assert.equal(w.state.entitySettings.get("p3:p2:nameTagInfo"), null);
+});

@@ -211,7 +211,10 @@ export function createWorld(existingMobs = new Map()) {
     broadcastSound(name, volume, rate, settings) { state.sounds.push({ name, volume, rate, settings }); },
     playSound(id, name, volume, rate) { state.sounds.push({ id, name, volume, rate }); },
     getOtherEntitySetting(viewer, target, setting) {
-      return state.entitySettings.get(viewer + ":" + target + ":" + setting) ?? state.entitySettings.get(target + ":" + setting) ?? {};
+      const key = viewer + ":" + target + ":" + setting, shared = target + ":" + setting;
+      if (state.entitySettings.has(key)) return state.entitySettings.get(key);
+      if (state.entitySettings.has(shared)) return state.entitySettings.get(shared);
+      return setting === "nameTagInfo" ? null : {};
     },
     setOtherEntitySetting(viewer, target, setting, value) { state.entitySettings.set(viewer + ":" + target + ":" + setting, value); },
     scalePlayerMeshNodes(id, map) { state.entitySettings.set(id + ":meshScaling", map); },

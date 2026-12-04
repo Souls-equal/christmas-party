@@ -2,6 +2,7 @@
 import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
 import { createRound } from "./roundResults.js";
+import { createScoreTags } from "./scoreTags.js";
 import * as spectators from "./spectator.js";
 import { C, notice, text, title } from "./ui.js";
 
@@ -31,6 +32,7 @@ function log(label, error) {
   try { api.log("[Gift Rain] " + label + ": " + (error?.message || String(error))); } catch (_) {}
 }
 function safe(label, fn) { try { return fn(); } catch (error) { log(label, error); return null; } }
+const scoreTags = createScoreTags("Gift points", log);
 function active() { return [...players].filter(([, p]) => p.role === "active").map(([id]) => id); }
 function canInteract(id, p) {
   if (!p || p.role !== "active") return false;
@@ -49,6 +51,10 @@ function teleport(id) {
   safe("velocity", () => api.setVelocity(id, 0, 0, 0));
 }
 function sidebar(now) {
+  scoreTags.retryClears();
+  if (phase === "playing") for (const [id, p] of players) {
+    if (p.role === "active") scoreTags.show(id, p.score, players.keys());
+  }
   for (const [id, p] of players) {
     const panel = title("GIFT RAIN", "fa-solid fa-gift");
     if (phase === "playing") {
@@ -132,7 +138,7 @@ function finish(now) {
   }
   round?.finishByScores(scores, players.keys());
   round = null; phase = "waiting";
-  clearGifts();
+  clearGifts(); scoreTags.clearAll();
   for (const [id, p] of players) {
     unsquash(id, p);
     spectators.leave(id);
@@ -179,6 +185,7 @@ export function leave(id) {
     }
     round?.detach(id);
   }
+  scoreTags.clear(id); scoreTags.forgetTarget(id); scoreTags.forgetViewer(id);
   unsquash(id, p);
   spectators.leave(id); spectators.forget(id);
   players.delete(id);
@@ -189,6 +196,7 @@ export function leave(id) {
 }
 export function damage() { if (inGame()) return 0; }
 export function close() {
+  scoreTags.clearAll();
   clearGifts();
   for (const [id, p] of players) unsquash(id, p);
 }
@@ -266,6 +274,7 @@ function crush(gift, previousY, now) {
     if (gift.crushed.has(id) || !canInteract(id, p)) continue;
     gift.crushed.add(id);
     const lost = Math.min(3, p.score); p.score -= lost;
+    scoreTags.show(id, p.score, players.keys());
     squash(id, p, now);
     say(id, notice("fa-solid fa-gift", "SQUASHED", "You lost " + lost + " gift points! No collecting for 4s.", C.coral));
     sound("gravel1", 0.7, [gift.x, gift.y, gift.z]);
@@ -278,6 +287,7 @@ function collect(gift, now) {
     const p = players.get(id);
     if ((p?.squash && now < p.squash.until) || !canInteract(id, p)) continue;
     p.score += gift.points; total += gift.points;
+    scoreTags.show(id, p.score, players.keys());
     say(id, notice("fa-solid fa-gift", "COLLECTED", "+" + gift.points + " gift points!", C.mint));
     sound("pickUp", 1.25, [gift.x, gift.y, gift.z]);
     return true;
