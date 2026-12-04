@@ -52,6 +52,7 @@ const CALLBACKS = [
   "onPlayerChat",
   "onPlayerAltAction",
   "onPlayerBoughtShopItem",
+  "onPlayerToggledShopMenu",
   "onEntityCollision",
   "onPlayerDamagingMob",
   "onPlayerDamagingOtherPlayer",

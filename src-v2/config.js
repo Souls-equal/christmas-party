@@ -44,16 +44,17 @@ export const PORTAL_COOLDOWN_MS = 2000;
  * Stockage (clés de base de données)
  *
  * Base du JOUEUR (`api.getPlayerDbValue` / `setPlayerDbValue`) : elle suit
- * le joueur d'une variation à l'autre et d'un lobby à l'autre. Deux clés :
- *   - "cp.score" : le score personnel du joueur (nombre). C'est la seule
- *     valeur personnelle du jeu ;
+ * le joueur d'une variation à l'autre et d'un lobby à l'autre. Clés principales :
+ *   - "cp.score" : le score personnel du joueur (nombre) ;
  *   - "cp.top"   : le top 20 que le joueur transporte avec lui (chaîne
  *     JSON packée, voir `src/core/leaderboard.js`). C'est le « virus » :
- *     il voyage avec le joueur et contamine chaque lobby visité.
+ *     il voyage avec le joueur et contamine chaque lobby visité ;
+ *   - "cp.achievements" : victoires par jeu et meilleur score personnel.
  *
  * Base du LOBBY (`api.getLobbyDbValue` / `setLobbyDbValue`) : elle est propre
  * à chaque lobby (donc à chaque variation) et persiste entre sessions :
- *   - "cp.top20" : le top 20 de CE lobby (même format packé).
+ *   - "cp.top20" : le top 20 de CE lobby (même format packé) ;
+ *   - "cp.pendingWins" : victoires à enregistrer en cas de panne ou départ.
  * ------------------------------------------------------------------ */
 
 export const PLAYER_SCORE_KEY = "cp.score";

@@ -29,6 +29,38 @@ provide a global way to verify or erase every offline copy.
 | Carried top 20 | Player | `cp.top` |
 | Local top 20 | Lobby | `cp.top20` |
 | Unpaid round points | Lobby | `cp.pendingScores` |
+| Achievements (wins by game and best score) | Player | `cp.achievements` |
+| Unpaid wins | Lobby | `cp.pendingWins` |
+
+## Achievements shop
+
+Both world versions add an **Achievements** category to the shop. It contains
+30 informational, non-purchasable tiles: three tiers each for total wins,
+wins in each of the eight mini-games, and score. There are no rewards yet.
+The second target is the first squared, and the third is the second squared:
+
+| Challenge | Tier 1 | Tier 2 | Tier 3 |
+| --- | ---: | ---: | ---: |
+| Wins in total | 5 | 25 | 625 |
+| Wins in each mode | 3 | 9 | 81 |
+| Score | 10 | 100 | 10,000 |
+
+Only a **sole first-place finisher in the round ranking** gets one win; tied
+first places do not count. Hide & Seek uses its existing individual survival
+ranking, including when the Seeker team wins. A canceled Snow Race has no
+winner. A player's existing score is used immediately; the highest score reached
+is retained, so an achieved score tier stays completed. Previous wins were not
+recorded, so victory counters start at zero when this feature is installed.
+
+Achievement data is stored per player and follows them between variations of
+the same world. The two separate worlds do not share progression. If a win
+cannot be saved to the player, it is queued in the current lobby and retried
+while online or when the player rejoins that **same lobby**. If both databases
+fail, it is held in memory while the lobby remains running. A crash, persistent
+database failures, or failure between clearing a queue and saving the player
+can still lose progress; the APIs do not provide an atomic transaction. Shop
+appearance, individual overrides and database behaviour need verification in
+Bloxd.
 
 ## Lobby podium
 
