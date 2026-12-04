@@ -95,11 +95,11 @@ export function enterSpawn(playerId) {
  * chaque changement de variation) : téléporte au point d'arrivée prévu et
  * pose le titre de la variation. Variation inconnue : on ne touche à rien.
  */
-export function arrive(playerId, teleportPlayer = true) {
+export function arrive(playerId) {
   const arrival = arrivalFor(currentVariation());
   if (!arrival) return false;
   applyTitle(playerId, arrival.title);
-  return teleportPlayer ? teleport(playerId, arrival.spawn) : true;
+  return teleport(playerId, arrival.spawn);
 }
 
 /**

@@ -2,7 +2,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MINIGAMES, SPAWN } from "../src/config.js";
+import { MINIGAMES, SPAWN } from "../src-v2/config.js";
 import {
   arrivalFor,
   inBox,
@@ -10,7 +10,7 @@ import {
   minigameById,
   minigameByVariation,
   portalAt,
-} from "../src/core/portals.js";
+} from "../src-v2/core/portals.js";
 
 test("isValidVariationName : les règles Bloxd (1-32 caractères, [A-Za-z0-9_-])", () => {
   assert.equal(isValidVariationName("default"), true);

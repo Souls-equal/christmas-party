@@ -1,0 +1,25 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MINIGAMES as original, SPAWN as originalHub } from "../src/config.js";
+import { MINIGAMES as newer, SPAWN as newHub } from "../src-v2/config.js";
+import { createWorld as originalWorld } from "../tests-v1/support/harness.js";
+import { createWorld as newWorld } from "./support/harness.js";
+
+test("world versions retain the same hub, NPCs, variations and unchanged maps", () => {
+  assert.deepEqual(newHub, originalHub);
+  assert.deepEqual(newer.map(({id, variation, npc}) => ({id, variation, npc})),
+    original.map(({id, variation, npc}) => ({id, variation, npc})));
+  for (const id of ["snow_race", "hide_seek"]) {
+    assert.deepEqual(newer.find(game => game.id === id).spawn,
+      original.find(game => game.id === id).spawn);
+  }
+});
+
+test("the two generated bundles use their own Snowball Fight spawn behavior", () => {
+  for (const [make, expected] of [[originalWorld, [-878,1052,1057]], [newWorld, [340.5,27,98.5]]]) {
+    const world = make(); world.setVariation("snowball_fight");
+    world.addPlayer("p1", "Player"); world.callbacks.onPlayerJoin("p1");
+    assert.deepEqual(world.state.players.get("p1").pos, expected);
+    assert.deepEqual(Array.from(world.callbacks.onRespawnRequest("p1")), expected);
+  }
+});

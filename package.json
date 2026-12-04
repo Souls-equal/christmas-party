@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node tools/build-world-code.mjs",
     "watch": "node tools/build-world-code.mjs --watch",
-    "check": "node tools/build-world-code.mjs --check && for f in $(find src -name '*.js'); do node --check $f || exit 1; done",
+    "check": "node tools/build-world-code.mjs --check && for f in $(find src src-v2 -name '*.js'); do node --check $f || exit 1; done",
     "test": "node --test"
   },
   "devDependencies": {

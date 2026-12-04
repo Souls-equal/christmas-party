@@ -1,7 +1,7 @@
 /*
  * Test de bout en bout du bundle réel.
  *
- * `world-code/worldCode.js` est chargé dans un contexte `vm` avec une fausse
+ * `world-code/worldCode-v2.js` est chargé dans un contexte `vm` avec une fausse
  * `api` : c'est exactement le fichier qui sera collé dans Bloxd. Ce test
  * vérifie ce que les tests unitaires ne peuvent pas voir — le virus qui se
  * répand d'un lobby à l'autre, les portails qui envoient dans la bonne
@@ -10,8 +10,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MINIGAMES, SPAWN } from "../src/config.js";
-import { unpackTop } from "../src/core/leaderboard.js";
+import { MINIGAMES, SPAWN } from "../src-v2/config.js";
+import { unpackTop } from "../src-v2/core/leaderboard.js";
 import { createWorld } from "./support/harness.js";
 
 test("the bundle loads and defines every expected callback", () => {

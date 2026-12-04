@@ -10,7 +10,7 @@ import {
   rankOf,
   unpackTop,
   upsertTop,
-} from "../src/core/leaderboard.js";
+} from "../src-v2/core/leaderboard.js";
 
 test("normalizeScore : entier positif, tout le reste vaut 0", () => {
   assert.equal(normalizeScore(12), 12);

@@ -88,8 +88,7 @@ onPlayerJoin = (playerId) => {
     roundResults.claimPending(playerId);
     const top = virus.syncPlayer(playerId);
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
-    // Snowball Fight selects a collision-checked random arrival itself.
-    portals.arrive(playerId, portals.currentVariation() !== "snowball_fight");
+    portals.arrive(playerId);
     try { christmasParkour.join(playerId); } catch (error) { reportError("arrival Christmas Parkour", error); }
     try { presentPanic.join(playerId); } catch (error) { reportError("arrival Present Panic", error); }
     try { snowRace.join(playerId); } catch (error) { reportError("arrival Snow Race", error); }
