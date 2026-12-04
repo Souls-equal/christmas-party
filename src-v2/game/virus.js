@@ -28,6 +28,7 @@
  *   api.sendMessage(playerId, message)
  */
 
+import { noteScore } from "./achievements.js";
 import { LOBBY_TOP_KEY, PLAYER_SCORE_KEY, PLAYER_TOP_KEY } from "../config.js";
 import { mergeTop, normalizeScore, packTop, rankOf, unpackTop } from "../core/leaderboard.js";
 import { C, icon, text } from "./ui.js";
@@ -143,7 +144,7 @@ export function syncPlayer(playerId) {
  */
 export function setScore(playerId, value) {
   const score = normalizeScore(value);
-  playerDbSet(playerId, PLAYER_SCORE_KEY, score);
+  if (playerDbSet(playerId, PLAYER_SCORE_KEY, score)) noteScore(playerId, score);
   syncPlayer(playerId);
   return score;
 }

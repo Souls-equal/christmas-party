@@ -21,6 +21,7 @@
  *   ChristmasParty.sync(playerId)            -> resynchronise, renvoie le top
  */
 
+import * as achievements from "./game/achievements.js";
 import * as commands from "./game/commands.js";
 import * as christmasParkour from "./game/christmasParkour.js";
 import * as giftRain from "./game/giftRain.js";
@@ -52,6 +53,7 @@ function reportError(where, error) {
 }
 
 tick = () => {
+  try { achievements.tick(); } catch (error) { reportError("tick achievements", error); }
   try { christmasParkour.tick(); } catch (error) { reportError("tick Christmas Parkour", error); }
   try { presentPanic.tick(); } catch (error) { reportError("tick Present Panic", error); }
   try { music.tick(); } catch (error) { reportError("tick music", error); }
@@ -87,6 +89,7 @@ onPlayerJoin = (playerId) => {
     /* 1. Le virus : le joueur contamine ce lobby et repart avec son top. */
     roundResults.claimPending(playerId);
     const top = virus.syncPlayer(playerId);
+    try { achievements.join(playerId); } catch (error) { reportError("arrival achievements", error); }
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
     // Snowball Fight loads its destination before placing the player.
     portals.arrive(playerId, portals.currentVariation() !== "snowball_fight");
@@ -113,6 +116,7 @@ onPlayerJoin = (playerId) => {
 
 onPlayerLeave = (playerId) => {
   try {
+    achievements.leave(playerId);
     music.leave(playerId);
     portals.forget(playerId);
     npcs.forget(playerId);
@@ -152,6 +156,10 @@ onPlayerClick = (playerId, wasAltClick, x, y, z, block, targetEId) => {
   catch (error) { reportError("Gift Factory click", error); }
   try { iceFloor.click(playerId, targetEId); }
   catch (error) { reportError("Ice Floor click", error); }
+};
+
+onPlayerToggledShopMenu = (playerId, isOpen) => {
+  try { achievements.shopToggle(playerId, isOpen); } catch (error) { reportError("achievement shop", error); }
 };
 
 // The shop item key (not its display name) selects the return action.

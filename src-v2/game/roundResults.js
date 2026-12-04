@@ -1,6 +1,7 @@
 /* Round placements are fixed as players finish, so departing players can be
  * credited while their PlayerId is still available. Ties split the occupied
  * places' points evenly (always an integer with the 10-point scale). */
+import { noteScore, recordWin } from "./achievements.js";
 import { PLAYER_SCORE_KEY } from "../config.js";
 import { normalizeScore } from "../core/leaderboard.js";
 import { playerKey, playerName, syncPlayer } from "./virus.js";
@@ -27,6 +28,7 @@ function credit(id, amount) {
   try {
     const score = normalizeScore(api.getPlayerDbValue(id, PLAYER_SCORE_KEY));
     api.setPlayerDbValue(id, PLAYER_SCORE_KEY, score + amount);
+    noteScore(id, score + amount);
   } catch (error) { report(error); return false; }
   syncPlayer(id);
   return true;
@@ -64,6 +66,9 @@ function award(record, points) {
 }
 export function createRound(ids, bonusLabel = "capture bonus") {
   const records = new Map();
+  let winnerRecorded = false;
+  let game = null;
+  try { game = api.getVariation() || "default"; } catch (error) { report(error); }
   const byEntity = new Map();
   for (const id of ids) {
     const key = playerKey(id);
@@ -134,6 +139,11 @@ export function createRound(ids, bonusLabel = "capture bonus") {
     finish(viewers) {
       place([...records.values()].filter((r) => !r.rank));
       for (const r of records.values()) settle(r);
+      if (!winnerRecorded) {
+        winnerRecorded = true;
+        const winners = [...records.values()].filter(r => r.rank === 1);
+        if (winners.length === 1) recordWin(winners[0], game);
+      }
       const list = [...records.values()].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
       for (const id of viewers) try {
         api.sendMessage(id, [icon("fa-solid fa-trophy", C.gold), text("  ROUND RESULTS", C.gold, true)]);

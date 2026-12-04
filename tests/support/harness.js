@@ -53,6 +53,7 @@ export function createWorld(existingMobs = new Map()) {
     failSettingFor: new Set(),
     failMobList: false,
     spawnAttempts: [],
+    shopItems: new Map(), shopCategories: new Map(), failShopFor: new Set(),
     players: new Map(), // playerId -> { name, dbId, pos }
     lobbyDb: new Map(),
     playerDb: new Map(), // playerId -> Map(key -> value)
@@ -97,6 +98,15 @@ export function createWorld(existingMobs = new Map()) {
       state.logs.push(String(message));
     },
 
+    /* --- per-player achievement shop --- */
+    createShopItemForPlayer(id, category, key, item) {
+      if (state.failShopFor.has(id)) throw new Error("shop unavailable");
+      state.shopItems.set([id,category,key].join("|"), structuredClone(item));
+    },
+    configureShopCategoryForPlayer(id, category, config) {
+      if (state.failShopFor.has(id)) throw new Error("shop unavailable");
+      state.shopCategories.set([id,category].join("|"), structuredClone(config));
+    },
     /* --- bases --- */
     getLobbyDbValue(k) {
       if (state.failLobbyDbReads) throw new Error("lobby db read failed");
