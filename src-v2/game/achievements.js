@@ -5,6 +5,13 @@ import { normalizeScore } from "../core/leaderboard.js";
 
 const CATEGORY = "achievements", PLAYER_KEY = "cp.achievements", PENDING_KEY = "cp.pendingWins";
 const RETRY = 1000, GAME_IDS = new Set(MINIGAMES.map(game => game.id));
+// Bloxd item/block names, chosen to match each challenge. Snow is the
+// official name of the snow block; present names match the existing games.
+const GAME_IMAGES = {
+  snowball_fight: "Snowball", christmas_parkour: "Updraft", ice_floor: "Ice",
+  gift_rain: "Green Present", gift_factory: "Yellow Present", hide_seek: "Snowdash",
+  snow_race: "White Kart", present_panic: "Red Present",
+};
 const online = new Map(), memoryPending = new Map(), reported = new Set();
 
 function report(label, error) {
@@ -102,19 +109,26 @@ function refresh(id) {
     if (score > number(data.bestScore)) { data.bestScore = score; writeProgress(id, data); }
     const wins = data.wins, totalWins = MINIGAMES.reduce((sum, game) => Math.min(Number.MAX_SAFE_INTEGER, sum + number(wins[game.id])), 0);
     const challenges = [
-      { key: "total", title: "Total wins", progress: totalWins, targets: thresholds(5) },
-      ...MINIGAMES.map(game => ({ key: game.id, title: game.title + " wins", progress: number(wins[game.id]), targets: thresholds(3) })),
-      { key: "score", title: "Score", progress: number(data.bestScore), targets: thresholds(10) },
+      { key: "total", title: "Total wins", image: "Snow", progress: totalWins, targets: thresholds(5) },
+      ...MINIGAMES.map(game => ({ key: game.id, title: game.title + " wins", image: GAME_IMAGES[game.id] || "Snow", progress: number(wins[game.id]), targets: thresholds(3) })),
+      { key: "score", title: "Score", image: "Book", progress: number(data.bestScore), targets: thresholds(10) },
     ];
     let order = 0;
     for (const challenge of challenges) for (let tier = 0; tier < challenge.targets.length; tier++) {
       const target = challenge.targets[tier], done = challenge.progress >= target;
-      api.createShopItemForPlayer(id, CATEGORY, challenge.key + "-" + (tier + 1), {
-        image: "Gold Coin", customTitle: challenge.title + " - Tier " + (tier + 1),
+      const key = challenge.key + "-" + (tier + 1);
+      const item = {
+        image: challenge.image, customTitle: challenge.title + " - Tier " + (tier + 1),
         description: `${Math.min(challenge.progress, target)} / ${target}\n${done ? "Completed" : "In progress"}`,
         buyButtonText: done ? "Completed" : "In progress", canBuy: false, redDot: false,
         sortPriority: 1000 - order++,
-      });
+      };
+      try { api.createShopItemForPlayer(id, CATEGORY, key, { ...item }); }
+      catch (error) {
+        // An unavailable seasonal icon must not hide this or later challenges.
+        report("shop image " + challenge.image, error);
+        api.createShopItemForPlayer(id, CATEGORY, key, { ...item, image: "Book" });
+      }
     }
     api.configureShopCategoryForPlayer(id, CATEGORY, { customTitle: "Achievements", redDot: false });
     return true;

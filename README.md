@@ -36,8 +36,12 @@ provide a global way to verify or erase every offline copy.
 
 Both world versions add an **Achievements** category to the shop. It contains
 30 informational, non-purchasable tiles: three tiers each for total wins,
-wins in each of the eight mini-games, and score. There are no rewards yet.
-The second target is the first squared, and the third is the second squared:
+wins in each of the eight mini-games, and score. Tiles use themed item or block
+images (such as Snowball, Ice, presents, Updraft, Snowdash, White Kart and Book).
+If the engine rejects an image, that tile falls back to Book. Present images
+are used by the games but are absent from the currently published item/block
+catalogues, so their appearance requires in-game verification. There are no
+rewards yet. The second target is the first squared, and the third is the second squared:
 
 | Challenge | Tier 1 | Tier 2 | Tier 3 |
 | --- | ---: | ---: | ---: |
