@@ -30,7 +30,7 @@ export const MINIGAMES = [
   { id: "ice_floor", variation: "ice_floor", title: "Ice Floor", npc: [70.5, 140, 75.5], spawn: [192, 67, 72], returnPortal: null },
   { id: "gift_rain", variation: "gift_rain", title: "Gift Rain", npc: [71.5, 140, 71.5], spawn: [544, 2, 36], returnPortal: null },
   { id: "gift_factory", variation: "gift_factory", title: "Gift Factory", npc: [70.5, 140, 67.5], spawn: null, returnPortal: null },
-  { id: "hide_seek", variation: "hide_seek", title: "Hide & Seek", npc: [65.5, 140, 65.5], spawn: [1130, 1028, 1097], returnPortal: null },
+  { id: "hide_seek", variation: "hide_seek", title: "Hide & Seek", npc: [65.5, 140, 65.5], spawn: [1122.5, 1003, 1120.5], returnPortal: null },
   { id: "snow_race", variation: "snow_race", title: "Snow Race", npc: [60.5, 140, 65.5], spawn: [-769.5, 1059, -916.5], returnPortal: null },
   { id: "present_panic", variation: "present_panic", title: "Present Panic", npc: [56.5, 140, 65.5], spawn: [474.5, 1, 21.5], returnPortal: null },
 ];

@@ -9,7 +9,7 @@ function game() {
     const id = "p" + i;
     w.addPlayer(id, "Player" + i);
     w.callbacks.onPlayerJoin(id);
-    w.setPosition(id, [1150 + i * 5, 1028, 1097]);
+    w.setPosition(id, [1142.5 + i * 5, 1003, 1120.5]);
   }
   return w;
 }
@@ -39,10 +39,10 @@ test("pas de nametag en attente, puis Seeker rouge et Hiders cachés", () => {
 test("un Hider trouvé et un joueur tardif deviennent rouges", () => {
   const w = game();
   w.advance(30_000);
-  w.setPosition("p2", [1160, 1028, 1097]);
-  w.setPosition("p3", [1165, 1028, 1097]);
+  w.setPosition("p2", [1152.5, 1003, 1120.5]);
+  w.setPosition("p3", [1157.5, 1003, 1120.5]);
   w.advance(10_000);
-  w.setPosition("p2", [1132, 1028, 1097]);
+  w.setPosition("p2", [1124.5, 1003, 1120.5]);
   w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
   isRed(w, "p2", "Player2");
   isHidden(w, "p3");

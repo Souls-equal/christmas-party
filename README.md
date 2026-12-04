@@ -155,8 +155,9 @@ Snowball Fight chunk loading, apply to both versions:
 | Christmas Parkour spawn / first platform | `[2075.5,1002,2072.5]` / `[2095,1001,2076]` | `[-972,1010,1042]` / `[-947,1009,1040]` |
 | Gift Rain centre | `[1043.5,1037,2037.5]` | `[544,2,36]` |
 | Snowball Fight spawn / centre | fixed `[-878,1052,1057]` | centre `[340,27,98]`, random radius 50 |
+| Hide & Seek spawn | `[1130,1028,1097]` | `[1122.5,1003,1120.5]` |
 
-Snow Race and Hide & Seek remain at the same locations in both versions.
+Snow Race remains at the same location in both versions.
 The two World Codes do not themselves transfer scores or player data between
 separate worlds.
 
@@ -462,14 +463,14 @@ change is logged and retried rather than silently treated as successful.
 
 ### Hide & Seek
 
-Spawn: `[1130, 1028, 1097]`. At least two players are needed, followed by a
+Spawn: `[1122.5, 1003, 1120.5]` in the new world. At least two players are needed, followed by a
 30-second countdown. Every player's inventory is cleared at the start of
 each round, including consecutive rounds in the same lobby. If clearing fails,
 the round waits and retries before assigning roles or granting abilities.
-Everyone returns to the couch and sees their role for four seconds: Seeker in red or Hider in light blue. The Seeker is blind and
+Everyone returns to the spawn and sees their role for four seconds: Seeker in red or Hider in light blue. The Seeker is blind and
 immobilized for 10 seconds; capture is disabled during that time. Hiders
 within five blocks of a Seeker are automatically caught, become Seekers, and
-return to the couch. Close clicks and contact also work. Late arrivals become
+return to the spawn. Close clicks and contact also work. Late arrivals become
 Seekers. A round ends after eight minutes or when all Hiders are caught.
 
 Seekers have red nametags; Hider and waiting-player nametags are hidden.

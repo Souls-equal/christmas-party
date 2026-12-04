@@ -34,7 +34,7 @@ test("les objets reçus dans Hide & Seek disparaissent à l'arrivée dans une au
     const id = "p" + i;
     w.addPlayer(id, "Player" + i);
     w.callbacks.onPlayerJoin(id);
-    w.setPosition(id, [1150 + i * 5, 1028, 1097]);
+    w.setPosition(id, [1142.5 + i * 5, 1003, 1120.5]);
   }
   w.advance(30_000);
   w.advance(8_000);
@@ -60,16 +60,16 @@ test("la sidebar indique le camp pendant l'attente, la manche et après capture"
     const id = "p" + i;
     w.addPlayer(id, "Player" + i);
     w.callbacks.onPlayerJoin(id);
-    w.setPosition(id, [1150 + i * 5, 1028, 1097]);
+    w.setPosition(id, [1142.5 + i * 5, 1003, 1120.5]);
     assert.match(visibleText(w.option(id, "RightInfoText")), /Role: Waiting/);
   }
   w.advance(30_000);
   assert.match(visibleText(w.option("p1", "RightInfoText")), /Role: Seeker/);
   assert.match(visibleText(w.option("p2", "RightInfoText")), /Role: Hider/);
-  w.setPosition("p2", [1160, 1028, 1097]);
-  w.setPosition("p3", [1165, 1028, 1097]);
+  w.setPosition("p2", [1152.5, 1003, 1120.5]);
+  w.setPosition("p3", [1157.5, 1003, 1120.5]);
   w.advance(10_000);
-  w.setPosition("p2", [1132, 1028, 1097]);
+  w.setPosition("p2", [1124.5, 1003, 1120.5]);
   w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
   assert.match(visibleText(w.option("p2", "RightInfoText")), /Role: Seeker/);
   assert.match(visibleText(w.option("p3", "RightInfoText")), /Role: Hider/);
