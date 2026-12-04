@@ -196,3 +196,36 @@ for (const [name, make] of versions) {
     assert.match(tile(w,"p1","score-2").description,/Completed/);
   });
 }
+
+for (const [name, make] of versions) {
+  test(`${name}: each achievement uses a themed item or block image on every tier`, () => {
+    const w=make(); add(w,"p1");
+    const images = {
+      total: "Snow", score: "Book", snowball_fight: "Snowball", christmas_parkour: "Updraft",
+      ice_floor: "Ice", gift_rain: "Green Present", gift_factory: "Yellow Present",
+      hide_seek: "Snowdash", snow_race: "White Kart", present_panic: "Red Present",
+    };
+    for (const [key, image] of Object.entries(images)) for (let tier=1;tier<=3;tier++) {
+      assert.equal(tile(w,"p1",`${key}-${tier}`).image,image);
+    }
+    w.api.setScore("p1",200); w.callbacks.onPlayerToggledShopMenu("p1",true);
+    for (const [key, image] of Object.entries(images)) for (let tier=1;tier<=3;tier++) {
+      assert.equal(tile(w,"p1",`${key}-${tier}`).image,image);
+      assert.equal(tile(w,"p1",`${key}-${tier}`).canBuy,false);
+    }
+  });
+
+  test(`${name}: a rejected seasonal image falls back to Book without losing other achievements`, () => {
+    const w=make(), api=w.callbacks.api, create=api.createShopItemForPlayer;
+    api.createShopItemForPlayer = (id,category,key,item) => {
+      if (item.image === "Green Present") throw new Error("image unavailable");
+      return create(id,category,key,item);
+    };
+    add(w,"p1");
+    for (let tier=1;tier<=3;tier++) assert.equal(tile(w,"p1",`gift_rain-${tier}`).image,"Book");
+    assert.equal(tile(w,"p1","gift_factory-1").image,"Yellow Present");
+    assert.equal(tile(w,"p1","score-3").image,"Book");
+    assert.equal([...w.state.shopItems].filter(([key])=>key.startsWith("p1|achievements|")).length,30);
+    assert.ok(w.state.logs.some(line => line.includes("shop image Green Present")));
+  });
+}
