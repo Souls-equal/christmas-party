@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import * as esbuild from "esbuild";
 import { createWorld as oldWorld } from "../tests-v1/support/harness.js";
-import { createWorld as newWorld } from "./support/harness.js";
+import { createWorld as newWorld, visibleText } from "./support/harness.js";
 import { MINIGAMES } from "../src-v2/config.js";
 
 const CATEGORY = "achievements", KEY = "cp.achievements", PENDING = "cp.pendingWins";
@@ -25,16 +25,16 @@ for (const [name, make, root] of versions) {
     assert.equal(all.length,30);
     for(const [,item] of all) assert.equal(item.canBuy,false);
     for(const [key,values] of [["total",[5,25,625]],["score",[10,100,10000]], ...MINIGAMES.map(g => [g.id,[3,9,81]])]) {
-      for(let i=0;i<3;i++) assert.match(tile(w,"p1",`${key}-${i+1}`).description, new RegExp(`0 / ${values[i]}\\nIn progress`));
+      for(let i=0;i<3;i++) assert.match(visibleText(tile(w,"p1",`${key}-${i+1}`).description), new RegExp(`0 / ${values[i]}\\nIn progress`));
     }
     w.api.setScore("p1",120); w.callbacks.onPlayerToggledShopMenu("p1",true);
-    assert.match(tile(w,"p1","score-1").description,/10 \/ 10\nCompleted/);
-    assert.match(tile(w,"p1","score-2").description,/100 \/ 100\nCompleted/);
-    assert.match(tile(w,"p1","score-3").description,/120 \/ 10000\nIn progress/);
-    assert.match(tile(w,"p2","score-1").description,/0 \/ 10\nIn progress/);
+    assert.match(visibleText(tile(w,"p1","score-1").description),/10 \/ 10\nCompleted/);
+    assert.match(visibleText(tile(w,"p1","score-2").description),/100 \/ 100\nCompleted/);
+    assert.match(visibleText(tile(w,"p1","score-3").description),/120 \/ 10000\nIn progress/);
+    assert.match(visibleText(tile(w,"p2","score-1").description),/0 \/ 10\nIn progress/);
     w.api.setScore("p1",0); w.advance(1000);
     assert.equal(data(w,"p1").bestScore,120);
-    assert.match(tile(w,"p1","score-2").description,/Completed/);
+    assert.match(visibleText(tile(w,"p1","score-2").description),/Completed/);
     // The shop never handles these as a purchase or grants a reward.
     const before=w.state.inventories.get("p1");
     w.callbacks.onPlayerBoughtShopItem("p1",CATEGORY,"total-1",{},"");
@@ -48,13 +48,13 @@ for (const [name, make, root] of versions) {
     assert.equal(data(w,"p1").bestScore,110); assert.equal(data(w,"p1").wins.snow_race,4);
     assert.equal(tile(w,"p1","score-1"),undefined);
     w.state.failShopFor.clear(); w.advance(1000);
-    assert.match(tile(w,"p1","snow_race-1").description,/Completed/);
-    assert.match(tile(w,"p1","snow_race-2").description,/4 \/ 9/);
-    assert.match(tile(w,"p1","score-2").description,/Completed/);
+    assert.match(visibleText(tile(w,"p1","snow_race-1").description),/Completed/);
+    assert.match(visibleText(tile(w,"p1","snow_race-2").description),/4 \/ 9/);
+    assert.match(visibleText(tile(w,"p1","score-2").description),/Completed/);
     w.state.failPlayerDbFor.add("p1"); w.callbacks.onPlayerToggledShopMenu("p1",true);
     assert.equal(data(w,"p1").wins.snow_race,4);
     w.state.failPlayerDbFor.clear(); w.advance(1000);
-    assert.match(tile(w,"p1","score-2").description,/Completed/);
+    assert.match(visibleText(tile(w,"p1","score-2").description),/Completed/);
   });
 
   test(`${name}: only an unshared first place counts, separately for every mode and once per round`, () => {
@@ -71,9 +71,9 @@ for (const [name, make, root] of versions) {
       assert.equal(data(w,"p2").wins[game.id],undefined,game.id+" tie");
     }
     w.callbacks.onPlayerToggledShopMenu("p1",true);
-    assert.match(tile(w,"p1","total-1").description,/5 \/ 5\nCompleted/);
-    assert.match(tile(w,"p1","total-2").description,/8 \/ 25/);
-    for(const game of MINIGAMES) assert.match(tile(w,"p1",game.id+"-1").description,/1 \/ 3/);
+    assert.match(visibleText(tile(w,"p1","total-1").description),/5 \/ 5\nCompleted/);
+    assert.match(visibleText(tile(w,"p1","total-2").description),/8 \/ 25/);
+    for(const game of MINIGAMES) assert.match(visibleText(tile(w,"p1",game.id+"-1").description),/1 \/ 3/);
   });
 
   test(`${name}: a disconnected winner is credited on rejoining the same lobby only once`, () => {
@@ -100,9 +100,9 @@ for (const [name, make] of versions) {
     assert.equal(data(w,"p2").wins.ice_floor,undefined);
     assert.ok(data(w,"p1").bestScore >= 10);
     w.callbacks.onPlayerToggledShopMenu("p1",true);
-    assert.match(tile(w,"p1","ice_floor-1").description,/1 \/ 3/);
-    assert.match(tile(w,"p1","total-1").description,/1 \/ 5/);
-    assert.match(tile(w,"p1","score-1").description,/Completed/);
+    assert.match(visibleText(tile(w,"p1","ice_floor-1").description),/1 \/ 3/);
+    assert.match(visibleText(tile(w,"p1","total-1").description),/1 \/ 5/);
+    assert.match(visibleText(tile(w,"p1","score-1").description),/Completed/);
   });
 
   test(`${name}: a real tied Gift Factory round gives no victory`, () => {
@@ -145,8 +145,8 @@ for (const [name, make] of versions) {
     w.setPosition("p2",name === "original" ? [1088,1152,-920] : [192,1,72]); w.advance(50);
     w.newLobby(); w.setVariation("default"); w.reload(); w.callbacks.onPlayerJoin("p1");
     assert.equal(data(w,"p1").wins.ice_floor,1);
-    assert.match(tile(w,"p1","ice_floor-1").description,/1 \/ 3/);
-    assert.match(tile(w,"p1","score-1").description,/Completed/);
+    assert.match(visibleText(tile(w,"p1","ice_floor-1").description),/1 \/ 3/);
+    assert.match(visibleText(tile(w,"p1","score-1").description),/Completed/);
   });
 }
 
@@ -156,8 +156,8 @@ for (const [name, make, root] of versions) {
     w.state.playerDb.set("p1",new Map([[KEY,JSON.stringify({wins:{snowball_fight:81,ice_floor:544},bestScore:10000})]]));
     w.callbacks.onPlayerJoin("p1");
     for (const key of ["total","score","snowball_fight"]) for(let tier=1;tier<=3;tier++)
-      assert.match(tile(w,"p1",`${key}-${tier}`).description,/Completed/);
-    assert.match(tile(w,"p1","gift_factory-1").description,/0 \/ 3\nIn progress/);
+      assert.match(visibleText(tile(w,"p1",`${key}-${tier}`).description),/Completed/);
+    assert.match(visibleText(tile(w,"p1","gift_factory-1").description),/0 \/ 3\nIn progress/);
   });
 
   test(`${name}: score and race result methods count only a unique winner`, () => {
@@ -193,7 +193,7 @@ for (const [name, make] of versions) {
     w.advance(1000);
     assert.equal(data(w,"p1").wins.snow_race,2);
     assert.equal(data(w,"p1").bestScore,200);
-    assert.match(tile(w,"p1","score-2").description,/Completed/);
+    assert.match(visibleText(tile(w,"p1","score-2").description),/Completed/);
   });
 }
 
@@ -227,5 +227,29 @@ for (const [name, make] of versions) {
     assert.equal(tile(w,"p1","score-3").image,"Book");
     assert.equal([...w.state.shopItems].filter(([key])=>key.startsWith("p1|achievements|")).length,30);
     assert.ok(w.state.logs.some(line => line.includes("shop image Green Present")));
+  });
+}
+
+for (const [name, make] of versions) {
+  test(`${name}: shop titles, progress, status and buttons use readable themed styling`, () => {
+    const w=make(); add(w,"p1");
+    for (const [key,color] of [["score-1","#FFC493"],["score-2","#DDE8F2"],["score-3","#FFD76A"]]) {
+      const item=tile(w,"p1",key);
+      assert.ok(Array.isArray(item.customTitle));
+      assert.equal(visibleText(item.customTitle),`Score - Tier ${key.at(-1)}`);
+      assert.equal(item.customTitle[1].style.color,color);
+      assert.ok(Array.isArray(item.description)); assert.ok(Array.isArray(item.buyButtonText));
+      assert.equal(visibleText(item.buyButtonText),"In progress");
+      assert.equal(item.description.at(-1).style.color,"#FFD76A");
+      assert.equal(item.canBuy,false);
+    }
+    w.api.setScore("p1",100); w.callbacks.onPlayerToggledShopMenu("p1",true);
+    const completed=tile(w,"p1","score-2"), pending=tile(w,"p1","score-3");
+    assert.equal(visibleText(completed.description),"100 / 100\nCompleted");
+    assert.equal(completed.description.at(-1).style.color,"#A9F3C7");
+    assert.equal(visibleText(completed.buyButtonText),"Completed");
+    assert.equal(completed.buyButtonText[0].style.color,"#A9F3C7");
+    assert.equal(visibleText(pending.description),"100 / 10000\nIn progress");
+    assert.equal(pending.description.at(-1).style.color,"#FFD76A");
   });
 }

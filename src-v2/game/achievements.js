@@ -2,6 +2,7 @@
  * Wins are counted only for a unique first place in a completed round. */
 import { MINIGAMES, PLAYER_SCORE_KEY } from "../config.js";
 import { normalizeScore } from "../core/leaderboard.js";
+import { C, text } from "./ui.js";
 
 const CATEGORY = "achievements", PLAYER_KEY = "cp.achievements", PENDING_KEY = "cp.pendingWins";
 const RETRY = 1000, GAME_IDS = new Set(MINIGAMES.map(game => game.id));
@@ -117,10 +118,16 @@ function refresh(id) {
     for (const challenge of challenges) for (let tier = 0; tier < challenge.targets.length; tier++) {
       const target = challenge.targets[tier], done = challenge.progress >= target;
       const key = challenge.key + "-" + (tier + 1);
+      const tierColor = [C.bronze, C.silver, C.gold][tier];
+      const status = done ? "Completed" : "In progress", statusColor = done ? C.mint : C.gold;
       const item = {
-        image: challenge.image, customTitle: challenge.title + " - Tier " + (tier + 1),
-        description: `${Math.min(challenge.progress, target)} / ${target}\n${done ? "Completed" : "In progress"}`,
-        buyButtonText: done ? "Completed" : "In progress", canBuy: false, redDot: false,
+        image: challenge.image,
+        customTitle: [text(challenge.title, C.snow, true), text(" - Tier " + (tier + 1), tierColor, true)],
+        description: [
+          text(Math.min(challenge.progress, target) + " / ", done ? C.mint : C.ice, true),
+          text(target, C.snow, true), text("\n", C.snow), text(status, statusColor, true),
+        ],
+        buyButtonText: [text(status, statusColor, true)], canBuy: false, redDot: false,
         sortPriority: 1000 - order++,
       };
       try { api.createShopItemForPlayer(id, CATEGORY, key, { ...item }); }

@@ -37,7 +37,7 @@ import * as podium from "./game/podium.js";
 import * as presentPanic from "./game/presentPanic.js";
 import * as roundResults from "./game/roundResults.js";
 import * as virus from "./game/virus.js";
-import { C, notice } from "./game/ui.js";
+import { C, notice, text } from "./game/ui.js";
 import { MINIGAMES, SPAWN } from "./config.js";
 
 let lastError = "";
@@ -183,7 +183,18 @@ onPlayerAttemptAltAction = (playerId, x, y, z, block, targetEId) => {
   catch (error) { reportError("Gift Factory attempt", error); }
 };
 onPlayerChat = (playerId, message) => {
-  try { return giftFactory.chat(playerId, message); } catch (error) { reportError("Gift Factory chat", error); }
+  // Factory chat commands must remain private and keep their existing result.
+  try {
+    const result = giftFactory.chat(playerId, message);
+    if (result !== undefined) return result;
+  } catch (error) { reportError("Gift Factory chat", error); }
+  // Return a native chat prefix rather than rebroadcasting the message, so
+  // Bloxd still handles channels, ignores, and reporting normally.
+  try {
+    const name = api.getEntityName(playerId);
+    if (name === "K4miNoK4mi") return [text("[OWNER] ", C.gold, true)];
+    if (name === "EPICOO00000") return [text("[DEV] ", C.ice, true)];
+  } catch (error) { reportError("chat prefix", error); }
 };
 onPlayerAltAction = (playerId, x, y, z, block, targetEId) => {
   try { giftFactory.alt(playerId, x, y, z, block, targetEId); } catch (error) { reportError("Gift Factory alt", error); }
