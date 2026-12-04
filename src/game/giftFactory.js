@@ -2,6 +2,7 @@
  * Time and animations are driven by tick; no map blocks are changed. */
 import { minigameById } from "../core/portals.js";
 import { createRound } from "./roundResults.js";
+import { createScoreTags } from "./scoreTags.js";
 import * as spectators from "./spectator.js";
 import { C, notice, text, title } from "./ui.js";
 
@@ -59,6 +60,7 @@ function log(key, error) {
   try { api.log("[Gift Factory] " + key + ": " + (error?.message || String(error))); } catch (_) {}
 }
 function safe(key, fn) { try { return fn(); } catch (error) { log(key, error); return null; } }
+const scoreTags = createScoreTags("Factory points", log);
 function say(id, heading, message, color = C.ice) { safe("message", () => api.sendMessage(id, notice("fa-solid fa-gift", heading, message, color))); }
 function sound(id, name, rate = 1) { safe("sound " + name, () => api.playSound(id, name, 0.7, rate, { playerIdOrPos: id })); }
 function active() { return [...players].filter(([, p]) => p.role === "active").map(([id]) => id); }
@@ -187,6 +189,10 @@ function updateEffect(id, p) {
   } catch (error) { log("order effect", error); }
 }
 function sidebar(now) {
+  scoreTags.retryClears();
+  if (phase === "playing") for (const [id, p] of players) {
+    if (p.role === "active") scoreTags.show(id, p.points, players.keys());
+  }
   for (const [id, p] of players) {
     const panel = title("GIFT FACTORY", "fa-solid fa-gift");
     if (phase === "waiting") panel.push(text(countdown === null ? "Waiting for 2 players" : "Starts in: " + Math.max(0, Math.ceil((countdown - now) / 1000)) + "s", C.gold, true));
@@ -231,6 +237,7 @@ function finish(now) {
   for (const [id, p] of players) if (p.role === "active") scores.set(id, p.points);
   round?.finishByScores(scores, players.keys());
   round = null; phase = "waiting"; deadline = null;
+  scoreTags.clearAll();
   for (const [id, p] of players) {
     safe("clear inventory", () => api.clearInventory(id));
     spectators.leave(id); reset(id, p); p.role = "waiting"; teleport(id, p);
@@ -252,6 +259,7 @@ export function leave(id) {
   const p = players.get(id); if (!p) return;
   if (phase === "playing" && Date.now() >= deadline) finish(Date.now());
   if (phase === "playing") { if (p.role === "active") round?.eliminate([id]); round?.detach(id); }
+  scoreTags.clear(id); scoreTags.forgetTarget(id); scoreTags.forgetViewer(id);
   safe("remove effect", () => api.removeEffect(id, EFFECT));
   reset(id, p); spectators.leave(id); spectators.forget(id); players.delete(id);
   safe("clear sidebar", () => api.setClientOptionToDefault(id, "RightInfoText"));
@@ -260,6 +268,7 @@ export function leave(id) {
   sidebar(Date.now());
 }
 export function close() {
+  scoreTags.clearAll();
   for (const [id, p] of players) { reset(id, p); safe("remove effect", () => api.removeEffect(id, EFFECT)); spectators.leave(id); }
   flushTrash();
 }
@@ -333,9 +342,11 @@ function submit(id, p) {
   const recipe = p.ready.shift(), index = p.orders.findIndex(order => same(order, recipe));
   if (index < 0) {
     p.points = Math.max(0, p.points - 1);
+    scoreTags.show(id, p.points, players.keys());
     say(id, "WRONG ORDER", "That gift does not match an order. -1 factory point.", C.coral); sound(id, "error"); return;
   }
   const filled = p.orders[index]; p.points += 3; p.packed++; p.orders[index] = nextOrder(p);
+  scoreTags.show(id, p.points, players.keys());
   say(id, "ORDER FILLED", "Order #" + filled.id + "  +3 factory points", C.mint);
   say(id, "NEW ORDER", "Order #" + p.orders[index].id + ": " + recipeText(p.orders[index]), C.ice);
   sound(id, "levelup");
@@ -405,7 +416,7 @@ export function chat(id, message) {
   if (!["!orders", "!order", "!box", "!points", "!score", "!reset", "!bin", "!factory", "!help"].includes(command)) return;
   if (command === "!reset") {
     if (phase !== "playing" || p.role !== "active") { say(id, "RESET", "You can reset during your active round.", C.muted); return false; }
-    try { api.clearInventory(id); reset(id, p); ensureOrders(p); say(id, "RESET", "Your factory progress was reset.", C.ice); }
+    try { api.clearInventory(id); reset(id, p); ensureOrders(p); scoreTags.show(id, p.points, players.keys()); say(id, "RESET", "Your factory progress was reset.", C.ice); }
     catch (error) { log("reset inventory", error); say(id, "RESET", "Could not reset your inventory; try again.", C.coral); }
   } else if (command === "!bin") {
     const mode = safe("read gamemode", () => api.getPlayerGamemode(id));

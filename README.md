@@ -67,6 +67,16 @@ can still lose progress; the APIs do not provide an atomic transaction. Shop
 appearance, individual overrides and database behaviour need verification in
 Bloxd.
 
+## Round scores in name tags
+
+During Gift Rain and Gift Factory rounds, each participant's name tag shows
+their current gift or factory points to other players, including late spectators.
+These are round scores, not the persistent global score. The existing subtitle
+and name-tag styling are preserved and restored after the round or departure.
+The other modes rank by survival, finish or role rather than a comparable round
+score; Parkour's platform points are global bonuses rather than its ranking.
+Actual name-tag rendering and visibility require in-game verification.
+
 ## Chat prefixes
 
 Both worlds display the native chat prefix `[OWNER]` for `K4miNoK4mi` and
