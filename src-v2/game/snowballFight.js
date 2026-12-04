@@ -20,6 +20,8 @@ let phase = "waiting";
 let countdown = null;
 let nextSidebar = 0;
 let reported = "";
+let tickNumber = 0;
+const warmedChunks = new Map();
 
 function inGame() { return currentVariation() === GAME.variation; }
 function safe(label, fn) {
@@ -38,6 +40,35 @@ function restore(id, name, value) {
   if (value === null || value === undefined) safe(name, () => api.setClientOptionToDefault(id, name));
   else opt(id, name, value);
 }
+// Bloxd chunks cover 32 blocks per axis. Request each possible spawn chunk
+// before testing it, and never use it in the same tick as the request. A
+// failed or unloaded chunk is requested again; it is never treated as Air.
+function chunkKey(x, y, z) {
+  return [Math.floor(x / 32), Math.floor(y / 32), Math.floor(z / 32)].join(",");
+}
+function requestChunk(x, y, z) {
+  const key = chunkKey(x, y, z);
+  if (warmedChunks.get(key) === tickNumber) return;
+  try { api.getBlock(x, y, z); warmedChunks.set(key, tickNumber); }
+  catch (error) { warmedChunks.delete(key); safe("chunk request", () => { throw error; }); }
+}
+function readyBlock(x, y, z) {
+  const key = chunkKey(x, y, z), requestedAt = warmedChunks.get(key);
+  if (requestedAt === undefined) { requestChunk(x, y, z); return false; }
+  if (requestedAt >= tickNumber) return false;
+  if (!api.isBlockInLoadedChunk(x, y, z)) { requestChunk(x, y, z); return false; }
+  return true;
+}
+function requestSpawnChunks() {
+  const minX = Math.floor((GAME.spawn[0] - SPAWN_RADIUS) / 32);
+  const maxX = Math.floor((GAME.spawn[0] + SPAWN_RADIUS) / 32);
+  const minZ = Math.floor((GAME.spawn[2] - SPAWN_RADIUS) / 32);
+  const maxZ = Math.floor((GAME.spawn[2] + SPAWN_RADIUS) / 32);
+  const minY = Math.floor(GAME.spawn[1] / 32);
+  const maxY = Math.floor((GAME.spawn[1] + MAX_RISE + 1) / 32);
+  for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++)
+    for (let z = minZ; z <= maxZ; z++) requestChunk(x * 32, y * 32, z * 32);
+}
 // Choose a random horizontal point in the disk, then move upwards until both
 // feet and head have empty, loaded blocks. Never assume an unloaded block is
 // safe, and bound the search so a roof or failed API cannot hang a callback.
@@ -52,7 +83,7 @@ function spawnPosition() {
     try {
       for (let dy = 0; dy <= MAX_RISE; dy++) {
         const y = Math.floor(GAME.spawn[1]) + dy;
-        if (!api.isBlockInLoadedChunk(bx,y,bz) || !api.isBlockInLoadedChunk(bx,y+1,bz)) break;
+        if (!readyBlock(bx,y,bz) || !readyBlock(bx,y+1,bz)) break;
         if (api.getBlock(bx,y,bz) === "Air" && api.getBlock(bx,y+1,bz) === "Air") return [x,y,z];
       }
     } catch (error) { safe("spawn search", () => { throw error; }); }
@@ -88,7 +119,9 @@ function sidebar() {
 }
 function spectator(id) {
   spectators.enter(id, GAME.spawn, "survivaladventure");
-  spectators.confine(id);
+  const [x, y, z] = GAME.spawn;
+  if (readyBlock(Math.floor(x), Math.floor(y), Math.floor(z)) &&
+      readyBlock(Math.floor(x), Math.floor(y) + 1, Math.floor(z))) spectators.confine(id);
 }
 function schedule(now) { countdown = players.size >= 2 ? now + WAIT : null; }
 function finish(now) {
@@ -138,14 +171,15 @@ export function join(id) {
     autoRespawn: previous(id, "autoRespawn"), secsToRespawn: previous(id, "secsToRespawn"),
     canPickUpItems: previous(id, "canPickUpItems"), healthRegenAmount: previous(id, "healthRegenAmount") };
   players.set(id, p);
-  place(id, p);
+  requestSpawnChunks();
+  p.spawnPending = true; p.nextSpawnRetry = 0;
   if (phase === "playing") { roundRecords.set(dbId, p); round?.attach(id); }
   safe("gamemode", () => api.setPlayerGamemode(id, "survivaladventure"));
   opt(id, "canPickUpItems", false);
   opt(id, "healthRegenAmount", 0);
   opt(id, "autoRespawn", true);
   opt(id, "secsToRespawn", 2);
-  if (p.role === "spectator") spectator(id); else kit(id);
+  if (p.role !== "spectator") kit(id);
   if (phase === "waiting" && players.size >= 2 && countdown === null) schedule(Date.now());
   sidebar();
 }
@@ -222,6 +256,7 @@ export function drop(id, item) {
 }
 export function tick() {
   if (!inGame()) return;
+  tickNumber++;
   for (const [id, p] of players) {
     if (p.pendingRespawn && Date.now() >= p.nextSpawnRetry) {
       p.nextSpawnRetry = Date.now() + 1000;
@@ -229,7 +264,7 @@ export function tick() {
       if (pos) try { api.forceRespawn(id, pos); p.pendingRespawn = false; }
       catch (error) { safe("force respawn", () => { throw error; }); }
     } else if (p.spawnPending && !p.dead && Date.now() >= p.nextSpawnRetry) place(id, p);
-    if (p.dead && safe("isAlive", () => api.isAlive(id))) {
+    if (p.dead && !p.pendingRespawn && safe("isAlive", () => api.isAlive(id))) {
       p.dead = false;
       p.deathCounted = false;
       p.lastHit = null;
@@ -239,7 +274,7 @@ export function tick() {
       } else kit(id);
     }
   }
-  for (const [id, p] of players) if (p.role === "spectator" && !p.dead) spectator(id);
+  for (const [id, p] of players) if (p.role === "spectator" && !p.dead && !p.spawnPending && !p.pendingRespawn) spectator(id);
   if (phase === "waiting" && countdown !== null && Date.now() >= countdown) begin(Date.now());
   if (phase === "waiting" && Date.now() >= nextSidebar) sidebar();
 }

@@ -7,6 +7,7 @@ function setup(count = 3) {
   const w = createWorld();
   w.setVariation("snowball_fight");
   for (let i = 1; i <= count; i++) join(w, "p" + i);
+  w.advance(0); // arrival is placed on the tick after requesting its chunk
   return w;
 }
 function join(w, id, dbId) {
@@ -26,8 +27,14 @@ function kill(w, victim, item = "Snowball Launcher", attacker = "p1", cause = "P
 }
 function respawn(w, id) {
   const pos = w.callbacks.onRespawnRequest(id);
-  assert.deepEqual(Array.from(pos), SPAWN);
-  w.state.players.get(id).alive = true;
+  if (pos === true) {
+    w.advance(1000);
+    assert.equal(w.state.players.get(id).alive, true);
+    assert.deepEqual(w.state.players.get(id).pos, SPAWN);
+  } else {
+    assert.deepEqual(Array.from(pos), SPAWN);
+    w.state.players.get(id).alive = true;
+  }
   w.advance(50);
 }
 const lives = (w, id) => visibleText(w.option(id, "RightInfoText"));
@@ -136,7 +143,7 @@ test("arrivée tardive et reconnexion d'un éliminé restent spectateurs", () =>
   w.removePlayer("p2");
   assert.equal(w.option("p2", "autoRespawn"), false);
   assert.equal(w.option("p2", "canPickUpItems"), true);
-  join(w, "p2bis", "db-p2");
+  join(w, "p2bis", "db-p2"); w.advance(0);
   assert.match(lives(w, "p2bis"), /Spectator/);
   assert.equal(hit(w, "p2bis", "p1"), "preventDamage");
   w.removePlayer("p1");
