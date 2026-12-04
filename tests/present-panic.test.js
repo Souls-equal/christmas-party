@@ -14,7 +14,7 @@ function panel(w, id) { return visibleText(w.option(id, "RightInfoText")); }
 function points(w, id) { return w.playerDb(id, "cp.score") || 0; }
 
 test("waiting, survival adventure, configured spawn and one selected gift with particles", () => {
-  const w = setup(1); assert.deepEqual(w.state.players.get("p1").pos, [2026.5,1001,-1978.5]);
+  const w = setup(1); assert.deepEqual(w.state.players.get("p1").pos, [474.5,1,21.5]);
   assert.equal(w.state.gamemodes.get("p1"), "survivaladventure"); w.advance(60_000);
   assert.match(panel(w, "p1"), /Waiting for 2/);
   w.addPlayer("p2", "Bob"); w.callbacks.onPlayerJoin("p2"); w.advance(29_999); assert.equal(gift(w, "p1"), undefined);
@@ -23,7 +23,7 @@ test("waiting, survival adventure, configured spawn and one selected gift with p
   assert.equal(w.state.selectedSlots.get("p1"), 0); assert.equal(w.state.gamemodes.get("p2"), "survivaladventure");
   assert.equal(w.state.particles.at(-1).texture, "glint");
   assert.match(panel(w, "p1"), /YOU HAVE THE GIFT.*20s/s);
-  assert.deepEqual(w.state.players.get("p1").pos, [2026.5,1001,-1978.5]);
+  assert.deepEqual(w.state.players.get("p1").pos, [474.5,1,21.5]);
 });
 
 test("melee passes gift without damage, maintains the fuse and ignores unrelated hits", () => {
@@ -81,7 +81,7 @@ test("close clears gifts and restores spectator state and options", () => {
 });
 
 test("the holder can pass again after cooldown, particles follow the new holder, and fuse is not reset", () => {
-  const w = setup(3); start(w); w.setPosition("p1", [1,1002,3]); w.setPosition("p2", [11,1012,13]);
+  const w = setup(3); start(w); w.setPosition("p1", [1,2,3]); w.setPosition("p2", [11,12,13]);
   w.advance(1000); hit(w,"p1","p2"); w.advance(400);
   const emitted = w.state.particles.at(-1); assert.equal(emitted.texture,"glint");
   assert.ok(emitted.pos1[0] > 10 && emitted.pos1[2] > 12);
@@ -107,14 +107,14 @@ test("a failed recipient write keeps the gift with its holder until a successful
 test("players spawn at round start and move freely for exactly ten seconds before the first fuse", () => {
   const w = setup(3); w.setPosition("p1", [77,150,55]); w.setPosition("p2", [88,150,55]);
   w.advance(30_000);
-  for (const id of ["p1", "p2", "p3"]) assert.deepEqual(w.state.players.get(id).pos, [2026.5,1001,-1978.5]);
+  for (const id of ["p1", "p2", "p3"]) assert.deepEqual(w.state.players.get(id).pos, [474.5,1,21.5]);
   assert.match(panel(w,"p1"), /Move! Gift in: 10s/); assert.equal(w.state.particles.length, 0);
-  w.setPosition("p1", [2031,1001,-1978]); w.advance(9999);
-  assert.deepEqual(w.state.players.get("p1").pos, [2031,1001,-1978]);
+  w.setPosition("p1", [479,1,22]); w.advance(9999);
+  assert.deepEqual(w.state.players.get("p1").pos, [479,1,22]);
   assert.equal(gift(w,"p1"), undefined); assert.match(panel(w,"p1"), /Move! Gift in: 1s/);
   assert.equal(hit(w,"p1","p2"), 0); assert.equal(points(w,"p1"),0);
   w.advance(1); assert.equal(gift(w,"p1"), "Red Present");
-  assert.deepEqual(w.state.players.get("p1").pos, [2031,1001,-1978]);
+  assert.deepEqual(w.state.players.get("p1").pos, [479,1,22]);
   assert.match(panel(w,"p1"), /Explosion in: 20s/);
   w.advance(19_999); assert.equal(points(w,"p1"),0);
   w.advance(1); assert.equal(points(w,"p1"),10);
@@ -125,7 +125,7 @@ test("leaving or joining during the movement phase never releases the gift early
   const w = setup(3); w.advance(30_000); w.advance(4000);
   w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late");
   assert.equal(w.state.gamemodes.get("late"),"spectator");
-  assert.deepEqual(w.state.players.get("late").pos,[2026.5,1001,-1978.5]);
+  assert.deepEqual(w.state.players.get("late").pos,[474.5,1,21.5]);
   w.removePlayer("p1"); assert.equal(points(w,"p1"), 10);
   assert.equal(gift(w,"p2"),undefined); assert.match(panel(w,"p2"), /Gift in: 6s/);
   w.advance(5999); assert.equal(gift(w,"p2"),undefined); assert.equal(gift(w,"p3"),undefined);
@@ -140,7 +140,7 @@ test("when too few players remain during movement, the round finishes without a 
 });
 
 test("small sparks follow the holder and explosion emits a single large four-colour burst", () => {
-  const w = setup(3); start(w); w.setPosition("p1", [40, 1060, 80]); w.advance(400);
+  const w = setup(3); start(w); w.setPosition("p1", [40,1060,80]); w.advance(400);
   const sparks = w.state.particles.at(-1);
   assert.equal(sparks.texture, "glint"); assert.equal(sparks.manualEmitCount, 5);
   assert.equal(sparks.minSize, 0.07); assert.equal(sparks.maxSize, 0.14);
@@ -175,42 +175,42 @@ test("private arrows track the bomb carrier and the carrier tracks the nearest a
   const w = setup(4); w.advance(30_000);
   assert.equal(w.state.arrows.size, 0); // No bomb during the movement phase.
   w.advance(10_000);
-  w.setPosition("p1", [0, 1010, 0]); w.setPosition("p2", [5, 1010, 0]);
-  w.setPosition("p3", [0, 1014, 0]); w.setPosition("p4", [0, 1010, 10]); w.advance(250);
-  assert.deepEqual(marker(w, "p1").pos, [0, 1014, 0]); // 3D nearest is p3
+  w.setPosition("p1", [0,10,0]); w.setPosition("p2", [5,10,0]);
+  w.setPosition("p3", [0,14,0]); w.setPosition("p4", [0,10,10]); w.advance(250);
+  assert.deepEqual(marker(w, "p1").pos, [0,14,0]); // 3D nearest is p3
   assert.equal(marker(w, "p1").text, "Nearest player"); assert.equal(marker(w, "p1").showDistance, false);
   for (const id of ["p2", "p3", "p4"]) {
-    assert.deepEqual(marker(w, id).pos, [0,1010,0]); assert.equal(marker(w,id).text, "Explosive present");
+    assert.deepEqual(marker(w, id).pos, [0,10,0]); assert.equal(marker(w,id).text, "Explosive present");
   }
-  w.setPosition("p2", [1, 1010, 0]); w.setPosition("p1", [0, 1010, 2]); w.advance(250);
-  assert.deepEqual(marker(w,"p1").pos,[1,1010,0]);
-  assert.deepEqual(marker(w,"p3").pos,[0,1010,2]);
+  w.setPosition("p2", [1,10,0]); w.setPosition("p1", [0,10,2]); w.advance(250);
+  assert.deepEqual(marker(w,"p1").pos,[1,10,0]);
+  assert.deepEqual(marker(w,"p3").pos,[0,10,2]);
   w.advance(250); assert.equal(hit(w,"p1","p2"),0); // update immediately on pass
-  assert.deepEqual(marker(w,"p1").pos,[1,1010,0]);
+  assert.deepEqual(marker(w,"p1").pos,[1,10,0]);
   assert.equal(marker(w,"p1").text,"Explosive present");
-  assert.deepEqual(marker(w,"p2").pos,[0,1010,2]);
+  assert.deepEqual(marker(w,"p2").pos,[0,10,2]);
   assert.equal(marker(w,"p2").text,"Nearest player");
-  assert.deepEqual(marker(w,"p3").pos,[1,1010,0]);
+  assert.deepEqual(marker(w,"p3").pos,[1,10,0]);
 });
 
 test("spectators, dead players and failed mode reads are never nearest targets or arrow recipients", () => {
   const w = setup(4); start(w);
-  w.setPosition("p1",[0,1001,0]); w.setPosition("p2",[1,1001,0]); w.setPosition("p3",[2,1001,0]); w.setPosition("p4",[3,1001,0]);
-  w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late"); w.setPosition("late",[0,1001,0]);
+  w.setPosition("p1",[0,1,0]); w.setPosition("p2",[1,1,0]); w.setPosition("p3",[2,1,0]); w.setPosition("p4",[3,1,0]);
+  w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late"); w.setPosition("late",[0,1,0]);
   w.state.gamemodes.set("p2", "spectator"); w.state.players.get("p3").alive = false;
-  w.advance(250); assert.deepEqual(marker(w,"p1").pos,[3,1001,0]);
+  w.advance(250); assert.deepEqual(marker(w,"p1").pos,[3,1,0]);
   assert.equal(marker(w,"p2"),undefined); assert.equal(marker(w,"p3"),undefined); assert.equal(marker(w,"late"),undefined);
   w.state.failGamemodeReadsFor.add("p4"); w.advance(250); assert.equal(marker(w,"p1"),undefined);
-  w.state.failGamemodeReadsFor.clear(); w.advance(250); assert.deepEqual(marker(w,"p1").pos,[3,1001,0]);
+  w.state.failGamemodeReadsFor.clear(); w.advance(250); assert.deepEqual(marker(w,"p1").pos,[3,1,0]);
 });
 
 test("arrows update on explosion and departures and are cleared at round end and close", () => {
-  const w = setup(4); start(w); w.setPosition("p2",[2,1001,0]); w.setPosition("p3",[3,1001,0]);
-  w.setPosition("p4",[4,1001,0]); w.advance(20_000);
+  const w = setup(4); start(w); w.setPosition("p2",[2,1,0]); w.setPosition("p3",[3,1,0]);
+  w.setPosition("p4",[4,1,0]); w.advance(20_000);
   assert.equal(marker(w,"p1"),undefined); assert.equal(w.state.gamemodes.get("p1"),"spectator");
-  assert.equal(marker(w,"p2").text,"Nearest player"); assert.deepEqual(marker(w,"p2").pos,[3,1001,0]);
-  assert.deepEqual(marker(w,"p3").pos,[2,1001,0]);
-  w.removePlayer("p3"); assert.equal(marker(w,"p3"),undefined); assert.deepEqual(marker(w,"p2").pos,[4,1001,0]);
+  assert.equal(marker(w,"p2").text,"Nearest player"); assert.deepEqual(marker(w,"p2").pos,[3,1,0]);
+  assert.deepEqual(marker(w,"p3").pos,[2,1,0]);
+  w.removePlayer("p3"); assert.equal(marker(w,"p3"),undefined); assert.deepEqual(marker(w,"p2").pos,[4,1,0]);
   w.removePlayer("p4"); assert.equal(marker(w,"p2"),undefined); assert.equal(w.state.arrows.size,0);
   const v = setup(3); start(v); assert.ok(marker(v,"p1")); v.callbacks.onClose(); assert.equal(v.state.arrows.size,0);
 });
@@ -244,11 +244,11 @@ test("a failed gift reassignment clears the old bomb marker until the gift can b
 
 test("five blocks below spawn is the exact fall threshold, and the fallen spectator is rescued", () => {
   const w = setup(3); start(w);
-  w.setPosition("p2", [2027, 996.001, -1978]); w.advance(1);
+  w.setPosition("p2", [475,-3.999,22]); w.advance(1);
   assert.equal(points(w,"p2"),0); assert.equal(w.state.gamemodes.get("p2"),"survivaladventure");
-  w.setPosition("p2", [2027, 996, -1978]); w.advance(1);
+  w.setPosition("p2", [475,-4,22]); w.advance(1);
   assert.equal(points(w,"p2"),10); assert.equal(w.state.gamemodes.get("p2"),"spectator");
-  assert.deepEqual(w.state.players.get("p2").pos,[2026.5,1001,-1978.5]);
+  assert.deepEqual(w.state.players.get("p2").pos,[474.5,1,21.5]);
   assert.equal(marker(w,"p2"),undefined); assert.match(w.text("p2"),/fell off the map/i);
   assert.equal(gift(w,"p1"),"Red Present"); assert.match(panel(w,"p1"),/20s/);
   w.advance(1); assert.equal(points(w,"p2"),10); // only one elimination
@@ -256,7 +256,7 @@ test("five blocks below spawn is the exact fall threshold, and the fallen specta
 
 test("a falling holder loses the gift; another survivor gets a new fuse and arrows", () => {
   const w = setup(3); start(w); w.advance(5_000);
-  w.setPosition("p1", [2026.5, 995, -1978.5]); w.advance(1);
+  w.setPosition("p1", [474.5,-5,21.5]); w.advance(1);
   assert.equal(points(w,"p1"),10); assert.equal(gift(w,"p1"),undefined);
   assert.equal(w.state.gamemodes.get("p1"),"spectator"); assert.equal(marker(w,"p1"),undefined);
   assert.equal(gift(w,"p2"),"Red Present"); assert.match(panel(w,"p2"),/Explosion in: 20s/);
@@ -266,75 +266,75 @@ test("a falling holder loses the gift; another survivor gets a new fuse and arro
 });
 
 test("falls in the initial movement phase do not start the gift early; waiting is safe and spectators are ignored", () => {
-  const w = setup(4); w.setPosition("p1", [0,900,0]); w.advance(1);
+  const w = setup(4); w.setPosition("p1", [0,-100,0]); w.advance(1);
   assert.equal(points(w,"p1"),0); // waiting, not a participant yet
-  assert.deepEqual(w.state.players.get("p1").pos, [2026.5,1001,-1978.5]);
+  assert.deepEqual(w.state.players.get("p1").pos, [474.5,1,21.5]);
   w.advance(29_999); w.addPlayer("late","Late"); w.callbacks.onPlayerJoin("late");
-  w.setPosition("late", [0,900,0]); w.setPosition("p1", [0,995,0]); w.advance(1);
+  w.setPosition("late", [0,-100,0]); w.setPosition("p1", [0,-5,0]); w.advance(1);
   assert.equal(points(w,"p1"),10); assert.equal(points(w,"late"),0);
   assert.equal(gift(w,"p2"),undefined); assert.match(panel(w,"p2"),/Gift in: 10s/);
-  assert.deepEqual(w.state.players.get("p1").pos,[2026.5,1001,-1978.5]);
+  assert.deepEqual(w.state.players.get("p1").pos,[474.5,1,21.5]);
   w.advance(9_998); assert.equal(gift(w,"p2"),undefined); w.advance(1); assert.equal(gift(w,"p2"),"Red Present");
 });
 
 test("simultaneous falls tie and cannot award a false winner", () => {
-  const w = setup(3); start(w); w.setPosition("p1",[0,995,0]); w.setPosition("p2",[0,995,0]); w.advance(1);
+  const w = setup(3); start(w); w.setPosition("p1",[0,-5,0]); w.setPosition("p2",[0,-5,0]); w.advance(1);
   assert.deepEqual([points(w,"p1"),points(w,"p2"),points(w,"p3")],[15,15,30]);
   assert.match(w.text("p3"),/Player 3 wins!/); assert.equal(w.state.arrows.size,0);
-  const t = setup(2); start(t); t.setPosition("p1",[0,996,0]); t.setPosition("p2",[0,996,0]); t.advance(1);
+  const t = setup(2); start(t); t.setPosition("p1",[0,-4,0]); t.setPosition("p2",[0,-4,0]); t.advance(1);
   assert.deepEqual([points(t,"p1"),points(t,"p2")],[15,15]); assert.doesNotMatch(t.text("p1"),/wins!/);
 });
 
 test("fall is enforced on a hit even before the next tick and unreadable positions never cause eliminations", () => {
   const w = setup(3); start(w); w.advance(1000);
-  w.setPosition("p2",[0,995,0]); w.state.failPositionReadsFor.add("p2");
+  w.setPosition("p2",[0,-5,0]); w.state.failPositionReadsFor.add("p2");
   w.advance(1); assert.equal(points(w,"p2"),0);
   w.state.failPositionReadsFor.clear(); assert.equal(hit(w,"p1","p2"),0);
   assert.equal(points(w,"p2"),10); assert.equal(gift(w,"p1"),"Red Present"); assert.equal(gift(w,"p2"),undefined);
 });
 
 test("failed fall teleport retries after round end and blocks restarting until recovery", () => {
-  const w = setup(2); start(w); w.setPosition("p1",[0,995,0]); w.state.failPlayerPositionFor.add("p1"); w.advance(1);
+  const w = setup(2); start(w); w.setPosition("p1",[0,-5,0]); w.state.failPlayerPositionFor.add("p1"); w.advance(1);
   assert.equal(points(w,"p1"),10); assert.equal(points(w,"p2"),20);
   w.advance(30_000); assert.match(panel(w,"p2"),/Starts in: 0s/); assert.equal(gift(w,"p2"),undefined);
   w.state.failPlayerPositionFor.clear(); w.advance(1);
-  assert.deepEqual(w.state.players.get("p1").pos,[2026.5,1001,-1978.5]);
+  assert.deepEqual(w.state.players.get("p1").pos,[474.5,1,21.5]);
   assert.match(panel(w,"p2"),/Move! Gift in: 10s/); assert.equal(points(w,"p1"),10);
 });
 
 test("waiting players falling five blocks are returned without elimination, points or a countdown reset", () => {
   const w = setup(1);
-  w.setPosition("p1", [1, 996.001, 2]); w.advance(1);
-  assert.deepEqual(w.state.players.get("p1").pos, [1,996.001,2]);
-  w.setPosition("p1", [1, 996, 2]); w.state.velocities.set("p1", [1,-10,2]); w.advance(1);
-  assert.deepEqual(w.state.players.get("p1").pos, [2026.5,1001,-1978.5]);
+  w.setPosition("p1", [1,-3.999,2]); w.advance(1);
+  assert.deepEqual(w.state.players.get("p1").pos, [1,-3.999,2]);
+  w.setPosition("p1", [1,-4,2]); w.state.velocities.set("p1", [1,-10,2]); w.advance(1);
+  assert.deepEqual(w.state.players.get("p1").pos, [474.5,1,21.5]);
   assert.deepEqual(w.state.velocities.get("p1"), [0,0,0]);
   assert.equal(w.state.gamemodes.get("p1"),"survivaladventure"); assert.equal(points(w,"p1"),0);
   assert.doesNotMatch(w.text("p1"), /ELIMINATED|ROUND RESULTS/);
   w.addPlayer("p2", "Player 2"); w.callbacks.onPlayerJoin("p2"); w.advance(10_000);
-  w.setPosition("p1",[0,900,0]); w.setPosition("p2",[0,950,0]); w.advance(1);
-  assert.deepEqual(w.state.players.get("p1").pos,[2026.5,1001,-1978.5]);
-  assert.deepEqual(w.state.players.get("p2").pos,[2026.5,1001,-1978.5]);
+  w.setPosition("p1",[0,-100,0]); w.setPosition("p2",[0,-50,0]); w.advance(1);
+  assert.deepEqual(w.state.players.get("p1").pos,[474.5,1,21.5]);
+  assert.deepEqual(w.state.players.get("p2").pos,[474.5,1,21.5]);
   assert.match(panel(w,"p1"),/Starts in: 20s/); assert.equal(points(w,"p2"),0);
   w.advance(19_999); assert.match(panel(w,"p1"),/Move! Gift in: 10s/);
 });
 
 test("waiting fall teleport failures retry and prevent starting until the player is rescued", () => {
-  const w = setup(2); w.setPosition("p1",[0,995,0]); w.state.failPlayerPositionFor.add("p1");
-  w.advance(1); assert.deepEqual(w.state.players.get("p1").pos,[0,995,0]); assert.equal(points(w,"p1"),0);
+  const w = setup(2); w.setPosition("p1",[0,-5,0]); w.state.failPlayerPositionFor.add("p1");
+  w.advance(1); assert.deepEqual(w.state.players.get("p1").pos,[0,-5,0]); assert.equal(points(w,"p1"),0);
   w.advance(29_999); assert.match(panel(w,"p2"), /Starts in: 0s/); assert.equal(gift(w,"p1"),undefined);
   assert.equal(w.state.logs.filter(s => s.includes("[Present Panic] fall rescue")).length,1);
   w.state.failPlayerPositionFor.clear(); w.advance(1);
-  assert.deepEqual(w.state.players.get("p1").pos,[2026.5,1001,-1978.5]);
+  assert.deepEqual(w.state.players.get("p1").pos,[474.5,1,21.5]);
   assert.match(panel(w,"p2"),/Move! Gift in: 10s/); assert.equal(points(w,"p1"),0);
 });
 
 test("unreadable waiting positions do not cause a reset; another game's falling players are untouched", () => {
-  const w = setup(1); w.setPosition("p1",[0,995,0]); w.state.failPositionReadsFor.add("p1"); w.advance(1);
-  assert.deepEqual(w.state.players.get("p1").pos,[0,995,0]);
-  w.state.failPositionReadsFor.clear(); w.advance(1); assert.deepEqual(w.state.players.get("p1").pos,[2026.5,1001,-1978.5]);
-  const other = createWorld(); other.setVariation("default"); other.addPlayer("p1","Player",undefined,[0,995,0]);
-  other.callbacks.onPlayerJoin("p1"); other.setPosition("p1",[0,995,0]); other.advance(1); assert.deepEqual(other.state.players.get("p1").pos,[0,995,0]);
+  const w = setup(1); w.setPosition("p1",[0,-5,0]); w.state.failPositionReadsFor.add("p1"); w.advance(1);
+  assert.deepEqual(w.state.players.get("p1").pos,[0,-5,0]);
+  w.state.failPositionReadsFor.clear(); w.advance(1); assert.deepEqual(w.state.players.get("p1").pos,[474.5,1,21.5]);
+  const other = createWorld(); other.setVariation("default"); other.addPlayer("p1","Player",undefined,[0,-5,0]);
+  other.callbacks.onPlayerJoin("p1"); other.setPosition("p1",[0,-5,0]); other.advance(1); assert.deepEqual(other.state.players.get("p1").pos,[0,-5,0]);
 });
 
 const speedLevel = (w, id) => w.callbacks.api.getEffectLevel(id, "Speed");
@@ -356,7 +356,7 @@ test("Speed is removed on fall, departure and close, without stripping pre-exist
   assert.equal(speedLevel(w,"p1"),0); assert.equal(speedLevel(w,"p2"),2);
   assert.equal(w.state.effects.filter(e => e.playerId === "p2" && e.name === "Speed").length,1);
   w.advance(1000); hit(w,"p2","p3"); assert.equal(speedLevel(w,"p2"),2); assert.equal(speedLevel(w,"p3"),1);
-  w.setPosition("p3",[0,995,0]); w.advance(1); assert.equal(speedLevel(w,"p3"),0);
+  w.setPosition("p3",[0,-5,0]); w.advance(1); assert.equal(speedLevel(w,"p3"),0);
   assert.equal(speedLevel(w,"p1"),1); w.removePlayer("p1"); assert.equal(speedLevel(w,"p1"),0);
   assert.equal(speedLevel(w,"p2"),2);
   const other = setup(2); start(other); other.callbacks.onClose(); assert.equal(speedLevel(other,"p1"),0);

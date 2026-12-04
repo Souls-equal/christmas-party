@@ -67,7 +67,7 @@ export function createWorld(existingMobs = new Map()) {
     failLobbyDbWrites: false,
     unavailablePlayerDbId: new Set(),
     gamemodes: new Map(),
-    failGamemodeFor: new Set(),
+    failGamemodeFor: new Set(), failForceRespawnFor: new Set(),
     failGamemodeReadsFor: new Set(), failPositionReadsFor: new Set(), failPlayerPositionFor: new Set(),
     ignoreGamemodeFor: new Set(),
     velocities: new Map(),
@@ -134,7 +134,7 @@ export function createWorld(existingMobs = new Map()) {
     isBlockInLoadedChunk(x, y, z) { return !state.unloadedNpcPositions.has([x, y, z].join(",")) && !state.unloadedChunks.has([Math.floor(x / 32), Math.floor(y / 32), Math.floor(z / 32)].join(",")); },
     getBlock(x, y, z) {
       if (!api.isBlockInLoadedChunk(x, y, z)) return "Unloaded";
-      return state.blocks.get([x, y, z].join(",")) || ((state.giftFloor && y === 1036) || (state.raceFloor && y === 1058) ? "Stone" : "Air");
+      return state.blocks.get([x, y, z].join(",")) || ((state.giftFloor && y === 1) || (state.raceFloor && y === 1058) ? "Stone" : "Air");
     },
     getBlockTypesPlayerStandingOn(id) { return state.grounded.has(id) ? ["Ice"] : []; },
     attemptSpawnVehicle(type, x, y, z, opts) {
@@ -300,6 +300,11 @@ export function createWorld(existingMobs = new Map()) {
     getPlayerTargetInfo(id) { return state.targets?.get(id) || null; },
     getPlayerFacingInfo(id) { return { dir: state.facing.get(id) || [1, 0, 0] }; },
     isAlive(id) { return state.players.get(id)?.alive ?? false; },
+    forceRespawn(id, pos) {
+      const player = state.players.get(id); if (!player) throw new Error("unknown player");
+      if (state.failForceRespawnFor.has(id)) throw new Error("force respawn failed");
+      player.alive = true; player.pos = Array.from(pos);
+    },
     setHealth(id, health) { state.players.get(id).health = health; return true; },
     setTargetedPlayerSettingForEveryone(targetId, setting, value, includeNewJoiners) {
       if (state.failSettingFor.has((state.mobs.get(targetId)?.name || state.meshes.get(targetId)?.name) + ":" + setting)) throw new Error("setting failed");

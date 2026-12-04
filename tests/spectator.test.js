@@ -25,13 +25,13 @@ test("late and eliminated players spectate freely in Ice Floor, but do not crack
   const w = setup("ice_floor"); late(w);
   assert.equal(w.state.gamemodes.get("late"), "spectator");
   assert.equal(w.option("late", "gameCamera"), undefined);
-  w.setPosition("p2", [1088, 1152, -920]); w.advance(50);
+  w.setPosition("p2", [192, 1, 72]); w.advance(50);
   assert.equal(w.state.gamemodes.get("p2"), "spectator");
-  assert.deepEqual(w.state.players.get("p2").pos, [1088, 1223, -920]);
-  w.callbacks.onBlockStandStart("p2", 1087, 1218, -921, "Ice");
-  assert.equal(w.callbacks.api.getBlock(1087, 1218, -921), "Ice");
-  w.setPosition("p2", [1088, 1180, -920]); w.advance(50);
-  assert.deepEqual(w.state.players.get("p2").pos, [1088, 1180, -920]);
+  assert.deepEqual(w.state.players.get("p2").pos, [192, 73, 72]);
+  w.callbacks.onBlockStandStart("p2", 191, 67, 71, "Ice");
+  assert.equal(w.callbacks.api.getBlock(191, 67, 71), "Ice");
+  w.setPosition("p2", [192, 29, 72]); w.advance(50);
+  assert.deepEqual(w.state.players.get("p2").pos, [192, 29, 72]);
 });
 
 test("late and eliminated Snowball Fight players use free native spectator after respawn", () => {
@@ -44,7 +44,7 @@ test("late and eliminated Snowball Fight players use free native spectator after
 });
 
 test("spectators in both games are limited to a 350-block sphere around that game's spawn", () => {
-  for (const [variation, anchor] of [["snowball_fight", [-878, 1052, 1057]], ["ice_floor", [1088, 1218, -920]]]) {
+  for (const [variation, anchor] of [["snowball_fight", [340, 27, 98]], ["ice_floor", [192, 67, 72]]]) {
     const w = setup(variation); late(w);
     w.setPosition("late", [anchor[0] + 350, anchor[1], anchor[2]]); w.advance(50);
     assert.deepEqual(w.state.players.get("late").pos, [anchor[0] + 350, anchor[1], anchor[2]]);
@@ -60,7 +60,7 @@ test("spectators in both games are limited to a 350-block sphere around that gam
 });
 
 test("spectator modes are restored at Ice Floor round end and Snowball next round or leave", () => {
-  const ice = setup("ice_floor", 2); late(ice); ice.setPosition("p2", [1088, 1152, -920]); ice.advance(50);
+  const ice = setup("ice_floor", 2); late(ice); ice.setPosition("p2", [192, 1, 72]); ice.advance(50);
   assert.equal(ice.state.gamemodes.get("late"), "survivaladventure");
   assert.equal(ice.state.gamemodes.get("p2"), "survivaladventure");
   const snow = setup("snowball_fight", 2); late(snow); eliminateSnow(snow);
@@ -99,14 +99,14 @@ test("a failed restore blocks starting a Snowball round until mode is restored",
 test("failed Ice Floor spectator restore prevents the next round until it succeeds", () => {
   const w = setup("ice_floor", 2); late(w);
   w.state.failGamemodeFor.add("late:survivaladventure");
-  w.setPosition("p2", [1088, 1152, -920]); w.advance(50);
+  w.setPosition("p2", [192, 1, 72]); w.advance(50);
   assert.equal(w.state.gamemodes.get("late"), "spectator");
   for (let i = 0; i < 80; i++) w.advance(50);
   w.advance(30_000);
-  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+  assert.deepEqual(w.state.players.get("p1").pos, [192, 73, 72]);
   w.state.failGamemodeFor.clear(); w.advance(50);
   assert.equal(w.state.gamemodes.get("late"), "survivaladventure");
-  assert.equal(w.state.players.get("p1").pos[1], 1219);
+  assert.equal(w.state.players.get("p1").pos[1], 68);
 });
 
 test("a failed restoration on leave is discarded; a later join is reset normally", () => {

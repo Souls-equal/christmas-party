@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createWorld, visibleText } from "./support/harness.js";
 
-const SPAWN = [-878, 1052, 1057];
+const SPAWN = [340.5, 27, 98.5];
 function setup(count = 3) {
   const w = createWorld();
   w.setVariation("snowball_fight");
@@ -201,4 +201,79 @@ test("other variations do not modify natural health regeneration", () => {
   assert.equal(w.option("p1", "healthRegenAmount"), 0.3);
   w.removePlayer("p1");
   assert.equal(w.option("p1", "healthRegenAmount"), 0.3);
+});
+
+function assertSafeSpawn(w, pos) {
+  assert.ok(Array.isArray(pos)); const [x,y,z] = pos;
+  assert.ok((x-340)**2+(z-98)**2 <= 50**2, `out of range: ${pos}`);
+  assert.ok(y >= 27 && y <= 91);
+  assert.equal(w.callbacks.api.getBlock(Math.floor(x),y,Math.floor(z)),"Air");
+  assert.equal(w.callbacks.api.getBlock(Math.floor(x),y+1,Math.floor(z)),"Air");
+}
+test("random Snowball Fight spawns are inside radius 50 and check both feet and head", () => {
+  const w = createWorld(); w.setVariation("snowball_fight");
+  w.state.blocks.set("340,27,98","Stone"); w.state.blocks.set("340,28,98","Stone");
+  join(w,"p1"); assert.deepEqual(w.state.players.get("p1").pos,[340.5,29,98.5]);
+  assertSafeSpawn(w,w.state.players.get("p1").pos);
+  w.state.blocks.set("340,29,98","Air"); w.state.blocks.set("340,30,98","Stone");
+  assert.deepEqual(Array.from(w.callbacks.onRespawnRequest("p1")),[340.5,31,98.5]);
+  const positions = new Set();
+  for (let i=1;i<=30;i++) {
+    w.state.random = i / 31;
+    const pos = Array.from(w.callbacks.onRespawnRequest("p1"));
+    assertSafeSpawn(w,pos); positions.add(pos.join(","));
+  }
+  assert.ok(positions.size >= 20);
+});
+
+test("unavailable or unsafe columns delay spawning and retry, including engine respawns", () => {
+  const w = createWorld(); w.setVariation("snowball_fight");
+  for (let x=9;x<=12;x++) for (let z=1;z<=4;z++) w.state.unloadedChunks.add([x,0,z].join(","));
+  join(w,"p1"); join(w,"p2");
+  assert.deepEqual(w.state.players.get("p1").pos,[99,99,99]);
+  w.advance(30_000); assert.match(lives(w,"p1"),/Starting soon/);
+  assert.equal(hit(w,"p1","p2"),"preventDamage");
+  w.state.unloadedChunks.clear(); w.advance(1000);
+  assertSafeSpawn(w,w.state.players.get("p1").pos); assert.equal(hit(w,"p1","p2"),150);
+  w.callbacks.onAttemptKillPlayer("p2"); w.state.players.get("p2").alive = false;
+  for (let x=9;x<=12;x++) for (let z=1;z<=4;z++) w.state.unloadedChunks.add([x,0,z].join(","));
+  assert.equal(w.callbacks.onRespawnRequest("p2"),true); w.advance(1000);
+  assert.equal(w.state.players.get("p2").alive,false);
+  w.state.unloadedChunks.clear(); w.state.failForceRespawnFor.add("p2"); w.advance(1000);
+  assert.equal(w.state.players.get("p2").alive,false);
+  w.state.failForceRespawnFor.clear(); w.advance(1000);
+  assert.equal(w.state.players.get("p2").alive,true); assertSafeSpawn(w,w.state.players.get("p2").pos);
+  assert.equal(inventory(w,"p2")[0].item,"Snowball Launcher");
+});
+
+test("round start moves every player to a freshly checked spawn instead of the centre block", () => {
+  const w = setup(2); w.state.blocks.set("340,27,98","Stone");
+  w.advance(30_000);
+  for (const id of ["p1","p2"]) { assertSafeSpawn(w,w.state.players.get(id).pos); assert.equal(w.state.players.get(id).pos[1],28); }
+  assert.equal(hit(w,"p1","p2"),150);
+});
+
+test("blocked columns are bounded and a failed teleport retries without starting a round", () => {
+  const w = createWorld(); w.setVariation("snowball_fight");
+  const columns = new Set(["340,98"]);
+  for (let attempt=12;attempt<24;attempt++) {
+    const radius=50*(attempt-11)/12, angle=attempt*2.3999632297;
+    const x=Math.floor(340+radius*Math.cos(angle)), z=Math.floor(98+radius*Math.sin(angle));
+    if ((x+.5-340)**2+(z+.5-98)**2<=2500) columns.add([x,z].join(","));
+  }
+  for (const column of columns) { const [x,z]=column.split(",").map(Number); for (let y=27;y<=92;y++) w.state.blocks.set([x,y,z].join(","),"Stone"); }
+  join(w,"p1"); assert.deepEqual(w.state.players.get("p1").pos,[99,99,99]);
+  w.state.blocks.clear(); w.state.failPlayerPositionFor.add("p1");
+  join(w,"p2"); w.advance(30_000); assert.match(lives(w,"p1"),/Starting soon/);
+  w.state.failPlayerPositionFor.clear(); w.advance(1000);
+  assertSafeSpawn(w,w.state.players.get("p1").pos); assert.equal(hit(w,"p1","p2"),150);
+});
+
+test("a head block in an unloaded chunk cannot be used as a safe spawn", () => {
+  const w=createWorld(); w.setVariation("snowball_fight");
+  for(let y=27;y<=30;y++) w.state.blocks.set([340,y,98].join(","),"Stone");
+  w.state.unloadedChunks.add("10,1,3");
+  join(w,"p1");
+  const pos=w.state.players.get("p1").pos;
+  assertSafeSpawn(w,pos); assert.notDeepEqual(pos,[340.5,31,98.5]);
 });

@@ -12,38 +12,38 @@ function build(w) { tick(w, 80); }
 function play(w) { build(w); w.advance(30_000); }
 function assertStartingPosition(w, id) {
   const [x, y, z] = w.state.players.get(id).pos;
-  assert.equal(y, 1219);
-  assert.ok((x - 1088) ** 2 + (z + 920) ** 2 <= 24 ** 2);
-  assert.equal(w.callbacks.api.getBlock(Math.floor(x), 1218, Math.floor(z)), "Ice");
+  assert.equal(y, 68);
+  assert.ok((x - 192) ** 2 + (z - 72) ** 2 <= 24 ** 2);
+  assert.equal(w.callbacks.api.getBlock(Math.floor(x), 67, Math.floor(z)), "Ice");
 }
-function block(w, x = 1087, y = 1218, z = -921) { return w.callbacks.api.getBlock(x, y, z); }
-function step(w, id = "p1", x = 1087, y = 1218, z = -921) { w.callbacks.onBlockStandStart(id, x, y, z, "Ice"); }
+function block(w, x = 191, y = 67, z = 71) { return w.callbacks.api.getBlock(x, y, z); }
+function step(w, id = "p1", x = 191, y = 67, z = 71) { w.callbacks.onBlockStandStart(id, x, y, z, "Ice"); }
 
 test("four complete, symmetric radius 25.5 disks are rebuilt in bounded batches", () => {
   const w = setup(1);
-  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+  assert.deepEqual(w.state.players.get("p1").pos, [192, 73, 72]);
   build(w);
   assert.equal(w.state.blocks.size, 4 * 2032);
   const perFloor = new Map();
   for (const [key, value] of w.state.blocks) {
     const [x, y, z] = key.split(",").map(Number);
     assert.equal(value, "Ice");
-    assert.ok([1218, 1198, 1178, 1158].includes(y));
-    assert.ok((x + .5 - 1088) ** 2 + (z + .5 + 920) ** 2 <= 25.5 ** 2);
-    assert.equal(w.state.blocks.get([2175 - x, y, -1841 - z].join(",")), "Ice");
+    assert.ok([67, 47, 27, 7].includes(y));
+    assert.ok((x + .5 - 192) ** 2 + (z + .5 - 72) ** 2 <= 25.5 ** 2);
+    assert.equal(w.state.blocks.get([383 - x, y, 143 - z].join(",")), "Ice");
     perFloor.set(y, (perFloor.get(y) || 0) + 1);
   }
   assert.deepEqual([...perFloor.values()], [2032, 2032, 2032, 2032]);
-  assert.equal(w.state.blocks.has([1113, 1218, -920].join(",")), false);
+  assert.equal(w.state.blocks.has([217, 67, 72].join(",")), false);
   assert.match(JSON.stringify(w.option("p1", "RightInfoText")), /Waiting for 2 players/);
 });
 
 test("no game starts or blocks are written when an arena chunk is unloaded; build resumes", () => {
-  const w = setup(); w.state.unloadedChunks.add("33,36,-29");
+  const w = setup(); w.state.unloadedChunks.add("5,0,2");
   tick(w, 100); w.advance(30_000);
   assert.equal(w.state.blockWrites.length, 0);
   step(w); assert.equal(block(w), "Air");
-  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+  assert.deepEqual(w.state.players.get("p1").pos, [192, 73, 72]);
   w.state.unloadedChunks.clear(); build(w);
   assert.equal(w.state.blocks.size, 8128);
   assertStartingPosition(w, "p1");
@@ -70,22 +70,22 @@ test("tiles progress at 750ms and 1500ms without resets from repeat contact", ()
 test("all four floors crack, but outside blocks and spectators do not", () => {
   const w = setup(); play(w);
   w.addPlayer("p3", "Late"); w.callbacks.onPlayerJoin("p3");
-  assert.deepEqual(w.state.players.get("p3").pos, [1088, 1223, -920]);
+  assert.deepEqual(w.state.players.get("p3").pos, [192, 73, 72]);
   step(w, "p3"); assert.equal(block(w), "Ice");
-  for (const y of [1218, 1198, 1178, 1158]) { step(w, "p1", 1087, y, -921); assert.equal(block(w, 1087, y, -921), "Ice Bricks"); }
-  w.callbacks.api.setBlock(1200, 1218, -920, "Ice");
-  step(w, "p1", 1200, 1218, -920); assert.equal(block(w, 1200, 1218, -920), "Ice");
+  for (const y of [67, 47, 27, 7]) { step(w, "p1", 191, y, 71); assert.equal(block(w, 191, y, 71), "Ice Bricks"); }
+  w.callbacks.api.setBlock(304, 67, 72, "Ice");
+  step(w, "p1", 304, 67, 72); assert.equal(block(w, 304, 67, 72), "Ice");
 });
 
 test("falling below Y1153 eliminates; last player wins and the arena rebuilds", () => {
   const w = setup(); play(w); step(w);
-  w.setPosition("p1", [1088, 1153, -920]); w.advance(50);
+  w.setPosition("p1", [192, 2, 72]); w.advance(50);
   assert.doesNotMatch(w.text("p2"), /wins!/);
-  w.setPosition("p1", [1088, 1152.9, -920]); w.advance(50);
+  w.setPosition("p1", [192, 1.9, 72]); w.advance(50);
   assert.match(w.text("p1"), /ELIMINATED/);
   assert.match(w.text("p2"), /Player2 wins!/);
-  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
-  assert.deepEqual(w.state.players.get("p2").pos, [1088, 1223, -920]);
+  assert.deepEqual(w.state.players.get("p1").pos, [192, 73, 72]);
+  assert.deepEqual(w.state.players.get("p2").pos, [192, 73, 72]);
   build(w); assert.equal(block(w), "Ice");
   w.advance(30_000); step(w); assert.equal(block(w), "Ice Bricks");
 });
@@ -93,7 +93,7 @@ test("falling below Y1153 eliminates; last player wins and the arena rebuilds", 
 test("late arrivals spectate, simultaneous falls tie, and a departure ends the round", () => {
   const w = setup(2); play(w);
   w.addPlayer("p3", "Late"); w.callbacks.onPlayerJoin("p3");
-  w.setPosition("p1", [0, 1152, 0]); w.setPosition("p2", [0, 1152, 0]); w.advance(50);
+  w.setPosition("p1", [0, 1, 0]); w.setPosition("p2", [0, 1, 0]); w.advance(50);
   assert.match(w.text("p3"), /No winner/);
   assert.doesNotMatch(w.text("p3"), /wins!/);
   const w2 = setup(2); play(w2); w2.callbacks.onPlayerLeave("p1");
@@ -109,13 +109,13 @@ test("countdown cancels when a player leaves and restarts with another player", 
 });
 
 test("write failures and unloaded cracking transitions retry without overwriting other blocks", () => {
-  const w = setup(); w.state.failedBlockWrites.add("1087,1218,-921");
+  const w = setup(); w.state.failedBlockWrites.add("191,67,71");
   build(w); assert.ok(w.state.logs.some((s) => s.includes("arena rebuild")));
   w.state.failedBlockWrites.clear(); build(w); w.advance(30_000);
   step(w); assert.equal(block(w), "Ice Bricks");
   w.state.unloadedChunks.add("33,38,-29"); w.advance(800);
   w.state.unloadedChunks.clear(); w.advance(1); assert.equal(block(w), "Ice Bricks Slab");
-  w.callbacks.api.setBlock(1087, 1218, -921, "Stone"); w.advance(750);
+  w.callbacks.api.setBlock(191, 67, 71, "Stone"); w.advance(750);
   assert.equal(block(w), "Stone");
 });
 
@@ -127,23 +127,23 @@ test("other variations never build or crack ice", () => {
 test("losing a chunk during construction or before start forces a complete rebuild", () => {
   const w = setup();
   tick(w, 10); assert.ok(w.state.blockWrites.length > 0 && w.state.blocks.size < 8128);
-  w.state.unloadedChunks.add("33,36,-29");
+  w.state.unloadedChunks.add("5,0,2");
   w.advance(50); w.state.unloadedChunks.clear();
   build(w); assert.ok(w.state.blockWrites.length > 8128);
-  w.state.unloadedChunks.add("33,36,-29"); w.advance(30_000);
+  w.state.unloadedChunks.add("5,0,2"); w.advance(30_000);
   step(w); assert.equal(block(w), "Ice");
-  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+  assert.deepEqual(w.state.players.get("p1").pos, [192, 73, 72]);
   w.state.unloadedChunks.clear(); build(w);
   assertStartingPosition(w, "p1");
 });
 
 test("waiting players are returned to the platform while spectators can fly", () => {
   const w = setup();
-  w.setPosition("p1", [1088, 1212.9, -920]); w.advance(50);
-  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+  w.setPosition("p1", [192, 62.9, 72]); w.advance(50);
+  assert.deepEqual(w.state.players.get("p1").pos, [192, 73, 72]);
   play(w); w.addPlayer("p3", "Late"); w.callbacks.onPlayerJoin("p3");
-  w.setPosition("p3", [1088, 1200, -920]); w.advance(50);
-  assert.deepEqual(w.state.players.get("p3").pos, [1088, 1200, -920]);
+  w.setPosition("p3", [192, 49, 72]); w.advance(50);
+  assert.deepEqual(w.state.players.get("p3").pos, [192, 49, 72]);
   assert.equal(w.state.gamemodes.get("p3"), "spectator");
   assert.doesNotMatch(w.text("p3"), /ELIMINATED/);
 });
@@ -151,13 +151,13 @@ test("waiting players are returned to the platform while spectators can fly", ()
 
 test("waiting players can reach the ice, but are rescued below ten blocks of the waiting point", () => {
   const w = setup(1); build(w);
-  for (const y of [1222, 1219, 1213]) {
-    w.setPosition("p1", [1087.5, y, -920.5]); w.advance(50);
-    assert.deepEqual(w.state.players.get("p1").pos, [1087.5, y, -920.5]);
+  for (const y of [72, 68, 63]) {
+    w.setPosition("p1", [191.5, y, 71.5]); w.advance(50);
+    assert.deepEqual(w.state.players.get("p1").pos, [191.5, y, 71.5]);
   }
   step(w); assert.equal(block(w), "Ice");
-  w.setPosition("p1", [1087.5, 1212.99, -920.5]); w.advance(50);
-  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+  w.setPosition("p1", [191.5, 62.99, 71.5]); w.advance(50);
+  assert.deepEqual(w.state.players.get("p1").pos, [192, 73, 72]);
   assert.deepEqual(w.state.velocities.get("p1"), [0, 0, 0]);
   assert.equal(w.state.gamemodes.get("p1"), "survivaladventure");
   assert.doesNotMatch(w.text("p1"), /ELIMINATED/);
@@ -165,14 +165,14 @@ test("waiting players can reach the ice, but are rescued below ten blocks of the
 
 test("waiting fall protection also applies during countdown, never during the round", () => {
   const w = setup(2); build(w);
-  w.setPosition("p1", [1087.5, 1219, -920.5]); w.advance(50);
+  w.setPosition("p1", [191.5, 68, 71.5]); w.advance(50);
   step(w); assert.equal(block(w), "Ice");
-  assert.deepEqual(w.state.players.get("p1").pos, [1087.5, 1219, -920.5]);
-  w.setPosition("p1", [1087.5, 1212.9, -920.5]); w.advance(50);
-  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+  assert.deepEqual(w.state.players.get("p1").pos, [191.5, 68, 71.5]);
+  w.setPosition("p1", [191.5, 62.9, 71.5]); w.advance(50);
+  assert.deepEqual(w.state.players.get("p1").pos, [192, 73, 72]);
   w.advance(30_000);
-  w.setPosition("p1", [1087.5, 1212.9, -920.5]); w.advance(50);
-  assert.deepEqual(w.state.players.get("p1").pos, [1087.5, 1212.9, -920.5]);
+  w.setPosition("p1", [191.5, 62.9, 71.5]); w.advance(50);
+  assert.deepEqual(w.state.players.get("p1").pos, [191.5, 62.9, 71.5]);
   step(w); assert.equal(block(w), "Ice Bricks");
 });
 
@@ -195,9 +195,9 @@ test("the push stick is supplied only to active players and removed at eliminati
   w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late");
   assert.equal(inventory(w, "late").length, 0);
   w.callbacks.api.giveItem("p1", "Diamond", 1);
-  w.setPosition("p2", [1088, 1152, -920]); w.advance(50);
+  w.setPosition("p2", [192, 1, 72]); w.advance(50);
   assert.equal(inventory(w, "p2").length, 0);
-  w.setPosition("p3", [1088, 1152, -920]); w.advance(50);
+  w.setPosition("p3", [192, 1, 72]); w.advance(50);
   assert.deepEqual(inventory(w, "p1").map((x) => x.item), ["Diamond"]);
   assert.equal(inventory(w, "p3").length, 0);
   build(w); w.advance(30_000);
@@ -223,10 +223,10 @@ test("PvP damage is zero everywhere in Ice Floor but unchanged in other variatio
 test("only active players holding the stick can push a nearby active target, with cooldown", () => {
   const w = setup(3); build(w);
   w.callbacks.api.giveItem("p1", "Stick", 1);
-  w.setPosition("p1", [1088, 1219, -920]); w.setPosition("p2", [1090, 1219, -920]);
+  w.setPosition("p1", [192, 68, 72]); w.setPosition("p2", [194, 68, 72]);
   click(w, "p1", "p2"); assert.equal(w.state.impulses.length, 0); // waiting
   w.state.inventories.set("p1", []); w.advance(30_000);
-  w.setPosition("p1", [1088, 1219, -920]); w.setPosition("p2", [1090, 1219, -920]);
+  w.setPosition("p1", [192, 68, 72]); w.setPosition("p2", [194, 68, 72]);
   w.addPlayer("late", "Late"); w.callbacks.onPlayerJoin("late");
   click(w, "p1", "p2"); assert.deepEqual(w.state.impulses[0], ["p2", 8, 3, 0]);
   click(w, "p1", "p2"); assert.equal(w.state.impulses.length, 1);
@@ -235,13 +235,13 @@ test("only active players holding the stick can push a nearby active target, wit
   w.advance(600); w.state.heldItems.set("p1", { name: "Diamond Sword", amount: 1 });
   click(w, "p1", "p2"); assert.equal(w.state.impulses.length, 2);
   w.state.heldItems.delete("p1");
-  w.setPosition("p2", [1092, 1219, -920]); click(w, "p1", "p2");
+  w.setPosition("p2", [196, 68, 72]); click(w, "p1", "p2");
   click(w, "p1", "late"); click(w, "late", "p1"); click(w, "p1", "p1");
   assert.equal(w.state.impulses.length, 2);
-  w.setPosition("p2", [1088, 1219, -920]); w.state.facing.set("p1", [0, 0, -1]);
+  w.setPosition("p2", [192, 68, 72]); w.state.facing.set("p1", [0, 0, -1]);
   click(w, "p1", "p2");
   assert.deepEqual(w.state.impulses[2], ["p2", 0, 3, -8]);
-  w.setPosition("p3", [1088, 1152, -920]); w.advance(50);
+  w.setPosition("p3", [192, 1, 72]); w.advance(50);
   w.advance(600); click(w, "p3", "p1"); click(w, "p1", "p3");
   assert.equal(w.state.impulses.length, 3);
 });
@@ -256,7 +256,7 @@ test("stick failures retry and native knockback options are restored on leave", 
   w.state.failGiveFor.delete("p1"); w.advance(999); assert.equal(inventory(w, "p1").length, 0);
   w.advance(1); assert.equal(inventory(w, "p1")[0].item, "Stick");
   w.state.failRemoveFor.add("p1");
-  w.setPosition("p2", [1088, 1152, -920]); w.advance(50);
+  w.setPosition("p2", [192, 1, 72]); w.advance(50);
   assert.equal(inventory(w, "p1")[0].item, "Stick");
   w.state.failRemoveFor.delete("p1"); w.advance(50); assert.equal(inventory(w, "p1").length, 0);
   w.callbacks.onPlayerLeave("p1");
@@ -280,7 +280,7 @@ test("each stage lasts its full interval after a late tick, and the next round r
   w.advance(2_000); assert.equal(block(w), "Ice Bricks Slab");
   w.advance(249); assert.equal(block(w), "Ice Bricks Slab");
   w.advance(1); assert.equal(block(w), "Air");
-  w.setPosition("p2", [1088, 1152, -920]); w.advance(50);
+  w.setPosition("p2", [192, 1, 72]); w.advance(50);
   build(w); w.advance(30_000); step(w);
   w.advance(749); assert.equal(block(w), "Ice Bricks");
   w.advance(1); assert.equal(block(w), "Ice Bricks Slab");
@@ -288,15 +288,15 @@ test("each stage lasts its full interval after a late tick, and the next round r
 
 test("stick impulse failures are contained and a later attempt can succeed", () => {
   const w = setup(); play(w);
-  w.setPosition("p1", [1088, 1219, -920]); w.setPosition("p2", [1088, 1219, -918]);
+  w.setPosition("p1", [192, 68, 72]); w.setPosition("p2", [192, 68, 74]);
   w.state.failImpulseFor.add("p2"); click(w, "p1", "p2");
   assert.equal(w.state.impulses.length, 0);
   assert.equal(pvp(w, "p1", "p2"), 0);
   assert.ok(w.state.logs.some((message) => message.includes("stick push")));
   w.state.failImpulseFor.delete("p2");
-  w.setPosition("p2", [1088, 1219]); click(w, "p1", "p2");
+  w.setPosition("p2", [192, 68]); click(w, "p1", "p2");
   assert.equal(w.state.impulses.length, 0);
-  w.setPosition("p2", [1088, 1219, -918]); click(w, "p1", "p2");
+  w.setPosition("p2", [192, 68, 74]); click(w, "p1", "p2");
   assert.deepEqual(w.state.impulses[0], ["p2", 0, 3, 8]);
 });
 
@@ -313,12 +313,12 @@ test("Ice Floor uses survival adventure for waiting and active players and resto
   for (const id of ["p1", "p2", "p3"]) assert.equal(w.state.gamemodes.get(id), "survivaladventure");
   play(w);
   for (const id of ["p1", "p2", "p3"]) assert.equal(w.state.gamemodes.get(id), "survivaladventure");
-  w.setPosition("p1", [1088, 1219, -920]); w.setPosition("p2", [1090, 1219, -920]);
+  w.setPosition("p1", [192, 68, 72]); w.setPosition("p2", [194, 68, 72]);
   click(w, "p1", "p2"); assert.deepEqual(w.state.impulses[0], ["p2", 8, 3, 0]);
   assert.equal(pvp(w, "p1", "p2"), 0);
-  w.setPosition("p3", [1088, 1152, -920]); w.advance(50);
+  w.setPosition("p3", [192, 1, 72]); w.advance(50);
   assert.equal(w.state.gamemodes.get("p3"), "spectator");
-  w.setPosition("p2", [1088, 1152, -920]); w.advance(50);
+  w.setPosition("p2", [192, 1, 72]); w.advance(50);
   for (const id of ["p1", "p2", "p3"]) assert.equal(w.state.gamemodes.get(id), "survivaladventure");
   w.setVariation("default"); w.callbacks.onPlayerJoin("p3");
   assert.equal(w.state.gamemodes.get("p3"), "peacefuladventure");
@@ -331,7 +331,7 @@ test("a failed or silently rejected survival mode delays the round and is retrie
     w.state[failure].add(failure === "failGamemodeReadsFor" ? "p2" : "p2:survivaladventure");
     w.addPlayer("p2", "p2"); w.callbacks.onPlayerJoin("p2");
     play(w);
-    assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+    assert.deepEqual(w.state.players.get("p1").pos, [192, 73, 72]);
     assert.equal(inventory(w, "p1").length, 0);
     assert.ok(w.state.logs.some(message => message.includes("player gamemode")));
     w.state[failure].clear(); w.advance(1000);
@@ -343,7 +343,7 @@ test("a failed or silently rejected survival mode delays the round and is retrie
 test("the start verifies the actual mode again even if it changed during the wait", () => {
   const w = setup(); build(w); w.state.gamemodes.set("p2", "peacefuladventure");
   w.state.failGamemodeFor.add("p2:survivaladventure"); w.advance(30_000);
-  assert.deepEqual(w.state.players.get("p1").pos, [1088, 1223, -920]);
+  assert.deepEqual(w.state.players.get("p1").pos, [192, 73, 72]);
   w.state.failGamemodeFor.clear(); w.advance(1000);
   assert.equal(w.state.gamemodes.get("p2"), "survivaladventure");
   assertStartingPosition(w, "p2");

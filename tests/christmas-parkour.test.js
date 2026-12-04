@@ -8,18 +8,18 @@ function setup(n = 3) {
   return w;
 }
 function start(w) { w.advance(30_000); }
-function approach(w,id="p1") { w.setPosition(id,[2082,1002,2076]); w.advance(250); }
+function approach(w,id="p1") { w.setPosition(id,[-960,1010,1040]); w.advance(250); }
 function block(w,x,y,z) { return w.callbacks.api.getBlock(x,y,z); }
 function score(w,id) { return w.playerDb(id,"cp.score") || 0; }
 function panel(w,id) { return visibleText(w.option(id,"RightInfoText")); }
 function stand(w,id,x,y,z) { w.setPosition(id,[x+0.5,y+1,z+0.5]); w.callbacks.onBlockStandStart(id,x,y,z); }
-const first = [2095,1001,2076], second = [2099,1002,2077], third = [2104,1001,2076], fourth = [2107,1000,2075], fifth = [2111,1001,2076];
+const first = [-947,1009,1040], second = [-943,1010,1041], third = [-938,1009,1040], fourth = [-935,1008,1039], fifth = [-931,1009,1040];
 const b = (w,pos) => block(w,...pos);
 
 test("spawn and 30-second multiplayer countdown; waiting falls reset without points", () => {
-  const w = setup(2); assert.deepEqual(w.state.players.get("p1").pos,[2075.5,1002,2072.5]);
-  w.setPosition("p1",[2095,997,2076]); w.advance(1000);
-  assert.deepEqual(w.state.players.get("p1").pos,[2075.5,1002,2072.5]); assert.equal(score(w,"p1"),0);
+  const w = setup(2); assert.deepEqual(w.state.players.get("p1").pos,[-972,1010,1042]);
+  w.setPosition("p1",[-947,1005,1040]); w.advance(1000);
+  assert.deepEqual(w.state.players.get("p1").pos,[-972,1010,1042]); assert.equal(score(w,"p1"),0);
   w.advance(28_999); assert.match(panel(w,"p1"),/Starts in/); assert.equal(w.state.blockWrites.length,0);
   w.advance(1); assert.match(panel(w,"p1"),/Players left: 2/); assert.equal(w.state.blockWrites.length,0);
 });
@@ -37,8 +37,8 @@ test("lifetimes decline by half a second per platform and regenerated platforms 
 });
 
 test("the minimum platform lifetime is 3.5 seconds from index 23 onwards", () => {
-  const w = setup(); start(w); w.setPosition("p1",[2188,1003,2077]); w.advance(250);
-  const twentyFourth = [2188,1002,2077], twentyFifth = [2191,1001,2076];
+  const w = setup(); start(w); w.setPosition("p1",[-854,1011,1041]); w.advance(250);
+  const twentyFourth = [-854,1010,1041], twentyFifth = [-851,1009,1040];
   assert.equal(b(w,twentyFourth),"Green Wool"); assert.equal(b(w,twentyFifth),"Red Wool");
   w.advance(3499); assert.equal(b(w,twentyFourth),"Green Wool"); assert.equal(b(w,twentyFifth),"Red Wool");
   w.advance(1); assert.equal(b(w,twentyFourth),"Air"); assert.equal(b(w,twentyFifth),"Air");
@@ -63,22 +63,22 @@ test("progress credits each newly reached generated platform once per player, th
   const w = setup(); start(w); approach(w);
   stand(w,"p1",...first); stand(w,"p1",...first); stand(w,"p1",...second);
   stand(w,"p2",...first); assert.deepEqual([score(w,"p1"),score(w,"p2"),score(w,"p3")],[2,1,0]);
-  w.setPosition("p2",[2099,997,2077]); w.advance(1);
+  w.setPosition("p2",[-943,1005,1041]); w.advance(1);
   assert.deepEqual([score(w,"p1"),score(w,"p2"),score(w,"p3")],[2,11,0]);
   assert.equal(w.state.gamemodes.get("p2"),"spectator");
   stand(w,"p2",...second); assert.equal(score(w,"p2"),11);
-  w.setPosition("p3",[2100,996,2076]); w.advance(1);
+  w.setPosition("p3",[-942,1004,1040]); w.advance(1);
   assert.deepEqual([score(w,"p1"),score(w,"p2"),score(w,"p3")],[32,11,20]);
   assert.match(w.text("p1"),/#1 Player1.*\+30 points.*\+2 parkour bonus/);
   assert.match(panel(w,"p1"),/Starts in/); assert.equal(w.state.gamemodes.get("p2"),"peacefuladventure");
-  assert.deepEqual(w.state.players.get("p1").pos,[2075.5,1002,2072.5]);
+  assert.deepEqual(w.state.players.get("p1").pos,[-972,1010,1042]);
 });
 
 test("simultaneous falls tie and arrivals during a round spectate without scoring", () => {
   const w = setup(); start(w); approach(w);
   w.addPlayer("p4","Late"); w.callbacks.onPlayerJoin("p4"); assert.equal(w.state.gamemodes.get("p4"),"spectator");
   stand(w,"p4",...first); assert.equal(score(w,"p4"),0);
-  w.setPosition("p1",[0,996,0]); w.setPosition("p2",[0,996,0]); w.advance(1);
+  w.setPosition("p1",[0,1004,0]); w.setPosition("p2",[0,1004,0]); w.advance(1);
   assert.deepEqual([score(w,"p1"),score(w,"p2"),score(w,"p3"),score(w,"p4")],[15,15,30,0]);
   assert.match(w.text("p4"),/#2 Player1/); assert.match(w.text("p4"),/#2 Player2/);
 });
@@ -101,23 +101,23 @@ test("failed scoring retries without double award or losing unsaved bonus across
 
 test("occupied or unloaded cells are not replaced, and partial builds and cleanup retry", () => {
   const w = setup(); start(w); w.state.blocks.set(first.join(","),"Stone"); w.state.unloadedNpcPositions.add(second.join(","));
-  w.state.failedBlockWrites.add("2104,1001,2077"); approach(w);
+  w.state.failedBlockWrites.add("-938,1009,1041"); approach(w);
   assert.equal(b(w,first),"Stone"); assert.equal(b(w,second),"Unloaded"); assert.equal(b(w,third),"Red Wool");
   w.advance(1); assert.equal(b(w,third),"Air");
   w.state.blocks.set(first.join(","),"Air"); w.state.unloadedNpcPositions.clear(); w.state.failedBlockWrites.clear(); w.advance(1250);
   assert.equal(b(w,first),"Red Wool"); assert.equal(b(w,second),"Green Wool"); assert.equal(b(w,third),"Red Wool");
-  w.state.blocks.set(first.join(","),"Stone"); w.state.failedBlockWrites.add("2096,1001,2076"); w.advance(15_000);
-  assert.equal(b(w,first),"Stone"); assert.equal(block(w,2096,1001,2076),"Red Wool");
-  w.state.failedBlockWrites.clear(); w.advance(1); assert.equal(block(w,2096,1001,2076),"Air");
+  w.state.blocks.set(first.join(","),"Stone"); w.state.failedBlockWrites.add("-946,1009,1040"); w.advance(15_000);
+  assert.equal(b(w,first),"Stone"); assert.equal(block(w,-946,1009,1040),"Red Wool");
+  w.state.failedBlockWrites.clear(); w.advance(1); assert.equal(block(w,-946,1009,1040),"Air");
   assert.ok(w.state.logs.some(line => line.includes("[Christmas Parkour] build")));
   assert.ok(w.state.logs.some(line => line.includes("[Christmas Parkour] cleanup")));
 });
 
 test("other variations are untouched, and close cleans generated blocks", () => {
   const w = setup(); start(w); approach(w); w.state.blocks.set(first.join(","),"Stone"); w.callbacks.onClose();
-  assert.equal(b(w,first),"Stone"); assert.equal(block(w,2096,1001,2076),"Air"); assert.equal(b(w,second),"Air");
+  assert.equal(b(w,first),"Stone"); assert.equal(block(w,-946,1009,1040),"Air"); assert.equal(b(w,second),"Air");
   const other = createWorld(); other.setVariation("christmas_parkour"); other.addPlayer("p1","P1"); other.callbacks.onPlayerJoin("p1");
-  other.setPosition("p1",[2095,1002,2076]); other.setVariation("default"); other.advance(40_000);
+  other.setPosition("p1",[-947,1010,1040]); other.setVariation("default"); other.advance(40_000);
   assert.equal(other.state.blockWrites.length,0);
 });
 
@@ -146,7 +146,7 @@ test("progress credits queued in lobby storage are recovered once on rejoin", ()
 
 test("failed cleanup prevents a new round until owned blocks are removed", () => {
   const w = setup(2); start(w); approach(w);
-  w.state.failedBlockWrites.add(first.join(",")); w.setPosition("p1",[0,996,0]); w.advance(1);
+  w.state.failedBlockWrites.add(first.join(",")); w.setPosition("p1",[0,1004,0]); w.advance(1);
   assert.equal(b(w,first),"Red Wool"); w.advance(30_000); assert.match(panel(w,"p2"),/Starts in/);
   w.state.failedBlockWrites.clear(); w.advance(1); assert.equal(b(w,first),"Air");
   assert.match(panel(w,"p2"),/Players left: 2/);
@@ -154,9 +154,9 @@ test("failed cleanup prevents a new round until owned blocks are removed", () =>
 
 test("a late spectator or a player outside the course cannot generate platforms", () => {
   const w = setup(2); start(w); w.addPlayer("late","Late"); w.callbacks.onPlayerJoin("late");
-  w.setPosition("late",[2095,1002,2076]); w.setPosition("p1",[2095,1002,2200]);
+  w.setPosition("late",[-947,1010,1040]); w.setPosition("p1",[-947,1010,1164]);
   w.state.failPositionReadsFor.add("p2"); w.advance(250); assert.equal(w.state.blockWrites.length,0);
-  w.state.failPositionReadsFor.clear(); w.setPosition("p1",[2095,1002,2076]); w.advance(250);
+  w.state.failPositionReadsFor.clear(); w.setPosition("p1",[-947,1010,1040]); w.advance(250);
   assert.ok(w.state.blockWrites.length > 0);
 });
 
@@ -164,36 +164,36 @@ const arrowKey = id => id + ":christmas-parkour-last-platform";
 const arrow = (w,id) => w.state.arrows.get(arrowKey(id));
 test("all players including fall spectators and late arrivals track the furthest existing platform", () => {
   const w = setup(3); start(w); assert.equal(arrow(w,"p1"),undefined); approach(w);
-  for (const id of ["p1","p2","p3"]) assert.deepEqual(arrow(w,id).pos,[2108,1001,2076]);
-  w.setPosition("p2",[2100,996,2076]); w.advance(1);
+  for (const id of ["p1","p2","p3"]) assert.deepEqual(arrow(w,id).pos,[-934,1009,1040]);
+  w.setPosition("p2",[-942,1004,1040]); w.advance(1);
   assert.equal(w.state.gamemodes.get("p2"),"spectator");
-  assert.deepEqual(w.state.players.get("p2").pos,[2075.5,1002,2072.5]);
-  assert.deepEqual(arrow(w,"p2").pos,[2108,1001,2076]);
+  assert.deepEqual(w.state.players.get("p2").pos,[-972,1010,1042]);
+  assert.deepEqual(arrow(w,"p2").pos,[-934,1009,1040]);
   w.addPlayer("late","Late"); w.callbacks.onPlayerJoin("late");
-  assert.equal(w.state.gamemodes.get("late"),"spectator"); assert.deepEqual(arrow(w,"late").pos,[2108,1001,2076]);
+  assert.equal(w.state.gamemodes.get("late"),"spectator"); assert.deepEqual(arrow(w,"late").pos,[-934,1009,1040]);
   stand(w,"p1",...fourth); w.advance(250);
-  for (const id of ["p1","p2","p3","late"]) assert.deepEqual(arrow(w,id).pos,[2112.5,1002,2077.5]);
-  w.setPosition("p1",[2075.5,1002,2072.5]); w.advance(13_000);
-  for (const id of ["p1","p2","p3","late"]) assert.deepEqual(arrow(w,id).pos,[2108,1001,2076]);
-  w.advance(250); assert.deepEqual(arrow(w,"p2").pos,[2104.5,1002,2077]);
+  for (const id of ["p1","p2","p3","late"]) assert.deepEqual(arrow(w,id).pos,[-929.5,1010,1041.5]);
+  w.setPosition("p1",[-972,1010,1042]); w.advance(13_000);
+  for (const id of ["p1","p2","p3","late"]) assert.deepEqual(arrow(w,id).pos,[-934,1009,1040]);
+  w.advance(250); assert.deepEqual(arrow(w,"p2").pos,[-937.5,1010,1041]);
   w.advance(1500); for (const id of ["p1","p2","p3","late"]) assert.equal(arrow(w,id),undefined);
 });
 
 test("arrow ignores partial builds, changed blocks and unloaded platforms, and updates after retry", () => {
-  const w = setup(); start(w); w.state.failedBlockWrites.add("2108,1000,2075"); approach(w);
-  assert.deepEqual(arrow(w,"p1").pos,[2104.5,1002,2077]);
-  w.state.failedBlockWrites.clear(); w.advance(1); w.advance(1250); assert.deepEqual(arrow(w,"p1").pos,[2108,1001,2076]);
-  w.state.blocks.set(fourth.join(","),"Stone"); w.advance(1); assert.deepEqual(arrow(w,"p1").pos,[2104.5,1002,2077]);
+  const w = setup(); start(w); w.state.failedBlockWrites.add("-934,1008,1039"); approach(w);
+  assert.deepEqual(arrow(w,"p1").pos,[-937.5,1010,1041]);
+  w.state.failedBlockWrites.clear(); w.advance(1); w.advance(1250); assert.deepEqual(arrow(w,"p1").pos,[-934,1009,1040]);
+  w.state.blocks.set(fourth.join(","),"Stone"); w.advance(1); assert.deepEqual(arrow(w,"p1").pos,[-937.5,1010,1041]);
   w.state.unloadedNpcPositions.add(third.join(",")); w.advance(1);
-  assert.deepEqual(arrow(w,"p1").pos,[2100.5,1003,2078.5]);
-  w.state.unloadedNpcPositions.clear(); w.advance(1); assert.deepEqual(arrow(w,"p1").pos,[2104.5,1002,2077]);
+  assert.deepEqual(arrow(w,"p1").pos,[-941.5,1011,1042.5]);
+  w.state.unloadedNpcPositions.clear(); w.advance(1); assert.deepEqual(arrow(w,"p1").pos,[-937.5,1010,1041]);
 });
 
 test("arrows retry API errors and clear on leave, round end and close", () => {
   const w = setup(3); start(w); w.state.failSetArrowFor.add(arrowKey("p1")); approach(w);
   assert.equal(arrow(w,"p1"),undefined); assert.ok(arrow(w,"p2"));
   w.state.failSetArrowFor.clear(); w.advance(1); assert.ok(arrow(w,"p1"));
-  w.state.failClearArrowFor.add(arrowKey("p1")); w.setPosition("p2",[0,996,0]); w.setPosition("p3",[0,996,0]); w.advance(1);
+  w.state.failClearArrowFor.add(arrowKey("p1")); w.setPosition("p2",[0,1004,0]); w.setPosition("p3",[0,1004,0]); w.advance(1);
   assert.ok(arrow(w,"p1")); assert.equal(arrow(w,"p2"),undefined); assert.equal(arrow(w,"p3"),undefined);
   w.state.failClearArrowFor.clear(); w.advance(1); assert.equal(arrow(w,"p1"),undefined);
   assert.ok(w.state.logs.some(s => s.includes("set arrow"))); assert.ok(w.state.logs.some(s => s.includes("clear arrow")));
@@ -204,17 +204,17 @@ test("arrows retry API errors and clear on leave, round end and close", () => {
 test("fallen players are teleported to spawn and enter spectator mode, retrying failures without duplicate placement", () => {
   const w = setup(3); start(w); approach(w);
   w.state.failPlayerPositionFor.add("p2"); w.state.failGamemodeFor.add("p2:spectator");
-  w.setPosition("p2",[2100,996,2076]); w.advance(1);
-  assert.equal(score(w,"p2"),10); assert.deepEqual(w.state.players.get("p2").pos,[2100,996,2076]);
+  w.setPosition("p2",[-942,1004,1040]); w.advance(1);
+  assert.equal(score(w,"p2"),10); assert.deepEqual(w.state.players.get("p2").pos,[-942,1004,1040]);
   assert.equal(w.state.gamemodes.get("p2"),"peacefuladventure"); assert.ok(arrow(w,"p2"));
   w.state.failPlayerPositionFor.clear(); w.state.failGamemodeFor.clear(); w.advance(1000);
-  assert.equal(w.state.gamemodes.get("p2"),"spectator"); assert.deepEqual(w.state.players.get("p2").pos,[2075.5,1002,2072.5]);
+  assert.equal(w.state.gamemodes.get("p2"),"spectator"); assert.deepEqual(w.state.players.get("p2").pos,[-972,1010,1042]);
   w.advance(1000); assert.equal(score(w,"p2"),10); assert.ok(arrow(w,"p2"));
 });
 
 test("the lifetime is 4 seconds immediately before the minimum", () => {
-  const w = setup(); start(w); w.setPosition("p1",[2183,1002,2076]); w.advance(250);
-  const beforeCap = [2183,1001,2076], atCap = [2188,1002,2077];
+  const w = setup(); start(w); w.setPosition("p1",[-859,1010,1040]); w.advance(250);
+  const beforeCap = [-859,1009,1040], atCap = [-854,1010,1041];
   assert.equal(b(w,beforeCap),"Red Wool"); assert.equal(b(w,atCap),"Green Wool");
   w.advance(3500); assert.equal(b(w,beforeCap),"Red Wool"); assert.equal(b(w,atCap),"Air");
   w.advance(499); assert.equal(b(w,beforeCap),"Red Wool"); w.advance(1); assert.equal(b(w,beforeCap),"Air");

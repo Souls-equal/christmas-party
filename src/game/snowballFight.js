@@ -9,6 +9,7 @@ import { C, notice, text, title } from "./ui.js";
 const GAME = minigameById("snowball_fight");
 const WAIT = 30_000;
 const LIVES = 3;
+const SPAWN_RADIUS = 50, SPAWN_ATTEMPTS = 24, MAX_RISE = 64;
 // Five times the previous 3x projectile damage.
 const SNOWBALL_DAMAGE_MULTIPLIER = 15;
 const players = new Map();
@@ -37,7 +38,33 @@ function restore(id, name, value) {
   if (value === null || value === undefined) safe(name, () => api.setClientOptionToDefault(id, name));
   else opt(id, name, value);
 }
-function tp(id) { safe("spawn", () => api.setPosition(id, ...GAME.spawn)); }
+// Choose a random horizontal point in the disk, then move upwards until both
+// feet and head have empty, loaded blocks. Never assume an unloaded block is
+// safe, and bound the search so a roof or failed API cannot hang a callback.
+function spawnPosition() {
+  for (let attempt = 0; attempt < SPAWN_ATTEMPTS; attempt++) {
+    const radius = attempt < 12 ? SPAWN_RADIUS * Math.sqrt(Math.random()) : SPAWN_RADIUS * (attempt - 11) / 12;
+    const angle = attempt < 12 ? Math.random() * 2 * Math.PI : attempt * 2.3999632297;
+    const x = Math.floor(GAME.spawn[0] + radius * Math.cos(angle)) + 0.5;
+    const z = Math.floor(GAME.spawn[2] + radius * Math.sin(angle)) + 0.5;
+    if ((x - GAME.spawn[0]) ** 2 + (z - GAME.spawn[2]) ** 2 > SPAWN_RADIUS ** 2) continue;
+    const bx = Math.floor(x), bz = Math.floor(z);
+    try {
+      for (let dy = 0; dy <= MAX_RISE; dy++) {
+        const y = Math.floor(GAME.spawn[1]) + dy;
+        if (!api.isBlockInLoadedChunk(bx,y,bz) || !api.isBlockInLoadedChunk(bx,y+1,bz)) break;
+        if (api.getBlock(bx,y,bz) === "Air" && api.getBlock(bx,y+1,bz) === "Air") return [x,y,z];
+      }
+    } catch (error) { safe("spawn search", () => { throw error; }); }
+  }
+  safe("spawn search", () => { throw new Error("No loaded, empty spawn position; retrying"); });
+  return null;
+}
+function place(id, p) {
+  const pos = spawnPosition(); if (!pos) { p.spawnPending = true; p.nextSpawnRetry = Date.now() + 1000; return false; }
+  try { api.setPosition(id, ...pos); p.spawnPending = false; p.nextSpawnRetry = 0; return true; }
+  catch (error) { p.spawnPending = true; p.nextSpawnRetry = Date.now() + 1000; safe("spawn", () => { throw error; }); return false; }
+}
 function kit(id) {
   safe("inventaire", () => api.clearInventory(id));
   safe("lanceur", () => api.giveItem(id, "Snowball Launcher", 1));
@@ -80,8 +107,10 @@ function finish(now) {
 function begin(now) {
   if (players.size < 2) { countdown = null; return; }
   // Attendre le respawn réel avant de rendre une arme ou de débuter.
-  for (const id of players.keys()) if (!safe("isAlive", () => api.isAlive(id))) return;
+  for (const [id, p] of players) if (p.spawnPending || p.pendingRespawn || !safe("isAlive", () => api.isAlive(id))) return;
   for (const id of players.keys()) if (!spectators.leave(id)) return;
+  // Find every spawn before starting, and retry if any teleport fails.
+  for (const [id, p] of players) if (!place(id, p)) return;
   round = createRound([...players.keys()]);
   phase = "playing";
   countdown = null;
@@ -92,7 +121,6 @@ function begin(now) {
     p.dead = false;
     p.deathCounted = false;
     roundRecords.set(p.dbId, p);
-    tp(id);
     const maxHealth = previous(id, "maxHealth");
     if (typeof maxHealth === "number" && maxHealth > 0) safe("santé", () => api.setHealth(id, maxHealth));
     kit(id);
@@ -110,6 +138,7 @@ export function join(id) {
     autoRespawn: previous(id, "autoRespawn"), secsToRespawn: previous(id, "secsToRespawn"),
     canPickUpItems: previous(id, "canPickUpItems"), healthRegenAmount: previous(id, "healthRegenAmount") };
   players.set(id, p);
+  place(id, p);
   if (phase === "playing") { roundRecords.set(dbId, p); round?.attach(id); }
   safe("gamemode", () => api.setPlayerGamemode(id, "survivaladventure"));
   opt(id, "canPickUpItems", false);
@@ -182,8 +211,11 @@ export function killed(attacker, victim, item) {
 }
 export function respawn(id) {
   if (!inGame() || !players.has(id)) return;
-  // Le moteur réalise lui-même le respawn. tick vérifie isAlive ensuite.
-  return GAME.spawn.slice();
+  const p = players.get(id), pos = spawnPosition();
+  if (pos) { p.pendingRespawn = false; return pos; }
+  // true prevents a fallback respawn at [0,0,0]; retry forceRespawn in tick.
+  p.pendingRespawn = true; p.nextSpawnRetry = Date.now() + 1000;
+  return true;
 }
 export function drop(id, item) {
   if (inGame() && players.has(id) && item === "Snowball Launcher") return "preventDrop";
@@ -191,6 +223,12 @@ export function drop(id, item) {
 export function tick() {
   if (!inGame()) return;
   for (const [id, p] of players) {
+    if (p.pendingRespawn && Date.now() >= p.nextSpawnRetry) {
+      p.nextSpawnRetry = Date.now() + 1000;
+      const pos = spawnPosition();
+      if (pos) try { api.forceRespawn(id, pos); p.pendingRespawn = false; }
+      catch (error) { safe("force respawn", () => { throw error; }); }
+    } else if (p.spawnPending && !p.dead && Date.now() >= p.nextSpawnRetry) place(id, p);
     if (p.dead && safe("isAlive", () => api.isAlive(id))) {
       p.dead = false;
       p.deathCounted = false;
