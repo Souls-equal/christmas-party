@@ -100,6 +100,34 @@ Database and disconnect behaviour must be verified in Bloxd; a lobby failure
 between clearing a pending credit and writing it also cannot be made atomic with
 these APIs.
 
+## Choosing a world version
+
+These are **two separate Bloxd worlds** with the same hub and NPC locations.
+Use the bundle matching the world into which it is pasted:
+
+| World | Sources | Generated World Code |
+| --- | --- | --- |
+| Original map | `src/` | `world-code/worldCode.js` |
+| New map | `src-v2/` | `world-code/worldCode-v2.js` |
+
+The source trees are independent: a later gameplay change must be applied to
+both trees if it is intended for both worlds. The mini-game descriptions below
+use the **new map coordinates**. The original version retains its earlier game
+logic and positions:
+
+| Mini-game | Original map | New map |
+| --- | --- | --- |
+| Present Panic spawn | `[2026.5,1001,-1978.5]` | `[474.5,1,21.5]` |
+| Gift Factory first conveyor end | `[-1979,1005,-1959]` | `[21,4,41]` |
+| Ice Floor waiting / first floor | `[1088,1223,-920]` / `[1088,1218,-920]` | `[192,73,72]` / `[192,67,72]` |
+| Christmas Parkour spawn / first platform | `[2075.5,1002,2072.5]` / `[2095,1001,2076]` | `[-972,1010,1042]` / `[-947,1009,1040]` |
+| Gift Rain centre | `[1043.5,1037,2037.5]` | `[544,2,36]` |
+| Snowball Fight spawn / centre | fixed `[-878,1052,1057]` | centre `[340,27,98]`, random radius 50 |
+
+Snow Race and Hide & Seek remain at the same locations in both versions.
+The two World Codes do not themselves transfer scores or player data between
+separate worlds.
+
 ## Mini-games
 
 | NPC / mini-game | Variation | Status |
@@ -119,7 +147,7 @@ rotation is periodically reapplied toward the spawn while the held disabled AI
 keeps them still. The heading convention and visual result need in-game validation.
 Snow Race's NPC name is blue and Present Panic's is red.
 NPC locations and variation names live
-in `src/config.js`. Gift Factory uses the supplied map coordinates. Present Panic uses its supplied NPC and arena spawn positions.
+in `src/config.js` and `src-v2/config.js`. Gift Factory uses the supplied map coordinates. Present Panic uses its supplied NPC and arena spawn positions.
 `/cp spawn` returns players to the hub. Buying a shop item with the key
 `lobbySpawn` also returns the buyer to the spawn: from other variations it
 syncs the leaderboard and requests `default`; in `default` it teleports them
@@ -308,7 +336,7 @@ the exact missing materials of the current order: Blue Planks at
 `[23,5,55]`, Yellow at `[21,5,55]`, Red at
 `[18,5,55]`, Green at `[15,5,55]`, all Carpets at
 `[37,5,46]`, and each toy at
-its own configured station in `src/game/giftFactory.js`. They disappear when
+its own configured station in `src-v2/game/giftFactory.js`. They disappear when
 the matching material is held or deposited, or when a matching gift is already
 in transit or ready; they update as inventory and orders change. A direction arrow points to
 the start of the first conveyor when all three material categories are in hand
@@ -319,7 +347,7 @@ factory points; incorrect ones cost one, floored at zero. Rankings use factory
 points at the deadline; ties share placement awards, departures count as an
 elimination, and the round ends early with at most one player remaining.
 
-The conveyor coordinates are in `src/game/giftFactory.js`; there are no terrain
+The new-map conveyor coordinates are in `src-v2/game/giftFactory.js`; there are no terrain
 writes. All matching material blocks elsewhere in this variation are also
 interactive, even decorations. `!orders`, `!box`, `!points`, `!bin`, `!reset`
 and `!factory` are factory-only commands. `!bin` discards the held material
@@ -457,16 +485,17 @@ ChristmasParty.currentVariation()                // current variation name
 
 ```sh
 npm install
-npm run build   # regenerate world-code/worldCode.js
-npm run check   # check the bundle and source syntax
-npm test        # unit and end-to-end tests
+npm run build   # regenerate both World Codes
+npm run check   # check both bundles and both source trees
+npm test        # new-map and original-map unit/end-to-end tests
 ```
 
-Edit `src/`, not the generated bundle. After building, paste
-`world-code/worldCode.js` into Bloxd's World Code editor (F8). `src/core/`
-contains pure leaderboard and portal logic; `src/game/` contains game logic,
-UI and API integrations; `src/worldCode.js` wraps engine callbacks; and
-`tests/` exercises the generated bundle with a simulated Bloxd API.
+Edit the corresponding source tree, never a generated bundle. After building,
+paste the appropriate file from the table above into that world's Bloxd World
+Code editor (F8). Each source tree has `core/` for pure logic, `game/` for game
+logic and API integrations, and `worldCode.js` for engine callbacks. `tests/`
+exercises the new-map bundle and `tests-v1/` exercises the original-map bundle
+with a simulated Bloxd API.
 
 The official [Bloxd API documentation](https://bloxd.io/docs/) is the source
 of truth for calls, options and callbacks. The actual in-game appearance,

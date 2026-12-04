@@ -1,7 +1,7 @@
 /*
  * Le banc d'essai du bundle.
  *
- * `world-code/worldCode.js` est chargé dans un contexte `vm` avec une fausse
+ * `world-code/worldCode-v2.js` est chargé dans un contexte `vm` avec une fausse
  * `api` qui imite Bloxd : joueurs, bases (joueur et lobby), variations,
  * téléportations et messages. C'est exactement le fichier qui sera collé dans
  * Bloxd, exécuté avec les mêmes callbacks que le moteur.
@@ -17,7 +17,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-export const BUNDLE = path.join(ROOT, "world-code", "worldCode.js");
+export const BUNDLE = path.join(ROOT, "world-code", "worldCode-v2.js");
 
 /** Plain visible text for assertions, while retaining the original rich payload. */
 export function visibleText(value) {
@@ -398,7 +398,7 @@ export function createWorld(existingMobs = new Map()) {
   fakeMath.random = () => state.randomSequence?.length ? state.randomSequence.shift() : state.random;
   const sandbox = { api, console, Date: FakeDate, Math: fakeMath };
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(BUNDLE, "utf8"), sandbox, { filename: "worldCode.js" });
+  vm.runInContext(fs.readFileSync(BUNDLE, "utf8"), sandbox, { filename: "worldCode-v2.js" });
 
   return {
     state,
@@ -406,7 +406,7 @@ export function createWorld(existingMobs = new Map()) {
     api: sandbox.ChristmasParty,
 
     advance(ms) { state.now += ms; sandbox.tick(); },
-    reload() { vm.runInContext(fs.readFileSync(BUNDLE, "utf8"), sandbox, { filename: "worldCode.js" }); },
+    reload() { vm.runInContext(fs.readFileSync(BUNDLE, "utf8"), sandbox, { filename: "worldCode-v2.js" }); },
     setPosition(playerId, pos) { state.players.get(playerId).pos = pos.slice(); },
     option(playerId, name) {
       const options = state.clientOptions.filter(([id, option]) => id === playerId && option === name);

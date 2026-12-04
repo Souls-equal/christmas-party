@@ -1,9 +1,9 @@
 name: World Code build and verify
 
-# `world-code/worldCode.js` est généré depuis `src/`.
+# Les World Codes sont générés depuis `src/` (ancien monde) et `src-v2/` (nouveau).
 #   - pull request : on vérifie qu'il est à jour et que les tests passent ;
 #   - push sur main : on le régénère et on le commite.
-# Ne modifie jamais `world-code/worldCode.js` à la main : il est écrasé.
+# Ne modifie jamais les bundles à la main : ils sont écrasés.
 
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
       - name: Commit generated World Code when it changed
         if: github.event_name == 'push'
         run: |
-          git add world-code/worldCode.js
+          git add world-code/worldCode.js world-code/worldCode-v2.js
           if git diff --cached --quiet; then
             echo "world-code/ already up to date"
             exit 0

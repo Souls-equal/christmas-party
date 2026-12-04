@@ -2,14 +2,13 @@
 // tools/build-world-code.mjs
 //
 // Le World Code de Bloxd est UN seul script, collé dans F8, limité à 512 000
-// caractères. Les sources de `src/` sont faites pour être lues (commentaires,
-// indentation, noms explicites) ; ce script les assemble en un fichier compact
-// dans `world-code/worldCode.js`, versionné pour être copié depuis GitHub.
+// caractères. Les deux sources indépendantes produisent les bundles pour
+// l'ancien monde (`src/`) et le nouveau (`src-v2/`).
 //
 // Usage :
-//   npm run build    écrit world-code/worldCode.js
-//   npm run check    vérifie qu'il est à jour, sans écrire (utilisé par la CI)
-//   npm run watch    reconstruit à chaque sauvegarde
+//   npm run build    écrit les deux World Codes
+//   npm run check    vérifie les deux bundles sans écrire (utilisé par la CI)
+//   npm run watch    reconstruit les deux à chaque sauvegarde
 //
 // Le bundle n'est accepté que s'il contient encore tout ce que Bloxd lit
 // depuis l'extérieur du code : les affectations de callbacks. Un renommage qui
@@ -21,9 +20,15 @@ import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ENTRY = path.join(ROOT, "src", "worldCode.js");
 const OUT_DIR = path.join(ROOT, "world-code");
-const OUT_FILE = path.join(OUT_DIR, "worldCode.js");
+const WORLDS = [
+  { source: "src", output: "worldCode.js" },
+  { source: "src-v2", output: "worldCode-v2.js" },
+].map(({ source, output }) => ({
+  source,
+  entry: path.join(ROOT, source, "worldCode.js"),
+  output: path.join(OUT_DIR, output),
+}));
 
 const CHECK_ONLY = process.argv.includes("--check");
 const WATCH = process.argv.includes("--watch");
@@ -91,10 +96,10 @@ function validate(code) {
   }
 }
 
-function options(write) {
+function options(world, write) {
   return {
-    entryPoints: [ENTRY],
-    outfile: OUT_FILE,
+    entryPoints: [world.entry],
+    outfile: world.output,
     bundle: true,
     write,
     format: "iife",
@@ -111,52 +116,48 @@ function options(write) {
   };
 }
 
-function getOutput(result) {
-  const output = result.outputFiles?.find((file) => path.resolve(file.path) === OUT_FILE);
-  if (!output) throw new Error("esbuild n'a pas produit world-code/worldCode.js");
+function getOutput(world, result) {
+  const output = result.outputFiles?.find((file) => path.resolve(file.path) === world.output);
+  if (!output) throw new Error(`esbuild n'a pas produit ${path.relative(ROOT, world.output)}`);
   const code = output.text.trim() + "\n";
   validate(code);
   return code;
 }
 
-function writeOutput(code) {
+function writeOutput(world, code) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  fs.writeFileSync(OUT_FILE, code, "utf8");
-  console.log(`world-code/worldCode.js écrit (${code.length.toLocaleString("en-US")} caractères).`);
+  fs.writeFileSync(world.output, code, "utf8");
+  console.log(`${path.relative(ROOT, world.output)} écrit (${code.length.toLocaleString("en-US")} caractères).`);
 }
 
-if (WATCH) {
-  if (CHECK_ONLY) throw new Error("Utiliser --watch ou --check, pas les deux.");
-  const context = await esbuild.context({
-    ...options(false),
-    plugins: [
-      {
+if (WATCH && CHECK_ONLY) throw new Error("Utiliser --watch ou --check, pas les deux.");
+for (const world of WORLDS) {
+  const label = path.relative(ROOT, world.output);
+  if (WATCH) {
+    const context = await esbuild.context({
+      ...options(world, false),
+      plugins: [{
         name: "write-validated-world-code",
         setup(build) {
           build.onEnd((result) => {
             if (result.errors.length > 0) return;
-            try {
-              writeOutput(getOutput(result));
-            } catch (error) {
-              console.error(error.message);
-            }
+            try { writeOutput(world, getOutput(world, result)); }
+            catch (error) { console.error(error.message); }
           });
         },
-      },
-    ],
-  });
-  await context.watch();
-  console.log("Surveillance de src/…");
-} else if (CHECK_ONLY) {
-  const result = await esbuild.build({ ...options(false), write: false });
-  const code = getOutput(result);
-  const current = fs.existsSync(OUT_FILE) ? fs.readFileSync(OUT_FILE, "utf8") : "";
-  if (current.trim() !== code.trim()) {
-    console.error("world-code/worldCode.js n'est pas à jour : lancer `npm run build`.");
-    process.exit(1);
+      }],
+    });
+    await context.watch();
+    console.log(`Surveillance de ${world.source}/…`);
+  } else {
+    const result = await esbuild.build(options(world, false));
+    const code = getOutput(world, result);
+    if (CHECK_ONLY) {
+      const current = fs.existsSync(world.output) ? fs.readFileSync(world.output, "utf8") : "";
+      if (current.trim() !== code.trim()) {
+        console.error(`${label} n'est pas à jour : lancer \`npm run build\`.`);
+        process.exitCode = 1;
+      } else console.log(`${label} est à jour.`);
+    } else writeOutput(world, code);
   }
-  console.log("world-code/worldCode.js est à jour.");
-} else {
-  const result = await esbuild.build({ ...options(false), write: false });
-  writeOutput(getOutput(result));
 }

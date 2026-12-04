@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { raceTrack, waitingFloor, RACE_START } from "../src/core/snowRaceTrack.js";
+import { raceTrack, waitingFloor, RACE_START } from "../src-v2/core/snowRaceTrack.js";
 import { createWorld, visibleText } from "./support/harness.js";
 
 function world() {

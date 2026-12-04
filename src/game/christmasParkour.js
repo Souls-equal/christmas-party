@@ -6,7 +6,7 @@ import * as spectators from "./spectator.js";
 import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("christmas_parkour");
-const START = [-947, 1009, 1040];
+const START = [2095, 1001, 2076];
 const WAIT = 30_000, FIRST_COUNT = 4, FIRST_LIFETIME = 15_000, LIFETIME_STEP = 500, MIN_LIFETIME = 3500;
 const MARKER = "christmas-parkour-last-platform";
 const REAPPEAR_DELAY = 1000, SCAN_INTERVAL = 250, FALL_DISTANCE = 5;

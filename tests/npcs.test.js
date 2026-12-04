@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MINIGAMES, SPAWN } from "../src/config.js";
+import { MINIGAMES, SPAWN } from "../src-v2/config.js";
 import { createWorld } from "./support/harness.js";
 
 function start() {
