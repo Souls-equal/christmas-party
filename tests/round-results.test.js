@@ -72,9 +72,9 @@ test("Snowball Fight awards on final elimination, excludes late spectators, and 
 
 test("Hide & Seek ranks the initial Seeker last, captured Hiders by survival, and uncaught Hiders tied", () => {
   const w = setup("hide_seek", 4);
-  for (let i = 2; i <= 4; i++) w.setPosition("p" + i, [1170 + i * 10, 1028, 1097]);
+  for (let i = 2; i <= 4; i++) w.setPosition("p" + i, [1162.5 + i * 10, 1003, 1120.5]);
   w.advance(10_000);
-  w.setPosition("p2", [1131, 1028, 1097]);
+  w.setPosition("p2", [1123.5, 1003, 1120.5]);
   w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
   assert.equal(score(w, "p2"), 20);
   w.advance(8 * 60_000);

@@ -61,7 +61,7 @@ test("hide and seek styles the role, both sidebar states, markers and reveal not
   assertRich(w.option("p2", "RightInfoText"));
   assert.match(visibleText(w.option("p2", "RightInfoText")), /Role: Hider.*Hiders left: 2.*Time left: 8:00/s);
   assert.equal(w.state.arrows.get("p2:hide-seek-seeker-p1").style.color, "red");
-  w.setPosition("p2", [1160, 1028, 1097]); w.setPosition("p3", [1170, 1028, 1097]);
+  w.setPosition("p2", [1152.5, 1003, 1120.5]); w.setPosition("p3", [1162.5, 1003, 1120.5]);
   w.advance(60_000);
   const reveal = w.state.messages.filter(([id, m]) => id === "p2" && visibleText(m).includes("REVEALED"));
   assert.equal(reveal.length, 1);
@@ -119,9 +119,9 @@ test("capture feedback and ability names are in English", () => {
   const w = createWorld();
   join(w, "p1", "hide_seek"); join(w, "p2", "hide_seek"); join(w, "p3", "hide_seek");
   w.advance(30_000);
-  w.setPosition("p2", [1160, 1028, 1097]); w.setPosition("p3", [1170, 1028, 1097]);
+  w.setPosition("p2", [1152.5, 1003, 1120.5]); w.setPosition("p3", [1162.5, 1003, 1120.5]);
   w.advance(10_000);
-  w.setPosition("p2", [1132, 1028, 1097]);
+  w.setPosition("p2", [1124.5, 1003, 1120.5]);
   w.callbacks.onPlayerClick("p1", false, 0, 0, 0, "Air", "p2");
   const found = w.state.messages.find(([id, msg]) => id === "p2" && visibleText(msg).includes("FOUND"));
   assertRich(found[1]);
