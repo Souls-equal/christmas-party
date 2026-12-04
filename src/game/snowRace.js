@@ -1,9 +1,9 @@
-/* Snow Race: kart race, tick-based round timing and grounded fall recovery.
- * The track geometry is not known here; the start area is also the finish. */
+/* Snow Race: kart race, generated loop, tick-based timing and fall recovery. */
 import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
 import { createRound } from "./roundResults.js";
 import * as spectators from "./spectator.js";
+import * as track from "./snowRaceTrack.js";
 import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("snow_race");
@@ -38,7 +38,7 @@ function sidebar(now) {
     const panel = title("SNOW RACE", "Frozen");
     if (phase === "waiting") {
       if (countdown === null) panel.push(text("Waiting for 2 players", C.muted));
-      else if (now >= countdown) panel.push(text("Preparing karts...", C.gold, true));
+      else if (now >= countdown) panel.push(text(track.startReady() ? "Preparing karts..." : "Preparing circuit...", C.gold, true));
       else panel.push(text("Starts in: ", C.muted), text(Math.ceil((countdown - now) / 1000) + "s", C.gold, true));
     } else {
       panel.push(text(p.role === "active" ? "Race to the finish!" : p.role === "finished" ? "Finished!" : "Spectator", C.ice, true));
@@ -87,7 +87,7 @@ function makeKart(id, p, pos) {
 }
 function start(now) {
   if (players.size < 2) { countdown = null; return; }
-  if (now < nextStartTry || pendingVehicles.size) return;
+  if (now < nextStartTry || pendingVehicles.size || !track.startReady()) return;
   nextStartTry = now + RETRY;
   for (const [id] of players) if (!safe("alive", () => api.isAlive(id)) || !spectators.leave(id)) return;
   // All racers get karts or nobody starts. Failed partial setups are removed.
@@ -113,6 +113,7 @@ function finish(now, canceled = false) {
   if (canceled) announce(notice("Frozen", "RACE CANCELED", "No one completed the race.", C.coral));
   else round?.finishRace(players.keys());
   round = null;
+  track.end();
   phase = "waiting"; deadline = null;
   for (const [id, p] of players) {
     removeKart(id, p); spectators.leave(id);
@@ -124,10 +125,13 @@ export function join(id) {
   if (!inGame() || players.has(id)) return;
   const p = { role: phase === "playing" ? "spectator" : "waiting", kart: null, mounted: false };
   players.set(id, p);
+  track.waiting();
   if (phase === "playing") {
     round?.attach(id);
     spectators.enter(id, GAME.spawn, "peacefuladventure");
   } else if (players.size >= 2 && countdown === null) schedule(Date.now());
+  if (phase === "waiting" && countdown !== null) track.prepare();
+  track.tick([GAME.spawn]);
   sidebar(Date.now());
 }
 export function leave(id) {
@@ -143,12 +147,13 @@ export function leave(id) {
   players.delete(id);
   safe("clear sidebar", () => api.setClientOptionToDefault(id, "RightInfoText"));
   if (phase === "playing" && active().length === 0) finish(Date.now(), finishCount === 0);
-  if (phase === "waiting" && players.size < 2) countdown = null;
+  if (phase === "waiting" && players.size < 2) { countdown = null; track.end(); }
   sidebar(Date.now());
 }
 export function close() {
   for (const [id, p] of players) removeKart(id, p);
   flushVehicles();
+  if (inGame()) track.close();
 }
 export function damage() { if (inGame()) return 0; }
 export function exited(id, kart) {
@@ -285,9 +290,15 @@ export function tick() {
   if (!inGame()) return;
   const now = Date.now();
   flushVehicles();
+  if (phase === "waiting" && countdown !== null) track.prepare();
+  track.tick([...players.keys()].map(id => safe("track position", () => api.getPosition(id))));
   for (const [id, p] of players) {
     if (p.role === "spectator" || p.role === "finished") { spectators.enter(id, GAME.spawn, "peacefuladventure"); spectators.confine(id); }
-    else if (phase === "waiting") spectators.leave(id);
+    else if (phase === "waiting") {
+      spectators.leave(id);
+      const pos = safe("waiting position", () => api.getPosition(id));
+      if (track.waitingReady() && point(pos) && pos[1] <= GAME.spawn[1] - 5) teleport(id, GAME.spawn);
+    }
   }
   if (phase === "waiting") {
     if (countdown !== null && now >= countdown) start(now);

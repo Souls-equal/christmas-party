@@ -10,7 +10,7 @@ function setup(count = 2) {
   for (let i = 1; i <= count; i++) join(w, "p" + i);
   return w;
 }
-function start(w) { w.advance(30_000); }
+function start(w) { for (let i = 0; i < 12; i++) w.advance(0); w.advance(30_000); }
 function kart(w, id) { return w.state.mounted.get(id); }
 function drive(w, id, pos) { const vehicle = kart(w, id); assert.ok(vehicle); w.callbacks.api.setPosition(vehicle, ...pos); }
 function score(w, id) { return w.playerDb(id, "cp.score") || 0; }

@@ -339,6 +339,23 @@ point as requested; test collisions and spacing on the actual track. If a kart
 cannot be created or mounted, all partial karts are cleaned up and the start is
 retried. A lost kart is recreated, and racers who dismount are remounted.
 
+Each race uses a freshly generated, smoothly curved loop, generally about
+230–320 by 165–250 blocks horizontally, extending east or west of the start. The
+road is made from White Chalk with Block of Coal markings; alternating Orange
+Wool and White Wool mark its edges. A 17×17 waiting platform is generated at
+the arrival point. The generated surface is at Y 1058 and replaces blocks on
+its footprint; the area is expected to be empty. Generation and cleanup are
+batched, and the launch area must be ready before karts spawn. The rest is
+built as chunks become loaded, prioritizing chunks near racers. There is no
+API guarantee that distant chunks load before a fast kart arrives, so this
+and the smoothness of turns must be checked in Bloxd.
+
+At race end the old route is removed, with failed and unloaded chunks retried.
+Its layout seeds are stored in the lobby database before construction so
+cleanup can resume after a reload. Until a distant chunk loads, old blocks in
+it may remain; a later race can start while that cleanup is still pending.
+New layouts replace old ones where they overlap. The waiting platform remains.
+
 The race is one lap with the finish at the start position. In the absence of
 track checkpoints, a racer must travel at least 200 blocks in their kart and
 reach more than 100 blocks from the start before crossing the finish area,
@@ -357,8 +374,8 @@ A drop of more than 13 blocks below the last safe height returns the kart and
 rider to a recent grounded position and clears their velocity. Brief bumps do
 not reset the fall distance, and a short recovery cooldown prevents repeated
 teleports. A loaded solid surface and either engine contact or close,
-near-stationary proximity are used as the safety heuristic; without a track
-map, solid ground outside the road cannot be distinguished from the road.
+near-stationary proximity are used as the safety heuristic; solid ground
+outside the generated road can also be considered safe.
 In-game physics, kart seating, exact track bounds, safe-point detection,
 start spacing, finish detection and recovery all require verification in Bloxd.
 
