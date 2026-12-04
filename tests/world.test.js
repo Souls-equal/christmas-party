@@ -105,6 +105,7 @@ test("chaque clic sur un NPC envoie vers son jeu, après synchronisation", () =>
     assert.equal(world.callbacks.onPlayerDamagingMob("p1", id), "preventDamage");
     world.newLobby();
     world.joinInVariation("p1", MINIGAMES[i].variation);
+    if (MINIGAMES[i].id === "snowball_fight") world.advance(0);
     assert.deepEqual(world.state.players.get("p1").pos, MINIGAMES[i].id === "ice_floor" ? [192, 73, 72] : MINIGAMES[i].id === "gift_factory" ? [33, 4, 19] : MINIGAMES[i].id === "snowball_fight" ? [340.5, 27, 98.5] : (MINIGAMES[i].spawn || [56.5, 140, 82.5]));
     assert.equal(unpackTop(world.lobbyDb("cp.top20"))[0].score, 42);
   }

@@ -19,6 +19,7 @@ let phase = "waiting";
 let countdown = null;
 let nextSidebar = 0;
 let reported = "";
+let tickNumber = 0, chunkRequestedAt = -1;
 
 function inGame() { return currentVariation() === GAME.variation; }
 function safe(label, fn) {
@@ -37,7 +38,28 @@ function restore(id, name, value) {
   if (value === null || value === undefined) safe(name, () => api.setClientOptionToDefault(id, name));
   else opt(id, name, value);
 }
-function tp(id) { safe("spawn", () => api.setPosition(id, ...GAME.spawn)); }
+// Ask Bloxd to load the destination before using it. Never teleport in the
+// same tick as a request, and retry if the chunk is still unavailable.
+function requestChunk() {
+  if (chunkRequestedAt === tickNumber) return;
+  try { api.getBlock(...GAME.spawn); chunkRequestedAt = tickNumber; }
+  catch (error) { chunkRequestedAt = -1; safe("chunk request", () => { throw error; }); }
+}
+function chunkReady() {
+  if (chunkRequestedAt < 0) { requestChunk(); return false; }
+  if (chunkRequestedAt >= tickNumber) return false;
+  try {
+    if (api.isBlockInLoadedChunk(...GAME.spawn)) return true;
+    requestChunk();
+  } catch (error) { safe("chunk status", () => { throw error; }); requestChunk(); }
+  return false;
+}
+function place(id, p) {
+  if (chunkReady()) try {
+    api.setPosition(id, ...GAME.spawn); p.spawnPending = false; return true;
+  } catch (error) { safe("spawn", () => { throw error; }); }
+  p.spawnPending = true; p.nextSpawnRetry = Date.now() + 1000; return false;
+}
 function kit(id) {
   safe("inventaire", () => api.clearInventory(id));
   safe("lanceur", () => api.giveItem(id, "Snowball Launcher", 1));
@@ -61,7 +83,7 @@ function sidebar() {
 }
 function spectator(id) {
   spectators.enter(id, GAME.spawn, "survivaladventure");
-  spectators.confine(id);
+  if (chunkReady()) spectators.confine(id);
 }
 function schedule(now) { countdown = players.size >= 2 ? now + WAIT : null; }
 function finish(now) {
@@ -80,8 +102,9 @@ function finish(now) {
 function begin(now) {
   if (players.size < 2) { countdown = null; return; }
   // Attendre le respawn réel avant de rendre une arme ou de débuter.
-  for (const id of players.keys()) if (!safe("isAlive", () => api.isAlive(id))) return;
+  for (const [id, p] of players) if (p.spawnPending || p.pendingRespawn || !safe("isAlive", () => api.isAlive(id))) return;
   for (const id of players.keys()) if (!spectators.leave(id)) return;
+  for (const [id, p] of players) if (!place(id, p)) return;
   round = createRound([...players.keys()]);
   phase = "playing";
   countdown = null;
@@ -92,7 +115,6 @@ function begin(now) {
     p.dead = false;
     p.deathCounted = false;
     roundRecords.set(p.dbId, p);
-    tp(id);
     const maxHealth = previous(id, "maxHealth");
     if (typeof maxHealth === "number" && maxHealth > 0) safe("santé", () => api.setHealth(id, maxHealth));
     kit(id);
@@ -110,13 +132,15 @@ export function join(id) {
     autoRespawn: previous(id, "autoRespawn"), secsToRespawn: previous(id, "secsToRespawn"),
     canPickUpItems: previous(id, "canPickUpItems"), healthRegenAmount: previous(id, "healthRegenAmount") };
   players.set(id, p);
+  requestChunk();
+  p.spawnPending = true; p.nextSpawnRetry = 0;
   if (phase === "playing") { roundRecords.set(dbId, p); round?.attach(id); }
   safe("gamemode", () => api.setPlayerGamemode(id, "survivaladventure"));
   opt(id, "canPickUpItems", false);
   opt(id, "healthRegenAmount", 0);
   opt(id, "autoRespawn", true);
   opt(id, "secsToRespawn", 2);
-  if (p.role === "spectator") spectator(id); else kit(id);
+  if (p.role !== "spectator") kit(id);
   if (phase === "waiting" && players.size >= 2 && countdown === null) schedule(Date.now());
   sidebar();
 }
@@ -182,16 +206,24 @@ export function killed(attacker, victim, item) {
 }
 export function respawn(id) {
   if (!inGame() || !players.has(id)) return;
-  // Le moteur réalise lui-même le respawn. tick vérifie isAlive ensuite.
-  return GAME.spawn.slice();
+  const p = players.get(id);
+  if (chunkReady()) return GAME.spawn.slice();
+  p.pendingRespawn = true; p.nextSpawnRetry = Date.now() + 1000;
+  return true;
 }
 export function drop(id, item) {
   if (inGame() && players.has(id) && item === "Snowball Launcher") return "preventDrop";
 }
 export function tick() {
   if (!inGame()) return;
+  tickNumber++;
   for (const [id, p] of players) {
-    if (p.dead && safe("isAlive", () => api.isAlive(id))) {
+    if (p.pendingRespawn && Date.now() >= p.nextSpawnRetry) {
+      p.nextSpawnRetry = Date.now() + 1000;
+      if (chunkReady()) try { api.forceRespawn(id, GAME.spawn); p.pendingRespawn = false; }
+      catch (error) { safe("force respawn", () => { throw error; }); }
+    } else if (p.spawnPending && !p.dead && Date.now() >= p.nextSpawnRetry) place(id, p);
+    if (p.dead && !p.pendingRespawn && safe("isAlive", () => api.isAlive(id))) {
       p.dead = false;
       p.deathCounted = false;
       p.lastHit = null;
@@ -201,7 +233,7 @@ export function tick() {
       } else kit(id);
     }
   }
-  for (const [id, p] of players) if (p.role === "spectator" && !p.dead) spectator(id);
+  for (const [id, p] of players) if (p.role === "spectator" && !p.dead && !p.spawnPending && !p.pendingRespawn) spectator(id);
   if (phase === "waiting" && countdown !== null && Date.now() >= countdown) begin(Date.now());
   if (phase === "waiting" && Date.now() >= nextSidebar) sidebar();
 }

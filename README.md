@@ -112,8 +112,8 @@ Use the bundle matching the world into which it is pasted:
 
 The source trees are independent: a later gameplay change must be applied to
 both trees if it is intended for both worlds. The mini-game descriptions below
-use the **new map coordinates**. The original version retains its earlier game
-logic and positions:
+use the **new map coordinates**. The original version retains its earlier map positions; shared fixes, such as
+Snowball Fight chunk loading, apply to both versions:
 
 | Mini-game | Original map | New map |
 | --- | --- | --- |
@@ -215,9 +215,14 @@ zero-damage PvP behaviour and ice timing must be checked in Bloxd.
 Spawn centre: `[340, 27, 98]`. On arrival, round start and respawn,
 a random horizontal position within 50 blocks is chosen. The search starts at
 Y 27 and rises one block at a time until both feet and head are in loaded Air.
-If no safe position is found within the bounded search, spawning is retried;
-a round cannot start until all players have been placed. Terrain and chunk
-loading must be verified in Bloxd. Players use `survivaladventure` and receive one
+On entry, both world versions request their potential spawn chunks using
+`api.getBlock` and wait at least one tick before placing players there. The new
+world requests the chunks covering the spawn disk and vertical search range;
+the original world requests its fixed spawn chunk. If a chunk is still
+unavailable, a teleport or respawn fails, or no safe position is found in the
+new world, the placement is retried; a round cannot start until all players
+have been placed. Chunk loading and terrain must still be verified in Bloxd.
+Players use `survivaladventure` and receive one
 Snowball Launcher. Snowball projectile damage is multiplied by 15 (five times
 its previous value), and natural health regeneration is disabled while in this
 variation. Health is restored at the start of each round and on respawn; the

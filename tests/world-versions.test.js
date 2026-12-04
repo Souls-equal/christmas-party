@@ -18,7 +18,7 @@ test("world versions retain the same hub, NPCs, variations and unchanged maps", 
 test("the two generated bundles use their own Snowball Fight spawn behavior", () => {
   for (const [make, expected] of [[originalWorld, [-878,1052,1057]], [newWorld, [340.5,27,98.5]]]) {
     const world = make(); world.setVariation("snowball_fight");
-    world.addPlayer("p1", "Player"); world.callbacks.onPlayerJoin("p1");
+    world.addPlayer("p1", "Player"); world.callbacks.onPlayerJoin("p1"); world.advance(0);
     assert.deepEqual(world.state.players.get("p1").pos, expected);
     assert.deepEqual(Array.from(world.callbacks.onRespawnRequest("p1")), expected);
   }

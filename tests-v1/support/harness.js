@@ -300,6 +300,10 @@ export function createWorld(existingMobs = new Map()) {
     getPlayerTargetInfo(id) { return state.targets?.get(id) || null; },
     getPlayerFacingInfo(id) { return { dir: state.facing.get(id) || [1, 0, 0] }; },
     isAlive(id) { return state.players.get(id)?.alive ?? false; },
+    forceRespawn(id, pos) {
+      const player = state.players.get(id); if (!player) throw new Error("unknown player");
+      player.alive = true; player.pos = Array.from(pos);
+    },
     setHealth(id, health) { state.players.get(id).health = health; return true; },
     setTargetedPlayerSettingForEveryone(targetId, setting, value, includeNewJoiners) {
       if (state.failSettingFor.has((state.mobs.get(targetId)?.name || state.meshes.get(targetId)?.name) + ":" + setting)) throw new Error("setting failed");

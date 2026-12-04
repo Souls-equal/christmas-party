@@ -8,7 +8,7 @@ function setup(variation, count = 3) {
   w.advance(30_000);
   return w;
 }
-function late(w, id = "late") { w.addPlayer(id, "Late"); w.callbacks.onPlayerJoin(id); }
+function late(w, id = "late") { w.addPlayer(id, "Late"); w.callbacks.onPlayerJoin(id); w.advance(0); }
 function eliminateSnow(w, id = "p2") {
   for (let i = 0; i < 3; i++) {
     w.callbacks.onPlayerDamagingOtherPlayer("p1", id, 10, "Snowball", "Body", "db-p1", { cause: "Projectile" });

@@ -7,6 +7,7 @@ function setup(count = 3) {
   const w = createWorld();
   w.setVariation("snowball_fight");
   for (let i = 1; i <= count; i++) join(w, "p" + i);
+  w.advance(0); // arrival is placed on the tick after requesting its chunk
   return w;
 }
 function join(w, id, dbId) {
@@ -26,8 +27,14 @@ function kill(w, victim, item = "Snowball Launcher", attacker = "p1", cause = "P
 }
 function respawn(w, id) {
   const pos = w.callbacks.onRespawnRequest(id);
-  assert.deepEqual(Array.from(pos), SPAWN);
-  w.state.players.get(id).alive = true;
+  if (pos === true) {
+    w.advance(1000);
+    assert.equal(w.state.players.get(id).alive, true);
+    assert.deepEqual(w.state.players.get(id).pos, SPAWN);
+  } else {
+    assert.deepEqual(Array.from(pos), SPAWN);
+    w.state.players.get(id).alive = true;
+  }
   w.advance(50);
 }
 const lives = (w, id) => visibleText(w.option(id, "RightInfoText"));
@@ -136,7 +143,7 @@ test("arrivée tardive et reconnexion d'un éliminé restent spectateurs", () =>
   w.removePlayer("p2");
   assert.equal(w.option("p2", "autoRespawn"), false);
   assert.equal(w.option("p2", "canPickUpItems"), true);
-  join(w, "p2bis", "db-p2");
+  join(w, "p2bis", "db-p2"); w.advance(0);
   assert.match(lives(w, "p2bis"), /Spectator/);
   assert.equal(hit(w, "p2bis", "p1"), "preventDamage");
   w.removePlayer("p1");
@@ -213,7 +220,7 @@ function assertSafeSpawn(w, pos) {
 test("random Snowball Fight spawns are inside radius 50 and check both feet and head", () => {
   const w = createWorld(); w.setVariation("snowball_fight");
   w.state.blocks.set("340,27,98","Stone"); w.state.blocks.set("340,28,98","Stone");
-  join(w,"p1"); assert.deepEqual(w.state.players.get("p1").pos,[340.5,29,98.5]);
+  join(w,"p1"); w.advance(0); assert.deepEqual(w.state.players.get("p1").pos,[340.5,29,98.5]);
   assertSafeSpawn(w,w.state.players.get("p1").pos);
   w.state.blocks.set("340,29,98","Air"); w.state.blocks.set("340,30,98","Stone");
   assert.deepEqual(Array.from(w.callbacks.onRespawnRequest("p1")),[340.5,31,98.5]);
@@ -273,7 +280,7 @@ test("a head block in an unloaded chunk cannot be used as a safe spawn", () => {
   const w=createWorld(); w.setVariation("snowball_fight");
   for(let y=27;y<=30;y++) w.state.blocks.set([340,y,98].join(","),"Stone");
   w.state.unloadedChunks.add("10,1,3");
-  join(w,"p1");
+  join(w,"p1"); w.advance(0);
   const pos=w.state.players.get("p1").pos;
   assertSafeSpawn(w,pos); assert.notDeepEqual(pos,[340.5,31,98.5]);
 });
