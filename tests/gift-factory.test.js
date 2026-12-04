@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createWorld, visibleText } from "./support/harness.js";
 
-const SPAWNS = [[-1967,1005,-1981], [-1989,1005,-1977], [-1955,1005,-1959], [-1967,1005,-1948]];
+const SPAWNS = [[33,4,19], [11,4,23], [45,4,41], [33,4,52]];
 const RECIPE = ["Green Planks", "Green Carpet", "Pink Ceramic"];
 const INPUT_MS = 12_250, OUTPUT_MS = 11_500, MACHINE = 4000;
 function join(w, id, db) { w.addPlayer(id, id, db); w.callbacks.onPlayerJoin(id); }
@@ -12,10 +12,10 @@ function inv(w, id) { return w.state.inventories.get(id) || []; }
 function slot(w, id, name) { const i = inv(w, id).findIndex(x => x?.item === name); assert.ok(i >= 0, "missing " + name); w.state.selectedSlots.set(id, i); return inv(w, id)[i]; }
 function click(w, id, pos, block, advance = 301) { w.advance(advance); w.callbacks.onPlayerClick(id, false, ...pos, block, null); }
 function source(w, id, name) { click(w, id, [1, 2, 3], name); slot(w, id, name); }
-function send(w, id, name) { source(w, id, name); click(w, id, [-1987, 1005, -1980], "Any Belt"); }
+function send(w, id, name) { source(w, id, name); click(w, id, [13, 4, 20], "Any Belt"); }
 function sendAll(w, id, recipe = RECIPE) { for (const name of recipe) send(w, id, name); }
 function waitReady(w) { w.advance(INPUT_MS + MACHINE + OUTPUT_MS); }
-function submit(w, id, name = "Green Present", pos = [-1965,1005,-1989]) { click(w, id, pos, name); }
+function submit(w, id, name = "Green Present", pos = [35,4,11]) { click(w, id, pos, name); }
 function score(w, id) { return w.playerDb(id, "cp.score") || 0; }
 function panel(w, id) { return visibleText(w.option(id, "RightInfoText")); }
 function meshes(w, name) { return [...w.state.meshes.values()].filter(x => x.type === "BloxdBlock" && (!name || x.opts.blockName === name)); }
@@ -44,32 +44,32 @@ test("the four specified spawns are used on arrival, round start and late specta
 
 test("materials have separate moving meshes along each segment, before the 4-second machine", () => {
   const w = setup(); start(w); send(w, "p1", RECIPE[0]);
-  let m = meshes(w, RECIPE[0])[0]; assert.deepEqual(m.pos, [-1986.5,1005.5,-1979.5]);
-  w.advance(500); assert.deepEqual(m.pos, [-1986.5,1005.5,-1977.5]);
-  w.advance(500); assert.deepEqual(m.pos, [-1986.5,1005.5,-1975.5]);
-  w.advance(2000); assert.deepEqual(m.pos, [-1978.5,1005.5,-1975.5]);
-  w.advance(2750); assert.deepEqual(m.pos, [-1978.5,1005.5,-1964.5]);
-  w.advance(2500); assert.deepEqual(m.pos, [-1988.5,1005.5,-1964.5]);
-  w.advance(1500); assert.deepEqual(m.pos, [-1988.5,1005.5,-1958.5]);
+  let m = meshes(w, RECIPE[0])[0]; assert.deepEqual(m.pos, [13.5,4.5,20.5]);
+  w.advance(500); assert.deepEqual(m.pos, [13.5,4.5,22.5]);
+  w.advance(500); assert.deepEqual(m.pos, [13.5,4.5,24.5]);
+  w.advance(2000); assert.deepEqual(m.pos, [21.5,4.5,24.5]);
+  w.advance(2750); assert.deepEqual(m.pos, [21.5,4.5,35.5]);
+  w.advance(2500); assert.deepEqual(m.pos, [11.5,4.5,35.5]);
+  w.advance(1500); assert.deepEqual(m.pos, [11.5,4.5,41.5]);
   w.advance(2499); assert.equal(meshes(w, RECIPE[0]).length, 1);
   w.advance(1); assert.equal(meshes(w, RECIPE[0]).length, 0);
   w.advance(5000); assert.equal(meshes(w, "Green Present").length, 0); // incomplete batch
   send(w, "p1", RECIPE[1]); send(w, "p1", RECIPE[2]);
   assert.equal(meshes(w, RECIPE[1]).length, 1); assert.equal(meshes(w, RECIPE[2]).length, 1);
   w.advance(INPUT_MS + MACHINE - 1); assert.equal(meshes(w, "Green Present").length, 0);
-  w.advance(1); m = meshes(w, "Green Present")[0]; assert.deepEqual(m.pos, [-1965.5,1005.225,-1958.5]);
+  w.advance(1); m = meshes(w, "Green Present")[0]; assert.deepEqual(m.pos, [34.5,4.225,41.5]);
 });
 
 test("gift mesh traverses the second conveyor and only then can be delivered", () => {
   const w = setup(); start(w); sendAll(w, "p1");
   w.advance(INPUT_MS + MACHINE); const m = meshes(w, "Green Present")[0];
-  submit(w, "p1", "Red Present", [-1954,1013,-1980]); assert.match(w.text("p1"), /No gift has reached/);
+  submit(w, "p1", "Red Present", [46,12,20]); assert.match(w.text("p1"), /No gift has reached/);
   // Recover elapsed click delay, then check every corner in order.
-  w.advance(1750 - 301); assert.deepEqual(m.pos, [-1958.5,1005.225,-1958.5]);
-  w.advance(2000); assert.deepEqual(m.pos, [-1958.5,1005.225,-1966.5]);
-  w.advance(2000); assert.deepEqual(m.pos, [-1966.5,1005.225,-1966.5]);
-  w.advance(1750); assert.deepEqual(m.pos, [-1966.5,1005.225,-1973.5]);
-  w.advance(2000); assert.deepEqual(m.pos, [-1958.5,1005.225,-1973.5]);
+  w.advance(1750 - 301); assert.deepEqual(m.pos, [41.5,4.225,41.5]);
+  w.advance(2000); assert.deepEqual(m.pos, [41.5,4.225,33.5]);
+  w.advance(2000); assert.deepEqual(m.pos, [33.5,4.225,33.5]);
+  w.advance(1750); assert.deepEqual(m.pos, [33.5,4.225,26.5]);
+  w.advance(2000); assert.deepEqual(m.pos, [41.5,4.225,26.5]);
   w.advance(1999); assert.equal(meshes(w, "Green Present").length, 1);
   w.advance(1); assert.equal(meshes(w, "Green Present").length, 0);
   assert.match(panel(w, "p1"), /Ready to deliver: 1/);
@@ -84,7 +84,7 @@ test("a delayed tick catches up both paths while no item can score at or past de
   assert.equal(meshes(w).length, 0); assert.match(panel(w, "p1"), /Ready to deliver: 1/);
   submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3/);
   sendAll(w, "p1"); w.state.now += 300_000;
-  submit(w, "p1", "Red Present", [-1965,1005,-1989], 0);
+  submit(w, "p1", "Red Present", [35,4,11], 0);
   assert.deepEqual([score(w, "p1"), score(w, "p2")], [20, 10]);
   assert.equal(meshes(w).length, 0);
 });
@@ -123,20 +123,20 @@ test("wrong recipes cost a point, clamp at zero, and consume only the player's r
 
 test("only the first belt coordinates accept deposits, including turns and metadata", () => {
   const w = setup(); start(w); source(w, "p1", "Green Planks");
-  click(w, "p1", [-1987,1004,-1980], "Any Belt"); assert.equal(meshes(w).length, 0);
-  click(w, "p1", [-1986,1005,-1979], "Any Belt"); assert.equal(meshes(w).length, 0);
-  click(w, "p1", [-1985,1005,-1976], "Green Planks|meta"); assert.equal(meshes(w, "Green Planks").length, 1);
+  click(w, "p1", [13,3,20], "Any Belt"); assert.equal(meshes(w).length, 0);
+  click(w, "p1", [14,4,21], "Any Belt"); assert.equal(meshes(w).length, 0);
+  click(w, "p1", [15,4,24], "Green Planks|meta"); assert.equal(meshes(w, "Green Planks").length, 1);
   assert.equal(inv(w, "p1").filter(Boolean).length, 0);
 });
 
 test("only the four Present block names inside the supplied inclusive zone validate", () => {
   const w = setup(); start(w); sendAll(w, "p1"); waitReady(w);
-  submit(w, "p1", "Green Present", [-1966,1005,-1989]);
-  submit(w, "p1", "Stone", [-1965,1005,-1989]);
-  submit(w, "p1", "Green Present", [-1965,1014,-1989]);
-  submit(w, "p1", "Green Present", [-1965,1005,-1979]);
+  submit(w, "p1", "Green Present", [34,4,11]);
+  submit(w, "p1", "Stone", [35,4,11]);
+  submit(w, "p1", "Green Present", [35,13,11]);
+  submit(w, "p1", "Green Present", [35,4,21]);
   assert.match(panel(w, "p1"), /Ready to deliver: 1/);
-  submit(w, "p1", "Yellow Present|meta", [-1954,1013,-1980]);
+  submit(w, "p1", "Yellow Present|meta", [46,12,20]);
   assert.match(panel(w, "p1"), /Factory points: 3/);
 });
 
@@ -150,22 +150,22 @@ test("sources provide the specified materials anywhere, with carry cap and no te
 
 test("each batch accepts only one of each category while allowing new work after machine output", () => {
   const w = setup(); start(w); send(w, "p1", "Green Planks"); source(w, "p1", "Red Planks");
-  click(w, "p1", [-1987,1005,-1979], "Belt"); assert.equal(slot(w, "p1", "Red Planks").amount, 1);
+  click(w, "p1", [13,4,21], "Belt"); assert.equal(slot(w, "p1", "Red Planks").amount, 1);
   send(w, "p1", "Green Carpet"); send(w, "p1", "Pink Ceramic");
   w.advance(INPUT_MS + MACHINE); slot(w, "p1", "Red Planks");
-  click(w, "p1", [-1987,1005,-1980], "Belt"); assert.equal(meshes(w, "Red Planks").length, 1);
+  click(w, "p1", [13,4,20], "Belt"); assert.equal(meshes(w, "Red Planks").length, 1);
   assert.equal(meshes(w, "Green Present").length, 1);
 });
 
 test("mesh and inventory failures never consume materials or create phantom batches", () => {
   const w = setup(); start(w); source(w, "p1", "Green Planks");
-  w.state.failMeshAt = w.state.meshCreateCount + 1; click(w, "p1", [-1987,1005,-1980], "Belt");
+  w.state.failMeshAt = w.state.meshCreateCount + 1; click(w, "p1", [13,4,20], "Belt");
   assert.equal(slot(w, "p1", "Green Planks").amount, 1); assert.equal(meshes(w).length, 0);
-  w.state.failMeshPosition = true; click(w, "p1", [-1987,1005,-1980], "Belt");
+  w.state.failMeshPosition = true; click(w, "p1", [13,4,20], "Belt");
   assert.equal(slot(w, "p1", "Green Planks").amount, 1); assert.equal(meshes(w).length, 0);
-  w.state.failMeshPosition = false; w.state.failSlotWritesFor.add("p1"); click(w, "p1", [-1987,1005,-1980], "Belt");
+  w.state.failMeshPosition = false; w.state.failSlotWritesFor.add("p1"); click(w, "p1", [13,4,20], "Belt");
   assert.equal(slot(w, "p1", "Green Planks").amount, 1); assert.equal(meshes(w).length, 0);
-  w.state.failSlotWritesFor.clear(); click(w, "p1", [-1987,1005,-1980], "Belt");
+  w.state.failSlotWritesFor.clear(); click(w, "p1", [13,4,20], "Belt");
   assert.equal(meshes(w, "Green Planks").length, 1);
 });
 
@@ -174,7 +174,7 @@ test("gift mesh creation failures retry without skipping its journey or losing r
   w.state.failMeshAt = w.state.meshCreateCount + 1; w.advance(INPUT_MS + MACHINE);
   assert.equal(meshes(w).length, 0); assert.match(panel(w, "p1"), /Ready to deliver: 0/);
   w.advance(999); assert.equal(meshes(w).length, 0);
-  w.advance(1); assert.deepEqual(meshes(w, "Green Present")[0].pos, [-1965.5,1005.225,-1958.5]);
+  w.advance(1); assert.deepEqual(meshes(w, "Green Present")[0].pos, [34.5,4.225,41.5]);
   w.advance(OUTPUT_MS); submit(w, "p1"); assert.match(panel(w, "p1"), /Factory points: 3/);
 });
 
@@ -198,11 +198,11 @@ test("source and alt callbacks are deduplicated; target fallback and entity clic
 
 test("native spectators, late players and failed mode reads cannot interact", () => {
   const w = setup(); start(w); join(w, "late"); source(w, "p1", "Green Planks");
-  w.state.gamemodes.set("p1", "spectator"); click(w, "p1", [-1987,1005,-1980], "Belt"); assert.equal(meshes(w).length, 0);
+  w.state.gamemodes.set("p1", "spectator"); click(w, "p1", [13,4,20], "Belt"); assert.equal(meshes(w).length, 0);
   click(w, "late", [1,2,3], "Green Planks"); assert.equal(inv(w, "late").filter(Boolean).length, 0);
   w.state.gamemodes.set("p1", "peacefuladventure"); w.state.failGamemodeReadsFor.add("p1");
-  click(w, "p1", [-1987,1005,-1980], "Belt"); assert.equal(meshes(w).length, 0);
-  w.state.failGamemodeReadsFor.clear(); click(w, "p1", [-1987,1005,-1980], "Belt"); assert.equal(meshes(w).length, 1);
+  click(w, "p1", [13,4,20], "Belt"); assert.equal(meshes(w).length, 0);
+  w.state.failGamemodeReadsFor.clear(); click(w, "p1", [13,4,20], "Belt"); assert.equal(meshes(w).length, 1);
 });
 
 test("score ranking, ties, departure and late joiners follow shared round rules", () => {
@@ -268,15 +268,15 @@ test("random recipes cover configured materials and always contain exactly one o
 test("clicking delivery after the scheduled arrival works even before the next tick", () => {
   const w = setup(); start(w); sendAll(w, "p1");
   w.state.now += INPUT_MS + MACHINE + OUTPUT_MS;
-  w.callbacks.onPlayerClick("p1", false, -1965,1005,-1989,"Green Present",null);
+  w.callbacks.onPlayerClick("p1", false, 35,4,11,"Green Present",null);
   assert.match(panel(w, "p1"), /Factory points: 3.*Packed: 1/);
   assert.equal(meshes(w).length, 0);
 });
 
 test("empty or unloaded coordinates cannot launch materials on the belt", () => {
   const w = setup(); start(w); source(w, "p1", "Green Planks");
-  click(w, "p1", [-1987,1005,-1980], "Air");
-  click(w, "p1", [-1987,1005,-1980], "Unloaded");
+  click(w, "p1", [13,4,20], "Air");
+  click(w, "p1", [13,4,20], "Unloaded");
   assert.equal(meshes(w).length, 0); assert.equal(slot(w, "p1", "Green Planks").amount, 1);
 });
 
@@ -306,7 +306,7 @@ test("inventory items have themed names while preserving every original material
   }
   // Stacked renamed materials still decrement correctly and retain their name.
   source(w, "p2", "Green Planks"); source(w, "p2", "Green Planks");
-  click(w, "p2", [-1987,1005,-1980], "Belt");
+  click(w, "p2", [13,4,20], "Belt");
   assert.equal(slot(w, "p2", "Green Planks").amount, 1);
   assert.equal(slot(w, "p2", "Green Planks").attrs.customDisplayName, "Green Gift Box");
   assert.equal(meshes(w, "Green Planks").length, 1);
@@ -350,12 +350,12 @@ const deliveryArrow = (w, id) => w.state.arrows.get(id + ":gift-factory-delivery
 
 test("each material starts where it was deposited and follows the remaining path at four blocks per second", () => {
   for (const [point, expected] of [
-    [[-1987,1005,-1978], [-1986.5,1005.5,-1975.5]], // first segment, turns after 0.5s
-    [[-1983,1005,-1976], [-1980.5,1005.5,-1975.5]],
-    [[-1979,1005,-1970], [-1978.5,1005.5,-1967.5]],
-    [[-1984,1005,-1965], [-1985.5,1005.5,-1964.5]],
-    [[-1989,1005,-1962], [-1988.5,1005.5,-1959.5]],
-    [[-1984,1005,-1959], [-1981.5,1005.5,-1958.5]],
+    [[13,4,22], [13.5,4.5,24.5]], // first segment, turns after 0.5s
+    [[17,4,24], [19.5,4.5,24.5]],
+    [[21,4,30], [21.5,4.5,32.5]],
+    [[16,4,35], [14.5,4.5,35.5]],
+    [[11,4,38], [11.5,4.5,40.5]],
+    [[16,4,41], [18.5,4.5,41.5]],
   ]) {
     const w = setup(); start(w); source(w, "p1", "Green Planks");
     click(w, "p1", point, "Belt");
@@ -366,9 +366,9 @@ test("each material starts where it was deposited and follows the remaining path
 
 test("the machine waits for the slowest material's actual arrival and then exactly four seconds", () => {
   const w = setup(); start(w); send(w, "p1", "Green Planks"); const slowStart = w.state.now;
-  source(w, "p1", "Green Carpet"); click(w, "p1", [-1984,1005,-1959], "Belt");
-  source(w, "p1", "Pink Ceramic"); click(w, "p1", [-1979,1005,-1959], "Belt");
-  assert.deepEqual(meshes(w, "Pink Ceramic")[0].pos, [-1978.5,1005.5,-1958.5]);
+  source(w, "p1", "Green Carpet"); click(w, "p1", [16,4,41], "Belt");
+  source(w, "p1", "Pink Ceramic"); click(w, "p1", [21,4,41], "Belt");
+  assert.deepEqual(meshes(w, "Pink Ceramic")[0].pos, [21.5,4.5,41.5]);
   w.advance(1); assert.equal(meshes(w, "Pink Ceramic").length, 0);
   w.advance(slowStart + INPUT_MS - w.state.now);
   assert.equal(meshes(w, "Green Planks").length, 0);
@@ -383,16 +383,16 @@ test("guidance arrows are player-specific, track materials and ready gifts, and 
   source(w, "p1", "Green Planks"); source(w, "p1", "Green Carpet");
   assert.equal(inputArrow(w, "p1"), undefined);
   source(w, "p1", "Pink Ceramic");
-  assert.deepEqual(inputArrow(w, "p1").pos, [-1986.5,1005.5,-1979.5]);
+  assert.deepEqual(inputArrow(w, "p1").pos, [13.5,4.5,20.5]);
   assert.equal(inputArrow(w, "p2"), undefined);
   for (const name of RECIPE) {
-    slot(w, "p1", name); click(w, "p1", [-1987,1005,-1980], "Belt");
+    slot(w, "p1", name); click(w, "p1", [13,4,20], "Belt");
     if (name !== "Pink Ceramic") assert.ok(inputArrow(w, "p1"));
   }
   assert.equal(inputArrow(w, "p1"), undefined);
   assert.equal(deliveryArrow(w, "p1"), undefined);
   waitReady(w);
-  assert.deepEqual(deliveryArrow(w, "p1").pos, [-1958.5,1005.5,-1983.5]);
+  assert.deepEqual(deliveryArrow(w, "p1").pos, [41.5,4.5,16.5]);
   assert.equal(deliveryArrow(w, "p2"), undefined);
   for (const name of RECIPE) source(w, "p1", name);
   assert.ok(inputArrow(w, "p1")); assert.ok(deliveryArrow(w, "p1"));
@@ -437,9 +437,9 @@ test("a ready-gift arrow remains until the last queued delivery and is removed o
 
 test("an arrival late in the conveyor reaches the machine sooner without moving earlier pieces", () => {
   const w = setup(); start(w);
-  source(w, "p1", "Green Planks"); click(w, "p1", [-1984,1005,-1959], "Belt"); const t = w.state.now;
+  source(w, "p1", "Green Planks"); click(w, "p1", [16,4,41], "Belt"); const t = w.state.now;
   const m = meshes(w, "Green Planks")[0]; w.advance(1249);
-  assert.ok(Math.abs(m.pos[0] - (-1978.504)) < 1e-7);
+  assert.ok(Math.abs(m.pos[0] - (21.496)) < 1e-7);
   w.advance(1); assert.equal(meshes(w, "Green Planks").length, 0);
   assert.equal(w.state.now - t, 1250);
 });
@@ -447,18 +447,18 @@ test("an arrival late in the conveyor reaches the machine sooner without moving 
 const sourceArrow = (w, id, kind) => w.state.arrows.get(id + ":gift-factory-source-" + kind);
 test("material source arrows point to each exact toy station from the map", () => {
   const toys = [
-    ["Pink Ceramic", [-1974,1006,-1995]], ["Red Ceramic", [-1970,1006,-1995]],
-    ["Yellow Ceramic", [-1983,1009,-1995]], ["Blue Ceramic", [-1984,1011,-1995]],
-    ["Block of Moonstone", [-1984,1005,-1995]], ["Block of Gold", [-1984,1007,-1995]],
-    ["Block of Diamond", [-1988,1008,-1971]], ["Ancient Maple Log", [-1958,1010,-1941]],
-    ["Bowling Alley Floor", [-1958,1008,-1941]], ["Crystal Block", [-1972,1008,-1975]],
-    ["Ice Bricks", [-1958,1006,-1941]], ["Green Ceramic", [-1978,1008,-1981]],
+    ["Pink Ceramic", [26,5,5]], ["Red Ceramic", [30,5,5]],
+    ["Yellow Ceramic", [17,8,5]], ["Blue Ceramic", [16,10,5]],
+    ["Block of Moonstone", [16,4,5]], ["Block of Gold", [16,6,5]],
+    ["Block of Diamond", [12,7,29]], ["Ancient Maple Log", [42,9,59]],
+    ["Bowling Alley Floor", [42,7,59]], ["Crystal Block", [28,7,25]],
+    ["Ice Bricks", [42,5,59]], ["Green Ceramic", [22,7,19]],
   ];
   for (let i = 0; i < toys.length; i++) {
     const w = setup(); w.state.randomSequence = [0, 0, (i + 0.1) / toys.length]; start(w);
     assert.ok(w.option("p1", "RightInfoText").some(entry => entry.icon === toys[i][0]), toys[i][0]);
-    assert.deepEqual(sourceArrow(w, "p1", "box").pos, [-1985,1006,-1945]);
-    assert.deepEqual(sourceArrow(w, "p1", "ribbon").pos, [-1963,1006,-1954]);
+    assert.deepEqual(sourceArrow(w, "p1", "box").pos, [15,5,55]);
+    assert.deepEqual(sourceArrow(w, "p1", "ribbon").pos, [37,5,46]);
     assert.deepEqual(sourceArrow(w, "p1", "toy").pos, toys[i][1], toys[i][0]);
     assert.match(sourceArrow(w, "p1", "toy").text, /^Collect /);
     assert.equal(sourceArrow(w, "late", "toy"), undefined);
@@ -467,8 +467,8 @@ test("material source arrows point to each exact toy station from the map", () =
 
 test("box arrows point to the correctly coloured Planks for every order", () => {
   const boxes = [
-    ["Green Planks", [-1985,1006,-1945]], ["Red Planks", [-1982,1006,-1945]],
-    ["Yellow Planks", [-1979,1006,-1945]], ["Blue Planks", [-1977,1006,-1945]],
+    ["Green Planks", [15,5,55]], ["Red Planks", [18,5,55]],
+    ["Yellow Planks", [21,5,55]], ["Blue Planks", [23,5,55]],
   ];
   for (let i = 0; i < boxes.length; i++) {
     const w = setup(); w.state.randomSequence = [(i + 0.1) / boxes.length, 0, 0]; start(w);
@@ -487,7 +487,7 @@ test("source arrows guide only missing order items, are private, and coexist wit
   source(w, "p1", "Green Carpet"); assert.equal(sourceArrow(w, "p1", "ribbon"), undefined);
   source(w, "p1", "Pink Ceramic"); assert.equal(sourceArrow(w, "p1", "toy"), undefined);
   assert.ok(inputArrow(w, "p1"));
-  for (const name of RECIPE) { slot(w, "p1", name); click(w, "p1", [-1987,1005,-1980], "Belt"); }
+  for (const name of RECIPE) { slot(w, "p1", name); click(w, "p1", [13,4,20], "Belt"); }
   assert.equal(sourceArrow(w, "p1", "box"), undefined);
   w.advance(INPUT_MS + MACHINE);
   assert.equal(sourceArrow(w, "p1", "box"), undefined); // matching gift is in transit
@@ -495,9 +495,9 @@ test("source arrows guide only missing order items, are private, and coexist wit
   assert.equal(sourceArrow(w, "p1", "toy"), undefined); // ready, not collected twice
   w.state.randomSequence = [0.5, 0.75, 0.99]; submit(w, "p1");
   assert.equal(sourceArrow(w, "p1", "box").text, "Collect Yellow Gift Box");
-  assert.deepEqual(sourceArrow(w, "p1", "box").pos, [-1979,1006,-1945]);
+  assert.deepEqual(sourceArrow(w, "p1", "box").pos, [21,5,55]);
   assert.equal(sourceArrow(w, "p1", "ribbon").text, "Collect Blue Ribbon");
-  assert.deepEqual(sourceArrow(w, "p1", "toy").pos, [-1978,1008,-1981]);
+  assert.deepEqual(sourceArrow(w, "p1", "toy").pos, [22,7,19]);
   assert.equal(sourceArrow(w, "p1", "toy").text, "Collect Green Toy");
   assert.match(panel(w, "p2"), /ORDER #1.*Green Gift Box.*Pink Toy/s);
 });
@@ -549,5 +549,5 @@ test("source arrows retry API failures and track discarded or externally changed
   source(w, "p1", "Pink Ceramic"); w.state.inventories.set("p1", []); w.advance(1000);
   assert.ok(sourceArrow(w, "p1", "toy"));
   w.state.randomSequence = [0, 0, 0.99]; w.callbacks.onPlayerChat("p1", "!reset");
-  assert.deepEqual(sourceArrow(w, "p1", "toy").pos, [-1978,1008,-1981]);
+  assert.deepEqual(sourceArrow(w, "p1", "toy").pos, [22,7,19]);
 });

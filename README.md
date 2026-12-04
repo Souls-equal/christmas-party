@@ -127,7 +127,7 @@ directly to the spawn point. The item must be configured in the shop separately.
 
 ### Christmas Parkour
 
-Players arrive at `[2075.5, 1002, 2072.5]`. With two players a 30-second
+Players arrive at `[-972, 1010, 1042]`. With two players a 30-second
 countdown begins; everyone is returned to spawn with an empty inventory when
 the round starts. Late arrivals spectate until the next round. A player falling
 five blocks below the last platform they stood on (or the starting level) is
@@ -136,7 +136,7 @@ leaving counts as elimination. The round ends when at most one player remains,
 with the standard placement points awarded to the last survivor. A fall during
 waiting only returns the player to spawn. There is no finish line or time limit.
 
-The shared path begins at `[2095, 1001, 2076]` and proceeds toward X+, with
+The shared path begins at `[-947, 1009, 1040]` and proceeds toward X+, with
 platforms from 1×1×2 to 3×1×3, varying in Z and by up to one Y level between
 successive platforms. The first stays for 15 seconds after creation, with each
 successive platform lasting 0.5 seconds less, down to a minimum of 3.5 seconds.
@@ -160,14 +160,14 @@ Bloxd.
 At the start of each round, players are scattered on random distinct tiles,
 away from the edge and preferably at least three blocks apart.
 
-The arena is centred at `[1088, 1218, -920]`, with four horizontal Ice disks
-of radius 25.5 at Y 1218, 1198, 1178 and 1158. Each disk uses block-centre
+The arena is centred at `[192, 67, 72]`, with four horizontal Ice disks
+of radius 25.5 at Y 67, 47, 27 and 7. Each disk uses block-centre
 distance and overwrites existing blocks within it. The disks are rebuilt in
 bounded tick batches before each round; all arena chunks must load first.
 Two players start a 30-second countdown, and play starts when rebuilding is
-complete. Waiting players start on the existing invisible block at Y 1223
+complete. Waiting players start on the existing invisible block at `[192, 73, 72]`
 and can drop onto the main ice floor; they return to the waiting point only
-when falling more than 10 blocks below it (below Y 1213). Spectators can fly. Active players start at Y 1219, above the top ice layer (Y 1218). When an active player
+when falling more than 10 blocks below it (below Y 63). Spectators can fly. Active players start at Y 68, above the top ice layer (Y 67). When an active player
 stands on Ice, it turns into Ice Bricks, then Ice Bricks Slab and finally Air.
 Each transition starts at 0.75 seconds and accelerates linearly over the first
 120 seconds of the round, down to a minimum of 0.25 seconds per transition.
@@ -177,14 +177,19 @@ use `survivaladventure` and receive a Frosty Push Stick: click a nearby active
 player to push them without damage. Spectators return to `survivaladventure`
 when the round ends. The stick has a 0.6-second cooldown and works only during a round;
 spectators and waiting players cannot push or be pushed. All PvP damage in this
-variation returns zero. Falling below Y 1153 eliminates a player;
+variation returns zero. Falling below Y 2 eliminates a player;
 the last survivor wins. Late joiners spectate until the next round.
 The platform, chunk loading, teleport collision, stick targeting and push strength,
 zero-damage PvP behaviour and ice timing must be checked in Bloxd.
 
 ### Snowball Fight
 
-Spawn: `[-878, 1052, 1057]`. Players use `survivaladventure` and receive one
+Spawn centre: `[340, 27, 98]`. On arrival, round start and respawn,
+a random horizontal position within 50 blocks is chosen. The search starts at
+Y 27 and rises one block at a time until both feet and head are in loaded Air.
+If no safe position is found within the bounded search, spawning is retried;
+a round cannot start until all players have been placed. Terrain and chunk
+loading must be verified in Bloxd. Players use `survivaladventure` and receive one
 Snowball Launcher. Snowball projectile damage is multiplied by 15 (five times
 its previous value), and natural health regeneration is disabled while in this
 variation. Health is restored at the start of each round and on respawn; the
@@ -197,7 +202,7 @@ lives and equipment reset when the next round starts.
 
 ### Gift Rain
 
-The existing circular arena is centred at `[1043.5, 1037, 2037.5]`, radius 18;
+The existing circular arena is centred at `[544, 2, 36]`, radius 18;
 no terrain is built or destroyed. Two players start a 30-second countdown and
 a round lasts three minutes, or ends early if at most one active player remains
 after a departure. Late arrivals spectate until the next round.
@@ -226,13 +231,13 @@ The largest gifts are scaled down without changing their point values. No gifts 
 ### Present Panic
 
 With at least two players, a 30-second countdown starts the round; players
-spawn at `[2026.5,1001,-1978.5]` and have 10 seconds to move before the first
+spawn at `[474.5,1,21.5]` and have 10 seconds to move before the first
 explosive present is assigned randomly. The holder passes it by striking another active
 player in melee; all player hits deal zero damage. The 20-second fuse does not
 reset on a pass, and a short 0.75-second cooldown prevents immediate tag-back.
 At the deadline the holder is eliminated, becomes a spectator, and a new gift
 with a fresh fuse is assigned among survivors; the last player wins. Late arrivals
-spectate. During the pre-round wait, falling to Y 996 or lower (five blocks
+spectate. During the pre-round wait, falling to Y -4 or lower (five blocks
 below spawn) returns the player to spawn without elimination or points. During
 an active round, including the opening movement period, the same fall threshold
 immediately eliminates the player; they
@@ -260,8 +265,8 @@ other games' native gift meshes but is not listed in the official item list.
 
 Two players start a 30-second countdown, followed by a five-minute round.
 Players are assigned in turn to the four supplied arrival, start and spectator
-positions: `[-1967,1005,-1981]`, `[-1989,1005,-1977]`,
-`[-1955,1005,-1959]`, `[-1967,1005,-1948]`. With more than four players the
+positions: `[33,4,19]`, `[11,4,23]`,
+`[45,4,41]`, `[33,4,52]`. With more than four players the
 positions repeat. Late arrivals spectate; there is no factory boundary.
 
 Each player has one independent random order at a time, requiring exactly one
@@ -277,7 +282,7 @@ of each in inventory); the names are:
   Block of Diamond, Ancient Maple Log, Bowling Alley Floor, Crystal Block, or Ice Bricks. The supplied
   “Cristal Block” is named `Crystal Block` in the official block list.
 
-Holding a material, click any block on the first conveyor's path at Y 1005.
+The first conveyor ends at `[21,4,41]`. Holding a material, click any block on the first conveyor's path at Y 4.
 It is removed from the hand and appears as its own moving mesh at the clicked
 block, following the rest of the path toward the machine. One material from
 each category is accepted per batch. After the last material reaches the
@@ -297,12 +302,12 @@ share the visible paths, so meshes may overlap; batches and delivery queues
 remain independent.
 When a gift reaches the end, its mesh disappears and it enters its owner's
 queue. Click any Green, Red, Yellow or Blue Present block in the inclusive area
-`[-1965,1005,-1989]`–`[-1954,1013,-1980]` to submit the owner's oldest ready
+`[35,4,11]`–`[46,12,20]` to submit the owner's oldest ready
 gift, regardless of the clicked Present's color. Private source arrows point to
 the exact missing materials of the current order: Blue Planks at
-`[-1977,1006,-1945]`, Yellow at `[-1979,1006,-1945]`, Red at
-`[-1982,1006,-1945]`, Green at `[-1985,1006,-1945]`, all Carpets at
-`[-1963,1006,-1954]`, and each toy at
+`[23,5,55]`, Yellow at `[21,5,55]`, Red at
+`[18,5,55]`, Green at `[15,5,55]`, all Carpets at
+`[37,5,46]`, and each toy at
 its own configured station in `src/game/giftFactory.js`. They disappear when
 the matching material is held or deposited, or when a matching gift is already
 in transit or ready; they update as inventory and orders change. A direction arrow points to

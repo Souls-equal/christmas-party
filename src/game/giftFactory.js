@@ -6,10 +6,10 @@ import * as spectators from "./spectator.js";
 import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("gift_factory");
-const SPAWNS = [[-1967,1005,-1981], [-1989,1005,-1977], [-1955,1005,-1959], [-1967,1005,-1948]];
-const INPUT = [[-1987,1005,-1980], [-1987,1005,-1976], [-1979,1005,-1976], [-1979,1005,-1965], [-1989,1005,-1965], [-1989,1005,-1959], [-1979,1005,-1959]];
-const OUTPUT = [[-1966,1005,-1959], [-1959,1005,-1959], [-1959,1005,-1967], [-1967,1005,-1967], [-1967,1005,-1974], [-1959,1005,-1974], [-1959,1005,-1982]];
-const DELIVERY_MIN = [-1965,1005,-1989], DELIVERY_MAX = [-1954,1013,-1980];
+const SPAWNS = [[33,4,19], [11,4,23], [45,4,41], [33,4,52]];
+const INPUT = [[13,4,20], [13,4,24], [21,4,24], [21,4,35], [11,4,35], [11,4,41], [21,4,41]];
+const OUTPUT = [[34,4,41], [41,4,41], [41,4,33], [33,4,33], [33,4,26], [41,4,26], [41,4,18]];
+const DELIVERY_MIN = [35,4,11], DELIVERY_MAX = [46,12,20];
 const CATEGORIES = {
   box: ["Green Planks", "Red Planks", "Yellow Planks", "Blue Planks"],
   ribbon: ["Green Carpet", "Red Carpet", "Yellow Carpet", "Blue Carpet"],
@@ -35,20 +35,20 @@ const PRESENTS = ["Green Present", "Red Present", "Yellow Present", "Blue Presen
 const SPEED = 4, WAIT = 30_000, MACHINE = 4000, RETRY = 1000, ROUND_MS = 300_000, DEBOUNCE = 300, ALT_GAP = 1500;
 // Box colours and toys have individual stations; ribbons share one station.
 const SOURCE_POSITIONS = {
-  "Blue Planks": [-1977,1006,-1945], "Yellow Planks": [-1979,1006,-1945],
-  "Red Planks": [-1982,1006,-1945], "Green Planks": [-1985,1006,-1945],
-  "Pink Ceramic": [-1974,1006,-1995], "Red Ceramic": [-1970,1006,-1995],
-  "Yellow Ceramic": [-1983,1009,-1995], "Blue Ceramic": [-1984,1011,-1995],
-  "Green Ceramic": [-1978,1008,-1981], "Block of Moonstone": [-1984,1005,-1995],
-  "Block of Gold": [-1984,1007,-1995], "Block of Diamond": [-1988,1008,-1971],
-  "Ancient Maple Log": [-1958,1010,-1941], "Bowling Alley Floor": [-1958,1008,-1941],
-  "Ice Bricks": [-1958,1006,-1941], "Crystal Block": [-1972,1008,-1975],
+  "Blue Planks": [23,5,55], "Yellow Planks": [21,5,55],
+  "Red Planks": [18,5,55], "Green Planks": [15,5,55],
+  "Pink Ceramic": [26,5,5], "Red Ceramic": [30,5,5],
+  "Yellow Ceramic": [17,8,5], "Blue Ceramic": [16,10,5],
+  "Green Ceramic": [22,7,19], "Block of Moonstone": [16,4,5],
+  "Block of Gold": [16,6,5], "Block of Diamond": [12,7,29],
+  "Ancient Maple Log": [42,9,59], "Bowling Alley Floor": [42,7,59],
+  "Ice Bricks": [42,5,59], "Crystal Block": [28,7,25],
 };
-const RIBBON_SOURCE = [-1963,1006,-1954];
+const RIBBON_SOURCE = [37,5,46];
 const INPUT_ARROW = "gift-factory-input", DELIVERY_ARROW = "gift-factory-delivery";
 const SOURCE_ARROWS = Object.fromEntries(KINDS.map(kind => [kind, "gift-factory-source-" + kind]));
 // Two blocks beyond the end of the output conveyor, inside the delivery area.
-const DELIVERY_TARGET = [-1958.5, 1005.5, -1983.5];
+const DELIVERY_TARGET = [41.5, 4.5, 16.5];
 const MAX_CARRY = 3, MAX_ORDERS = 1, MAX_PENDING = 12, EFFECT = "Factory Order";
 const players = new Map(), reported = new Set(), trash = new Set();
 let phase = "waiting", countdown = null, deadline = null, round = null, nextHud = 0, nextStart = 0, spawnSerial = 0;

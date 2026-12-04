@@ -11,7 +11,7 @@ function setup(game, count = 3) {
   return w;
 }
 const score = (w, id) => w.playerDb(id, "cp.score") || 0;
-function fall(w, ...ids) { for (const id of ids) w.setPosition(id, [1088, 1152, -920]); w.advance(50); }
+function fall(w, ...ids) { for (const id of ids) w.setPosition(id, [192, 1, 72]); w.advance(50); }
 function eliminateSnowball(w, id) {
   for (let i = 0; i < 3; i++) {
     w.callbacks.onAttemptKillPlayer(id, "p1");
@@ -25,9 +25,9 @@ test("Ice Floor starts at random distinct safe tiles and changes with the random
   const positions = [...a.state.players.values()].map((p) => p.pos);
   assert.equal(new Set(positions.map(String)).size, 8);
   for (const [x, y, z] of positions) {
-    assert.equal(y, 1219);
-    assert.ok((x - 1088) ** 2 + (z + 920) ** 2 <= 24 ** 2);
-    assert.equal(a.callbacks.api.getBlock(Math.floor(x), 1218, Math.floor(z)), "Ice");
+    assert.equal(y, 68);
+    assert.ok((x - 192) ** 2 + (z - 72) ** 2 <= 24 ** 2);
+    assert.equal(a.callbacks.api.getBlock(Math.floor(x), 67, Math.floor(z)), "Ice");
   }
   for (let i = 0; i < positions.length; i++) for (let j = 0; j < i; j++) {
     assert.ok((positions[i][0] - positions[j][0]) ** 2 + (positions[i][2] - positions[j][2]) ** 2 >= 9);
