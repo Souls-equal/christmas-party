@@ -7,7 +7,7 @@ const games = ["snowball_fight", "christmas_parkour", "ice_floor", "gift_rain", 
 function join(w,id) { w.addPlayer(id,id); w.callbacks.onPlayerJoin(id); }
 function prepare(w, game) {
   if (game === "ice_floor") for (let i=0; i<80; i++) w.advance(50);
-  if (game === "snow_race") for (let i=0; i<12; i++) w.advance(0);
+  if (game === "snow_race") for (let i=0; i<60; i++) w.advance(0);
   if (game === "snowball_fight") w.advance(0);
   w.advance(30_000);
 }

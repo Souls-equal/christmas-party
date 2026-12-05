@@ -2,10 +2,11 @@
  * route materials are erased; unloaded chunks are retried when loaded. */
 import { raceTrack, waitingFloor, RACE_START, RACE_SPAWN, ROAD_Y } from "../core/snowRaceTrack.js";
 
-const KEY = "cp.snowRaceTracks", BUDGET = 500;
+const KEY = "cp.snowRaceTracks", BUDGET = 500, LOAD_BUDGET = 8, LOAD_RETRY_MS = 1000;
 const reported = new Set(), known = new Map(); // coordinate -> possible owned materials
 const jobs = new Map(); // chunk -> Map coordinate -> desired material (or Air)
-const critical = new Set(), waitingCritical = new Set();
+const critical = new Set(), waitingCritical = new Set(), planPending = new Set();
+const nextLoadRequest = new Map();
 const floor = waitingFloor();
 let manifest = null, current = null, lastSeed = null, serial = 0, plan = floor;
 function report(label, error) {
@@ -19,12 +20,13 @@ function remember(k, block) {
 function chunk(x,z) { return Math.floor(x/32) + "," + Math.floor(z/32); }
 function mergeKnown(tiles) { for (const [k, block] of tiles) remember(k, block); }
 function rebuildJobs() {
-  jobs.clear(); critical.clear(); waitingCritical.clear();
+  jobs.clear(); critical.clear(); waitingCritical.clear(); planPending.clear(); nextLoadRequest.clear();
   const keys = new Set([...known.keys(), ...plan.keys()]);
   for (const k of keys) {
     const [x,z] = coords(k), c = chunk(x,z);
     if (!jobs.has(c)) jobs.set(c,new Map());
     jobs.get(c).set(k, plan.get(k) || "Air");
+    if (plan.has(k)) planPending.add(k);
     if (floor.has(k)) waitingCritical.add(k);
     if ((Math.abs(x - RACE_START[0]) <= 12 && Math.abs(z - RACE_START[2]) <= 12) || floor.has(k)) critical.add(k);
   }
@@ -82,13 +84,25 @@ export function tick(positions = []) {
     const [cx,cz] = coords(c), x = cx*32+16, z = cz*32+16;
     return { c, x, z, dist: Math.min(...focus.map(p => (p[0]-x)**2+(p[2]-z)**2)) };
   }).sort((a,b) => a.dist-b.dist);
-  let budget = BUDGET;
+  let budget = BUDGET, loadBudget = LOAD_BUDGET;
   for (const {c,x,z} of chunks) {
     if (budget <= 0) break;
     let loaded;
     try { loaded = api.isBlockInLoadedChunk(x,ROAD_Y,z); }
     catch (error) { report("chunk", error); continue; }
-    if (!loaded) continue;
+    if (!loaded) {
+      // Ask the engine to load this chunk and never modify it until a later
+      // tick. Limit and stagger requests so one unavailable area cannot starve
+      // the other chunks or flood the engine.
+      const now = Date.now();
+      if (loadBudget > 0 && now >= (nextLoadRequest.get(c) || 0)) {
+        loadBudget--; nextLoadRequest.set(c, now + LOAD_RETRY_MS);
+        try { api.getBlock(x, ROAD_Y, z); }
+        catch (error) { report("chunk load request", error); }
+      }
+      continue;
+    }
+    nextLoadRequest.delete(c);
     const bucket = jobs.get(c);
     for (const [k, target] of bucket) {
       if (budget-- <= 0) break;
@@ -105,7 +119,7 @@ export function tick(positions = []) {
           remember(k,target);
           if (block !== target) api.setBlock(bx,ROAD_Y,bz,target);
         }
-        bucket.delete(k); critical.delete(k); waitingCritical.delete(k);
+        bucket.delete(k); critical.delete(k); waitingCritical.delete(k); planPending.delete(k);
       } catch (error) { report("block write", error); }
     }
     if (!bucket.size) jobs.delete(c);
@@ -114,7 +128,8 @@ export function tick(positions = []) {
 }
 export function waitingReady() { return manifest !== null && waitingCritical.size === 0; }
 export function startReady() {
-  // The rest of the circuit is built as its chunks become available.
-  return current !== null && critical.size === 0;
+  // A missing remote section can drop racers into the void. The whole new
+  // circuit must be written before the countdown may actually launch karts.
+  return current !== null && critical.size === 0 && planPending.size === 0;
 }
 export function close() { end(); tick(); }

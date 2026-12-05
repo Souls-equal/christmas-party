@@ -10,7 +10,7 @@ function setup(count = 2) {
   for (let i = 1; i <= count; i++) join(w, "p" + i);
   return w;
 }
-function start(w) { for (let i = 0; i < 12; i++) w.advance(0); w.advance(30_000); }
+function start(w) { for (let i = 0; i < 60; i++) w.advance(0); w.advance(30_000); }
 function kart(w, id) { return w.state.mounted.get(id); }
 function drive(w, id, pos) { const vehicle = kart(w, id); assert.ok(vehicle); w.callbacks.api.setPosition(vehicle, ...pos); }
 function score(w, id) { return w.playerDb(id, "cp.score") || 0; }
@@ -21,7 +21,8 @@ test("NPC configuration, waiting spawn, countdown, exact kart spawns and camera 
   const w = setup(1);
   assert.deepEqual(w.state.players.get("p1").pos, WAITING);
   w.advance(60_000); assert.equal(w.state.vehicles.size, 0);
-  join(w, "p2"); w.advance(29_999); assert.equal(w.state.vehicles.size, 0);
+  join(w, "p2"); for (let i = 0; i < 60; i++) w.advance(0);
+  w.advance(29_999); assert.equal(w.state.vehicles.size, 0);
   w.advance(1); assert.equal(w.state.vehicles.size, 2);
   for (const id of ["p1", "p2"]) {
     const v = w.state.vehicles.get(kart(w, id));
