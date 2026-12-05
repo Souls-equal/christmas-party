@@ -17,6 +17,7 @@ const XOFF = [0, 4, 9, 12, 16, 21], YOFF = [0, 1, 0, -1, 0, 1], ZOFF = [0, 1, 0,
 const players = new Map(), platforms = new Map(), cooldowns = new Map(), reported = new Set();
 const arrowViewers = new Set(), arrowTargets = new Map();
 let phase = "waiting", countdown = null, round = null, nextScan = 0, nextHud = 0, nextPrepare = 0;
+let firstDisappeared = false;
 export function quickPlayState() { return { playing: phase === "playing", count: players.size }; }
 function inGame() { return currentVariation() === GAME.variation; }
 function report(label, error) {
@@ -62,7 +63,13 @@ function cleanup(now, all = false) {
       } catch (error) { remaining.push(pos); report("cleanup", error); }
     }
     platform.positions = remaining;
-    if (!remaining.length) { platforms.delete(index); if (!all) cooldowns.set(index, now + REAPPEAR_DELAY); }
+    if (!remaining.length) {
+      platforms.delete(index);
+      if (!all) {
+        if (index === 0 && platform.complete) firstDisappeared = true;
+        cooldowns.set(index, now + REAPPEAR_DELAY);
+      }
+    }
   }
   for (const [index, until] of cooldowns) if (now >= until) cooldowns.delete(index);
 }
@@ -132,7 +139,7 @@ function begin(now) {
   for (const [id, p] of players) if (p.rescue || p.unpaid || !safe("alive", () => api.isAlive(id)) || !spectators.leave(id)) return;
   try { for (const id of players.keys()) { api.clearInventory(id); api.setPosition(id, ...GAME.spawn); api.setVelocity(id, 0, 0, 0); } }
   catch (error) { report("prepare", error); return; }
-  round = createRound([...players.keys()], "parkour bonus"); phase = "playing"; countdown = null;
+  round = createRound([...players.keys()], "parkour bonus"); phase = "playing"; countdown = null; firstDisappeared = false;
   for (const p of players.values()) { p.role = "active"; p.visited = new Set(); p.floorY = START[1]; }
   for (const id of players.keys()) safe("message", () => api.sendMessage(id, notice("fa-solid fa-gift", "PARKOUR", "Reach new platforms for points. Last player standing wins!", C.mint)));
   sidebar(now);
@@ -209,7 +216,10 @@ export function tick() {
     for (const [id,p] of players) {
       if (p.role === "spectator") { spectator(id); spectators.confine(id); continue; }
       const pos = position(id);
-      if (pos && pos[1] <= p.floorY + 1 - FALL_DISTANCE) fallen.push(id);
+      // Once the first complete platform has disappeared, the starting side
+      // remains out of bounds even if the platform is regenerated later.
+      const beforeFirst = pos && (GAME.spawn[0] < START[0] ? pos[0] < START[0] : pos[0] > START[0]);
+      if (pos && (pos[1] <= p.floorY + 1 - FALL_DISTANCE || (firstDisappeared && beforeFirst))) fallen.push(id);
     }
     if (fallen.length) {
       round?.eliminate(fallen);

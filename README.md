@@ -229,7 +229,12 @@ Players arrive at `[-972, 1010, 1042]`. With two players a 30-second
 countdown begins; everyone is returned to spawn with an empty inventory when
 the round starts. Late arrivals spectate until the next round. A player falling
 five blocks below the last platform they stood on (or the starting level) is
-eliminated and returned to spawn as a spectator. Simultaneous falls tie;
+eliminated and returned to spawn as a spectator. Once the first generated
+platform has disappeared for the first time, players still on the spawn side
+of its X coordinate are also eliminated; that side stays out of bounds for the
+rest of the round, even if the platform reappears. The first platform is only
+generated when an active player approaches, and failed cleanup is retried before
+the restriction takes effect. Simultaneous eliminations tie;
 leaving counts as elimination. The round ends when at most one player remains,
 with the standard placement points awarded to the last survivor. A fall during
 waiting only returns the player to spawn. There is no finish line or time limit.

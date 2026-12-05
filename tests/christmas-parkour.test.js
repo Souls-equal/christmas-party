@@ -26,6 +26,7 @@ test("spawn and 30-second multiplayer countdown; waiting falls reset without poi
 
 test("lifetimes decline by half a second per platform and regenerated platforms keep their indexed lifetime", () => {
   const w = setup(); start(w); approach(w);
+  for (const id of ["p1", "p2", "p3"]) w.setPosition(id, [first[0], first[1]+1, first[2]]);
   assert.equal(b(w,first),"Red Wool"); assert.equal(b(w,second),"Green Wool"); assert.equal(b(w,third),"Red Wool"); assert.equal(b(w,fourth),"Green Wool");
   w.advance(13_499); assert.equal(b(w,fourth),"Green Wool");
   w.advance(1); assert.equal(b(w,fourth),"Air"); assert.equal(b(w,third),"Red Wool");
@@ -224,4 +225,43 @@ test("the fifth platform stays for 13 seconds from its own creation", () => {
   const w = setup(); start(w); approach(w); stand(w,"p1",...fourth); w.advance(250);
   assert.equal(b(w,fifth),"Red Wool"); w.advance(12_999); assert.equal(b(w,fifth),"Red Wool");
   w.advance(1); assert.equal(b(w,fifth),"Air");
+});
+
+
+test("first platform disappearance eliminates starting-side players together with falls", () => {
+  const w = setup(4); start(w); approach(w);
+  w.setPosition("p1", [first[0], first[1]+1, first[2]]); // the boundary is safe
+  w.setPosition("p2", [first[0]-0.01, first[1]+1, first[2]]);
+  w.setPosition("p3", [first[0]+4, first[1]+1, first[2]]);
+  w.addPlayer("late","Late"); w.callbacks.onPlayerJoin("late");
+  w.advance(14_999); assert.equal(score(w,"p2"),0); assert.equal(score(w,"p4"),0);
+  w.setPosition("p3", [first[0]+4, first[1]-5, first[2]]);
+  w.advance(1);
+  assert.deepEqual([score(w,"p1"), score(w,"p2"), score(w,"p3"), score(w,"p4"), score(w,"late")], [40,20,20,20,0]);
+  assert.match(w.text("p1"), /#2 Player2/); assert.match(w.text("p1"), /#2 Player3/); assert.match(w.text("p1"), /#2 Player4/);
+  assert.match(panel(w,"p1"), /Starts in/);
+  // The restriction resets for the next round and does not affect waiting.
+  start(w); assert.match(panel(w,"p1"), /Players left/); assert.equal(score(w,"p1"),40);
+  w.advance(1000); assert.match(panel(w,"p1"), /Players left/);
+});
+
+test("first platform cleanup retries before the starting side closes, then remains closed", () => {
+  const w = setup(4); start(w); approach(w);
+  w.setPosition("p1", [first[0], first[1]+1, first[2]]);
+  w.setPosition("p2", [first[0]+4, first[1]+1, first[2]]);
+  w.setPosition("p3", [first[0]+4, first[1]+1, first[2]]);
+  w.state.failedBlockWrites.add(first.join(","));
+  w.advance(15_000); assert.equal(score(w,"p4"),0); assert.equal(b(w,first),"Red Wool");
+  w.state.failPositionReadsFor.add("p4"); w.state.failedBlockWrites.clear(); w.advance(1);
+  assert.equal(b(w,first),"Air"); assert.equal(score(w,"p4"),0);
+  w.state.failPositionReadsFor.clear(); w.advance(1);
+  assert.equal(score(w,"p4"),10); assert.equal(w.state.gamemodes.get("p4"),"spectator");
+  w.setPosition("p3", [first[0]-1, first[1]+1, first[2]]); w.advance(1);
+  assert.equal(score(w,"p3"),20); assert.equal(w.state.gamemodes.get("p4"),"spectator");
+});
+
+test("without a generated first platform no starting-side deadline is triggered", () => {
+  const w = setup(2); start(w); w.advance(60_000);
+  assert.match(panel(w,"p1"), /Players left: 2/); assert.equal(score(w,"p1"),0);
+  assert.equal(w.state.blockWrites.length,0);
 });
