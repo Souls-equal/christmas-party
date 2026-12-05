@@ -188,12 +188,19 @@ onPlayerChat = (playerId, message) => {
     const result = giftFactory.chat(playerId, message);
     if (result !== undefined) return result;
   } catch (error) { reportError("Gift Factory chat", error); }
-  // Return a native chat prefix rather than rebroadcasting the message, so
-  // Bloxd still handles channels, ignores, and reporting normally.
+  // As in Dungeon Break, broadcast the composed chat and suppress the native
+  // copy. broadcastMessage reaches everyone, regardless of the chat channel.
   try {
     const name = api.getEntityName(playerId);
-    if (name === "K4miNoK4mi") return [text("[OWNER] ", C.gold, true)];
-    if (name === "EPICOO00000") return [text("[DEV] ", C.ice, true)];
+    const rank = name === "K4miNoK4mi" ? ["[OWNER]", C.gold]
+      : name === "EPICOO00000" ? ["[DEV]", C.ice] : null;
+    if (!rank) return;
+    api.broadcastMessage([
+      text(rank[0] + " ", rank[1], true),
+      text(name + ": ", "white"),
+      text(String(message), "white"),
+    ]);
+    return false;
   } catch (error) { reportError("chat prefix", error); }
 };
 onPlayerAltAction = (playerId, x, y, z, block, targetEId) => {
