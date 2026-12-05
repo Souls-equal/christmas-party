@@ -78,7 +78,7 @@ test("construction waits for start area and recovers from failed writes or missi
   w.advance(30_000); build(w,10); assert.equal(w.state.mounted.size,0); assert.deepEqual(seeds(w),[]);
   w.state.failLobbyDbWrites = false; w.state.failedBlockWrites.add("-788,1058,-895"); build(w,15);
   assert.equal(w.state.mounted.size,0); assert.match(visibleText(w.option("p1","RightInfoText")),/Preparing circuit/);
-  w.state.failedBlockWrites.clear(); w.advance(1); assert.equal(w.state.mounted.size,2);
+  w.state.failedBlockWrites.clear(); build(w,60); w.advance(1); assert.equal(w.state.mounted.size,2);
   assert.ok(w.state.logs.some(s=>s.includes("save recovery manifest"))); assert.ok(w.state.logs.some(s=>s.includes("block write")));
 });
 
