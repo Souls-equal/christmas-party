@@ -79,10 +79,12 @@ Actual name-tag rendering and visibility require in-game verification.
 
 ## Chat prefixes
 
-Both worlds display the native chat prefix `[OWNER]` for `K4miNoK4mi` and
-`[DEV]` for `EPICOO00000`. Other players use normal chat. Gift Factory commands
-remain private and are handled before applying prefixes. The in-game rendering
-of the prefixes and shop colors still needs verification in Bloxd.
+Both worlds recompose and broadcast chat with `[OWNER]` for `K4miNoK4mi` and
+`[DEV]` for `EPICOO00000`, then suppress the native copy. As in Dungeon Break,
+these broadcasts reach everyone regardless of the original channel. Other
+players use normal chat. Gift Factory commands remain private and are handled
+before broadcasting. The in-game rendering and chat behaviour still need
+verification in Bloxd.
 
 ## Lobby podium
 
