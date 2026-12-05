@@ -40,19 +40,54 @@ function readProgress(id) {
 function writeProgress(id, data) { api.setPlayerDbValue(id, PLAYER_KEY, JSON.stringify(data)); }
 function markDirty(id) { const p = online.get(id); if (p) p.dirty = true; }
 
+function thresholds(base) { const second = base * base; return [base, second, second * second]; }
+function totalWins(wins) {
+  return MINIGAMES.reduce((sum, game) => Math.min(Number.MAX_SAFE_INTEGER, sum + number(wins[game.id])), 0);
+}
+function notifyCrossed(id, before, after, targets) {
+  if (!online.has(id)) return;
+  for (const target of targets) if (before < target && after >= target) {
+    try {
+      // Exact requested options; Bloxd's docs say helper background colors
+      // require rgb(), so the hex color still needs in-game verification.
+      api.sendTopRightHelper(id, "star", "New achievement!\nCheck in the shop.", {
+        color: "#F95A5B", duration: 5, fontSize: "20px", height: 160, width: 300,
+      });
+    } catch (error) { report("achievement notification", error); }
+  }
+}
+function saveScore(id, data, current, notify) {
+  const before = number(data.bestScore);
+  if (current > before) {
+    data.bestScore = current;
+    writeProgress(id, data);
+    if (notify) notifyCrossed(id, before, current, thresholds(10));
+  }
+  const p = online.get(id); if (p) { p.scoreDirty = false; p.pendingScore = 0; }
+}
 // Keep achieved score tiers even if the personal score is later reduced.
 export function noteScore(id, score) {
+  const p = online.get(id), current = number(score);
+  if (p) { p.scoreDirty = true; p.pendingScore = Math.max(p.pendingScore, current); }
   try {
-    const data = readProgress(id), best = number(data.bestScore), current = number(score);
-    if (current > best) { data.bestScore = current; writeProgress(id, data); }
+    const data = readProgress(id);
+    saveScore(id, data, p ? p.pendingScore : current, true);
     markDirty(id);
   } catch (error) { report("score", error); markDirty(id); }
 }
 function applyWins(id, counts) {
   try {
-    const data = readProgress(id);
-    for (const [game, amount] of Object.entries(counts)) if (GAME_IDS.has(game)) data.wins[game] = number(number(data.wins[game]) + number(amount));
-    writeProgress(id, data); markDirty(id); return true;
+    const data = readProgress(id), beforeTotal = totalWins(data.wins), crossed = [];
+    for (const [game, amount] of Object.entries(counts)) if (GAME_IDS.has(game)) {
+      const before = number(data.wins[game]), after = number(before + number(amount));
+      data.wins[game] = after;
+      crossed.push([before, after]);
+    }
+    const afterTotal = totalWins(data.wins);
+    writeProgress(id, data); markDirty(id);
+    for (const [before, after] of crossed) notifyCrossed(id, before, after, thresholds(3));
+    notifyCrossed(id, beforeTotal, afterTotal, thresholds(5));
+    return true;
   } catch (error) { report("save wins", error); return false; }
 }
 function readPending() {
@@ -103,14 +138,16 @@ export function recordWin(record, game) {
   }
   const p = online.get(record.id); if (p) p.pending = true;
 }
-function thresholds(base) { const second = base * base; return [base, second, second * second]; }
 function refresh(id) {
   try {
     const data = readProgress(id), score = number(api.getPlayerDbValue(id, PLAYER_SCORE_KEY));
-    if (score > number(data.bestScore)) { data.bestScore = score; writeProgress(id, data); }
-    const wins = data.wins, totalWins = MINIGAMES.reduce((sum, game) => Math.min(Number.MAX_SAFE_INTEGER, sum + number(wins[game.id])), 0);
+    // Existing scores are a silent baseline on first join. A failed new score
+    // write is different: notify when its reconciliation finally succeeds.
+    const p = online.get(id);
+    saveScore(id, data, p?.scoreDirty ? Math.max(score, p.pendingScore) : score, Boolean(p?.scoreDirty));
+    const wins = data.wins, winsTotal = totalWins(wins);
     const challenges = [
-      { key: "total", title: "Total wins", image: "Snow", progress: totalWins, targets: thresholds(5) },
+      { key: "total", title: "Total wins", image: "Snow", progress: winsTotal, targets: thresholds(5) },
       ...MINIGAMES.map(game => ({ key: game.id, title: game.title + " wins", image: GAME_IMAGES[game.id] || "Snow", progress: number(wins[game.id]), targets: thresholds(3) })),
       { key: "score", title: "Score", image: "Book", progress: number(data.bestScore), targets: thresholds(10) },
     ];
@@ -142,7 +179,7 @@ function refresh(id) {
   } catch (error) { report("shop", error); return false; }
 }
 export function join(id) {
-  online.set(id, { open: false, dirty: true, initialized: false, pending: false, next: 0 });
+  online.set(id, { open: false, dirty: true, initialized: false, pending: false, scoreDirty: false, pendingScore: 0, next: 0 });
   const p = online.get(id);
   p.pending = !claimPending(id);
   p.initialized = refresh(id); p.dirty = !p.initialized; p.next = Date.now() + RETRY;
@@ -160,6 +197,10 @@ export function tick() {
   flushMemory();
   for (const [id, p] of online) {
     if (p.pending) p.pending = !claimPending(id);
+    if (p.scoreDirty) {
+      try { noteScore(id, api.getPlayerDbValue(id, PLAYER_SCORE_KEY)); }
+      catch (error) { report("retry score", error); }
+    }
     if (p.dirty && (p.open || !p.initialized) && Date.now() >= p.next) {
       p.initialized = refresh(id); p.dirty = !p.initialized; p.next = Date.now() + RETRY;
     }

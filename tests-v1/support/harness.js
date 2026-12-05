@@ -61,6 +61,7 @@ export function createWorld(existingMobs = new Map()) {
     failVariation: false,
     matchmakes: [], // [playerId, variation]
     messages: [], // [playerId, message]
+    topRightHelpers: [], failTopRightHelper: false,
     logs: [],
     now: 1_700_000_000_000,
     random: 0,
@@ -207,6 +208,10 @@ export function createWorld(existingMobs = new Map()) {
       state.particleAttempts.push({ opts, clientPredictedBy });
       if (state.failParticles || (state.rejectCustomParticles && !opts.presetId) || (state.rejectParticlePresets && opts.presetId)) throw new Error("particles failed");
       state.particles.push(opts);
+    },
+    sendTopRightHelper(playerId, icon, text, opts) {
+      if (state.failTopRightHelper) throw new Error("helper failed");
+      state.topRightHelpers.push({ playerId, icon, text, opts });
     },
     broadcastSound(name, volume, rate, settings) { state.sounds.push({ name, volume, rate, settings }); },
     playSound(id, name, volume, rate) { state.sounds.push({ id, name, volume, rate }); },

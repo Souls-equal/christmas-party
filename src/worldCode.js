@@ -87,9 +87,9 @@ onPlayerJoin = (playerId) => {
     try { api.setClientOption(playerId, "useFullInventory", false); }
     catch (error) { reportError("inventaire", error); }
     /* 1. Le virus : le joueur contamine ce lobby et repart avec son top. */
+    try { achievements.join(playerId); } catch (error) { reportError("arrival achievements", error); }
     roundResults.claimPending(playerId);
     const top = virus.syncPlayer(playerId);
-    try { achievements.join(playerId); } catch (error) { reportError("arrival achievements", error); }
     /* 2. L'arrivée : spawn, ou point d'arrivée du mini-jeu. */
     // Snowball Fight loads its destination before placing the player.
     portals.arrive(playerId, portals.currentVariation() !== "snowball_fight");

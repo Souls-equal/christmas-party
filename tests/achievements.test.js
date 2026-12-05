@@ -253,3 +253,103 @@ for (const [name, make] of versions) {
     assert.equal(pending.description.at(-1).style.color,"#FFD76A");
   });
 }
+
+for (const [name, make, root] of versions) {
+  const helpers = (w, id) => w.state.topRightHelpers.filter(h => h.playerId === id);
+  const expectHelper = (h, id) => {
+    assert.equal(h.playerId, id); assert.equal(h.icon, "star");
+    assert.equal(h.text, "New achievement!\nCheck in the shop.");
+    assert.equal(JSON.stringify(h.opts), JSON.stringify({ color:"#F95A5B", duration:5, fontSize:"20px", height:160, width:300 }));
+  };
+  test(`${name}: only newly crossed score milestones send the requested private helper`, () => {
+    const w=make(); add(w,"p1"); add(w,"p2");
+    w.api.setScore("p1",9); assert.equal(w.state.topRightHelpers.length,0);
+    w.api.setScore("p1",10); assert.equal(helpers(w,"p1").length,1); expectHelper(helpers(w,"p1")[0],"p1");
+    assert.equal(helpers(w,"p2").length,0);
+    w.api.setScore("p1",9); w.api.setScore("p1",10);
+    w.callbacks.onPlayerToggledShopMenu("p1",true); w.advance(3000);
+    assert.equal(helpers(w,"p1").length,1);
+    w.api.setScore("p1",10000); assert.equal(helpers(w,"p1").length,3);
+    for (const h of helpers(w,"p1")) expectHelper(h,"p1");
+    w.removePlayer("p1"); add(w,"p1"); w.callbacks.onPlayerToggledShopMenu("p1",true); w.advance(2000);
+    assert.equal(helpers(w,"p1").length,3);
+  });
+
+  test(`${name}: old progress on join and shop refresh never announce past completions`, () => {
+    const w=make(); w.addPlayer("p1","p1");
+    w.state.playerDb.set("p1",new Map([[KEY,JSON.stringify({wins:{snow_race:81},bestScore:10})],["cp.score",10000]]));
+    w.callbacks.onPlayerJoin("p1"); w.callbacks.onPlayerToggledShopMenu("p1",true); w.advance(2000);
+    assert.equal(helpers(w,"p1").length,0); assert.equal(data(w,"p1").bestScore,10000);
+  });
+
+  test(`${name}: win and total milestones notify only the winner, once per new achievement`, () => {
+    const w=make(); w.setVariation("ice_floor"); w.addPlayer("p1","p1");
+    w.state.playerDb.set("p1",new Map([[KEY,JSON.stringify({wins:{ice_floor:2,snow_race:2},bestScore:10000})],["cp.score",10000]]));
+    w.callbacks.onPlayerJoin("p1"); add(w,"p2");
+    for(let i=0;i<80;i++) w.advance(50);
+    w.advance(30_000); w.setPosition("p2",name === "original" ? [1088,1152,-920] : [192,1,72]); w.advance(50);
+    assert.equal(helpers(w,"p1").length,2); for (const h of helpers(w,"p1")) expectHelper(h,"p1");
+    // p2 may earn a score achievement for placement, but never the winner's wins.
+    assert.equal(data(w,"p2").wins.ice_floor,undefined);
+    w.callbacks.onPlayerToggledShopMenu("p1",true); w.advance(2000);
+    assert.equal(helpers(w,"p1").length,2);
+  });
+
+  test(`${name}: pending offline wins and score notify on recovery, not again afterwards`, () => {
+    const w=make(); w.addPlayer("p1","p1");
+    w.state.playerDb.set("p1",new Map([[KEY,JSON.stringify({wins:{snow_race:2},bestScore:0})],["cp.score",0]]));
+    w.state.lobbyDb.set(PENDING,JSON.stringify({"db-p1":{snow_race:1}}));
+    w.state.lobbyDb.set("cp.pendingScores",JSON.stringify({"db-p1":10}));
+    w.callbacks.onPlayerJoin("p1");
+    assert.equal(helpers(w,"p1").length,2); for (const h of helpers(w,"p1")) expectHelper(h,"p1");
+    w.callbacks.onPlayerToggledShopMenu("p1",true); w.advance(2000); w.removePlayer("p1"); add(w,"p1");
+    assert.equal(helpers(w,"p1").length,2);
+  });
+
+  test(`${name}: failed score persistence is retried without opening the shop`, () => {
+    const w=make(); add(w,"p1"); const api=w.callbacks.api, write=api.setPlayerDbValue;
+    let fail=true;
+    api.setPlayerDbValue=(id,key,value)=>{ if (id === "p1" && key === KEY && fail) throw new Error("achievement write failed"); return write(id,key,value); };
+    w.api.setScore("p1",100); assert.equal(helpers(w,"p1").length,0); assert.equal(w.playerDb("p1","cp.score"),100);
+    w.api.setScore("p1",0); // Preserve the unsaved peak even if the global score falls.
+    fail=false; w.advance(1000); assert.equal(helpers(w,"p1").length,2); assert.equal(data(w,"p1").bestScore,100);
+    w.advance(2000); w.callbacks.onPlayerToggledShopMenu("p1",true); assert.equal(helpers(w,"p1").length,2);
+  });
+
+  test(`${name}: helper failure is logged without breaking or repeating progress`, () => {
+    const w=make(); add(w,"p1"); w.state.failTopRightHelper=true;
+    assert.doesNotThrow(()=>w.api.setScore("p1",10));
+    assert.equal(data(w,"p1").bestScore,10);
+    assert.ok(w.state.logs.some(line=>line.includes("achievement notification") && line.includes("helper failed")));
+    w.state.failTopRightHelper=false; w.callbacks.onPlayerToggledShopMenu("p1",true); w.advance(2000);
+    assert.equal(helpers(w,"p1").length,0);
+  });
+}
+
+for (const [name, make] of versions) {
+  test(`${name}: failed victory writes recover and announce the milestones just once`, () => {
+    const w=make(); w.setVariation("ice_floor"); w.addPlayer("p1","p1");
+    w.state.playerDb.set("p1",new Map([[KEY,JSON.stringify({wins:{ice_floor:2,snow_race:2},bestScore:10000})],["cp.score",10000]]));
+    w.callbacks.onPlayerJoin("p1"); add(w,"p2");
+    const api=w.callbacks.api, write=api.setPlayerDbValue; let fail=true;
+    api.setPlayerDbValue=(id,key,value)=>{ if (id === "p1" && key === KEY && fail) throw new Error("achievement write failed"); return write(id,key,value); };
+    for(let i=0;i<80;i++) w.advance(50);
+    w.advance(30_000); w.setPosition("p2",name === "original" ? [1088,1152,-920] : [192,1,72]); w.advance(50);
+    assert.equal(w.state.topRightHelpers.filter(h=>h.playerId === "p1").length,0);
+    assert.equal(JSON.parse(w.lobbyDb(PENDING))["db-p1"].ice_floor,1);
+    fail=false; w.advance(1000);
+    assert.equal(w.state.topRightHelpers.filter(h=>h.playerId === "p1").length,2);
+    w.advance(3000); assert.equal(w.state.topRightHelpers.filter(h=>h.playerId === "p1").length,2);
+  });
+
+  test(`${name}: every upper victory threshold triggers its own helper`, () => {
+    for (const [ice, race] of [[8,16],[80,544]]) {
+      const w=make(); w.setVariation("ice_floor"); w.addPlayer("p1","p1");
+      w.state.playerDb.set("p1",new Map([[KEY,JSON.stringify({wins:{ice_floor:ice,snow_race:race},bestScore:10000})],["cp.score",10000]]));
+      w.callbacks.onPlayerJoin("p1"); add(w,"p2");
+      for(let i=0;i<80;i++) w.advance(50);
+      w.advance(30_000); w.setPosition("p2",name === "original" ? [1088,1152,-920] : [192,1,72]); w.advance(50);
+      assert.equal(w.state.topRightHelpers.filter(h=>h.playerId === "p1").length,2);
+    }
+  });
+}
