@@ -17,6 +17,7 @@ const XOFF = [0, 4, 9, 12, 16, 21], YOFF = [0, 1, 0, -1, 0, 1], ZOFF = [0, 1, 0,
 const players = new Map(), platforms = new Map(), cooldowns = new Map(), reported = new Set();
 const arrowViewers = new Set(), arrowTargets = new Map();
 let phase = "waiting", countdown = null, round = null, nextScan = 0, nextHud = 0, nextPrepare = 0;
+export function quickPlayState() { return { playing: phase === "playing", count: players.size }; }
 function inGame() { return currentVariation() === GAME.variation; }
 function report(label, error) {
   if (reported.has(label)) return;

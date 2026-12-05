@@ -16,6 +16,7 @@ const SAFE_DELAY = 350, SAFE_SAMPLE = 150, RESCUE_COOLDOWN = 1000;
 const players = new Map(), pendingVehicles = new Set(), reported = new Set();
 let phase = "waiting", countdown = null, round = null, deadline = null;
 let nextHud = 0, nextStartTry = 0, finishCount = 0;
+export function quickPlayState() { return { playing: phase === "playing", count: players.size }; }
 function inGame() { return currentVariation() === GAME.variation; }
 function report(label, error) {
   if (reported.has(label)) return;

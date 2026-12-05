@@ -21,6 +21,7 @@ let nextSidebar = 0;
 let reported = "";
 let tickNumber = 0, chunkRequestedAt = -1;
 
+export function quickPlayState() { return { playing: phase === "playing", count: players.size }; }
 function inGame() { return currentVariation() === GAME.variation; }
 function safe(label, fn) {
   try { return fn(); } catch (error) {

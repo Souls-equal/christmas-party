@@ -47,6 +47,7 @@ for (let layer = 0; layer < FLOORS; layer++) {
     }
   }
 }
+export function quickPlayState() { return { playing: phase === "playing", count: players.size }; }
 function inGame() { return currentVariation() === GAME.variation; }
 function report(label, error) {
   if (reported.has(label)) return;
