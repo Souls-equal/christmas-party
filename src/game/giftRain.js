@@ -25,6 +25,7 @@ const NODES = ["TorsoNode", "HeadMesh", "ArmRightMesh", "ArmLeftMesh", "LegLeftM
 const players = new Map(), trash = new Set(), reported = new Set();
 let phase = "waiting", countdown = null, round = null, endsAt = 0;
 let gifts = [], queue = [], level = 0, waves = 0, nextWave = 0, nextHud = 0, lastTick = 0, total = 0;
+export function quickPlayState() { return { playing: phase === "playing", count: players.size }; }
 function inGame() { return currentVariation() === GAME.variation; }
 function log(label, error) {
   if (reported.has(label)) return;

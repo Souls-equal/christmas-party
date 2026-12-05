@@ -35,10 +35,24 @@ import * as snowballFight from "./game/snowballFight.js";
 import * as portals from "./game/portals.js";
 import * as podium from "./game/podium.js";
 import * as presentPanic from "./game/presentPanic.js";
+import * as quickPlay from "./game/quickPlay.js";
 import * as roundResults from "./game/roundResults.js";
 import * as virus from "./game/virus.js";
 import { C, notice, text } from "./game/ui.js";
 import { MINIGAMES, SPAWN } from "./config.js";
+
+// Keep the spawn/other variations untouched; each game exposes its own round state.
+const quickPlayReaders = {
+  snowball_fight: snowballFight.quickPlayState,
+  christmas_parkour: christmasParkour.quickPlayState,
+  ice_floor: iceFloor.quickPlayState,
+  gift_rain: giftRain.quickPlayState,
+  gift_factory: giftFactory.quickPlayState,
+  hide_seek: hideSeek.quickPlayState,
+  snow_race: snowRace.quickPlayState,
+  present_panic: presentPanic.quickPlayState,
+};
+const quickPlayGames = Object.fromEntries(MINIGAMES.map(game => [game.variation, quickPlayReaders[game.id]]));
 
 let lastError = "";
 
@@ -65,6 +79,7 @@ tick = () => {
   try { iceFloor.tick(); } catch (error) { reportError("tick Ice Floor", error); }
   try { hideSeek.tick(); } catch (error) { reportError("tick Hide & Seek", error); }
   try { snowballFight.tick(); } catch (error) { reportError("tick Snowball Fight", error); }
+  quickPlay.sync(quickPlayGames);
 };
 
 onClose = () => {
@@ -111,7 +126,7 @@ onPlayerJoin = (playerId) => {
     try { npcs.ensure(); } catch (error) { reportError("NPC", error); }
   } catch (error) {
     reportError("onPlayerJoin", error);
-  }
+  } finally { quickPlay.sync(quickPlayGames); }
 };
 
 onPlayerLeave = (playerId) => {
@@ -130,7 +145,7 @@ onPlayerLeave = (playerId) => {
     snowballFight.leave(playerId);
   } catch (error) {
     reportError("onPlayerLeave", error);
-  }
+  } finally { quickPlay.sync(quickPlayGames); }
 };
 
 // Protect player-initiated block changes in every variation. This callback

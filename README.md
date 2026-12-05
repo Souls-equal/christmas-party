@@ -67,6 +67,19 @@ can still lose progress; the APIs do not provide an atomic transaction. Shop
 appearance, individual overrides and database behaviour need verification in
 Bloxd.
 
+## Quick Play matchmaking
+
+Each mini-game lobby accepts up to 18 players via Quick Play while waiting,
+with an absolute limit of 20. Once a round begins, its Quick Play limit tracks
+the current lobby population, including spectators, to avoid routing more
+players there; the waiting limit is restored at the end. A departure lowers
+the limit too, so it does not intentionally create a new Quick Play slot.
+Players can still join an ongoing round by lobby name or through a friend, up
+to the absolute limit, following that mini-game's existing late-join rules.
+The spawn lobby is not changed. Bloxd says matchmaking updates take time to
+propagate and lowering a limit never removes existing players, so this is not
+an instantaneous or strict entry barrier. Verify matchmaking in-game.
+
 ## Round scores in name tags
 
 During Gift Rain and Gift Factory rounds, each participant's name tag shows

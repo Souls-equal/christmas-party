@@ -53,6 +53,7 @@ const DELIVERY_TARGET = [41.5, 4.5, 16.5];
 const MAX_CARRY = 3, MAX_ORDERS = 1, MAX_PENDING = 12, EFFECT = "Factory Order";
 const players = new Map(), reported = new Set(), trash = new Set();
 let phase = "waiting", countdown = null, deadline = null, round = null, nextHud = 0, nextStart = 0, spawnSerial = 0;
+export function quickPlayState() { return { playing: phase === "playing", count: players.size }; }
 function inGame() { try { return api.getVariation() === GAME.variation; } catch (_) { return false; } }
 function log(key, error) {
   if (reported.has(key)) return;

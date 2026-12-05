@@ -60,6 +60,7 @@ export function createWorld(existingMobs = new Map()) {
     variation: "default",
     failVariation: false,
     matchmakes: [], // [playerId, variation]
+    maxPlayerCalls: [], failMaxPlayers: false,
     messages: [], // [playerId, message]
     topRightHelpers: [], failTopRightHelper: false,
     logs: [],
@@ -250,6 +251,10 @@ export function createWorld(existingMobs = new Map()) {
     },
 
     /* --- joueurs / variations --- */
+    setMaxPlayers(softMaxPlayers, maxPlayers) {
+      if (state.failMaxPlayers) throw new Error("setMaxPlayers failed");
+      state.maxPlayerCalls.push([softMaxPlayers, maxPlayers]);
+    },
     getPlayerIds() {
       return Array.from(state.players.keys());
     },

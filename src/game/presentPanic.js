@@ -13,6 +13,7 @@ const FALL_Y = GAME.spawn[1] - 5;
 const players = new Map(), reported = new Set(), markerViewers = new Set(), speedOwned = new Set();
 const customParticleRetryAt = { sparks: 0, explosion: 0 };
 let phase = "waiting", countdown = null, round = null, holder = null, releaseAt = 0, deadline = 0, passAt = 0, nextParticle = 0, nextHud = 0, nextMarkers = 0, nextSpeed = 0;
+export function quickPlayState() { return { playing: phase === "playing", count: players.size }; }
 function inGame() { try { return api.getVariation() === GAME.variation; } catch (_) { return false; } }
 function log(label, error) { if (reported.has(label)) return; reported.add(label); try { api.log("[Present Panic] " + label + ": " + (error?.message || String(error))); } catch (_) {} }
 function safe(label, fn) { try { return fn(); } catch (error) { log(label, error); return null; } }

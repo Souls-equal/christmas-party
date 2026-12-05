@@ -32,6 +32,7 @@ let captureEnabledAt = 0;
 let nextPrepare = 0;
 let reported = "";
 
+export function quickPlayState() { return { playing: state === "playing", count: players.size }; }
 function inGame() { return currentVariation() === GAME.variation; }
 function safe(label, fn) {
   try { return fn(); } catch (error) {
