@@ -65,7 +65,7 @@ function shop(id) {
   const counts = new Map(options.map(option => [option.id, 0]));
   for (const value of voters.values()) counts.set(value, (counts.get(value) || 0) + 1);
   try {
-    api.configureShopCategoryForPlayer(id, CATEGORY, { customTitle: "Vote for the next game", redDot: open });
+    api.configureShopCategoryForPlayer(id, CATEGORY, { customTitle: "Vote", redDot: open });
     for (const [i, option] of options.entries()) {
       const selected = voters.get(id) === option.id;
       const item = { image: option.image, cost: 0, canBuy: open, sortPriority: 1000-i,
