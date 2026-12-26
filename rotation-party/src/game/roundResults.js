@@ -84,7 +84,7 @@ export function createRound(ids, bonusLabel = "capture bonus") {
   const total = records.size;
   function get(id) { return byEntity.get(id); }
   function settle(r) {
-    if (!completed || canceled || !r || r.paid || (!r.rank && !r.bonus)) return;
+    if (!completed || canceled || !r || r.paid || r.forfeited || (!r.rank && !r.bonus)) return;
     r.paid = true;
     const amount = r.points + r.bonus;
     const status = award(r, amount);
@@ -103,9 +103,13 @@ export function createRound(ids, bonusLabel = "capture bonus") {
   }
   return {
     eliminate(ids) { place(ids.map(get)); },
+    // Keep the placement occupied for the other players, but never pay an AFK
+    // removal, including bonuses already earned before the disqualification.
+    forfeit(id) { const r = get(id); if (r) { r.forfeited = true; r.bonus = 0; } },
     bonus(id, points) {
       if (canceled || completed) return "failed";
       let r = get(id);
+      if (r?.forfeited) return "forfeited";
       if (!r) {
         const key = playerKey(id);
         r = extraBonuses.get(key);
@@ -162,13 +166,13 @@ export function createRound(ids, bonusLabel = "capture bonus") {
       if (!winnerRecorded) {
         winnerRecorded = true;
         const winners = [...records.values()].filter(r => r.rank === 1);
-        if (winners.length === 1) recordWin(winners[0], game);
+        if (winners.length === 1 && !winners[0].forfeited) recordWin(winners[0], game);
       }
       const list = [...records.values()].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
       for (const id of viewers) try {
         api.sendMessage(id, [icon("fa-solid fa-trophy", C.gold), text("  ROUND RESULTS", C.gold, true)]);
         for (const r of list) {
-          const line = [text("#" + r.rank + " ", C.ice, true), text(r.name, C.snow, true), text("  +" + r.points + " points", C.mint, true)];
+          const line = [text("#" + r.rank + " ", C.ice, true), text(r.name, C.snow, true), r.forfeited ? text("  AFK — no points", C.coral, true) : text("  +" + r.points + " points", C.mint, true)];
           if (r.bonus) line.push(text("  (+" + r.bonus + " " + bonusLabel + ")", C.gold, true));
           api.sendMessage(id, line);
         }

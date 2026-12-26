@@ -1,3 +1,4 @@
+import { ROTATION_ROUND_MS } from "../config.js";
 /* Snow Race: kart race, generated loop, tick-based timing and fall recovery. */
 import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
@@ -15,7 +16,7 @@ const FINISH_RADIUS = 5, FINISH_HEIGHT = 5, FALL = 13;
 const SAFE_DELAY = 350, SAFE_SAMPLE = 150, RESCUE_COOLDOWN = 1000;
 const players = new Map(), pendingVehicles = new Set(), reported = new Set();
 let phase = "waiting", countdown = null, round = null, deadline = null;
-let nextHud = 0, nextStartTry = 0, finishCount = 0;
+let nextHud = 0, nextStartTry = 0, finishCount = 0, hardDeadline = 0;
 export function quickPlayState() { return { playing: phase === "playing", count: players.size }; }
 function inGame() { return currentVariation() === GAME.variation; }
 function report(label, error) {
@@ -46,7 +47,7 @@ function sidebar(now) {
       if (p.role === "active") panel.push(text("\nTravel: ", C.muted), text(Math.min(MIN_TRAVEL, Math.floor(p.distance)) + " / " + MIN_TRAVEL, C.gold, true),
         text("\nOver 100 blocks away: ", C.muted), text(p.farAway ? "Done" : "Not yet", p.farAway ? C.mint : C.coral, true));
       panel.push(text("\nFinishers: ", C.muted), text(finishCount, C.gold, true));
-      if (deadline !== null) panel.push(text("\nTime left: ", C.muted), text(Math.max(0, Math.ceil((deadline - now) / 1000)) + "s", C.coral, true));
+      panel.push(text("\nTime left: ", C.muted), text(Math.max(0, Math.ceil(((deadline === null ? hardDeadline : deadline) - now) / 1000)) + "s", C.coral, true));
     }
     safe("sidebar", () => api.setClientOption(id, "RightInfoText", panel));
   }
@@ -100,7 +101,7 @@ function start(now) {
     }
   }
   round = createRound([...players.keys()]);
-  phase = "playing"; countdown = null; deadline = null; finishCount = 0;
+  phase = "playing"; countdown = null; deadline = null; hardDeadline = now + ROTATION_ROUND_MS; finishCount = 0;
   for (const [id, p] of players) {
     p.role = "active"; p.distance = 0; p.farAway = false; p.rebase = false; p.lastPos = START.slice();
     p.lastSafe = { pos: START.slice(), heading: null }; p.samples = [];
@@ -292,9 +293,9 @@ function racer(id, p, now) {
     removeKart(id, p);
     spectators.enter(id, GAME.spawn, "peacefuladventure");
     if (deadline === null) {
-      deadline = now + FINISH_GRACE;
+      deadline = Math.min(now + FINISH_GRACE, hardDeadline);
       const name = safe("winner name", () => api.getEntityName(id)) || "Player";
-      announce(notice("fa-solid fa-trophy", "FIRST FINISH", name + " finished! 60 seconds left to race.", C.gold));
+      announce(notice("fa-solid fa-trophy", "FIRST FINISH", name + " finished! " + Math.max(0, Math.ceil((deadline - now) / 1000)) + " seconds left to race.", C.gold));
     }
     say(id, notice("Frozen", "FINISHED", "Great race!", C.mint));
   }
@@ -326,6 +327,9 @@ export function tick() {
 
 export function maintenance() { if (!inGame()) { flushVehicles(); track.maintenance(); } }
 
+export function forfeitAfk(id) { round?.forfeit(id); }
+export function afkParticipant(id) { return inGame() && phase === "playing" && players.get(id)?.role === "active"; }
+export function finishTimed() { if (inGame() && phase === "playing") finish(Date.now(), finishCount === 0); }
 export function afkEligible(id) { const p = players.get(id); return inGame() && phase === "playing" && p?.role === "active"; }
 export function afkPosition(id) { const p = players.get(id); return api.getPosition(p?.mounted && p.kart != null ? p.kart : id); }
 export function cancelAfk() { if (!inGame() || phase !== "playing") return false; round?.cancel(players.keys()); finish(Date.now(), true, true); return true; }

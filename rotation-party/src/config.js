@@ -13,6 +13,8 @@
  */
 
 export const SPAWN_VARIATION = "default";
+// Active play is capped below two minutes; preparation and lobby are separate.
+export const ROTATION_ROUND_MS = 110_000;
 
 /* Spawn : point d'arrivée dans la variation "default". */
 export const SPAWN = {

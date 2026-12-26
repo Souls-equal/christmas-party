@@ -1,3 +1,4 @@
+import { ROTATION_ROUND_MS } from "../config.js";
 import { currentVariation } from "./portals.js";
 /* Gift Factory: independent player orders on shared, visual conveyor paths.
  * Time and animations are driven by tick; no map blocks are changed. */
@@ -34,7 +35,7 @@ const ITEMS = {
 };
 const KINDS = ["box", "ribbon", "toy"], ALL_ITEMS = KINDS.flatMap(kind => CATEGORIES[kind]);
 const PRESENTS = ["Green Present", "Red Present", "Yellow Present", "Blue Present"];
-const SPEED = 4, WAIT = 0, MACHINE = 4000, RETRY = 1000, ROUND_MS = 300_000, DEBOUNCE = 300, ALT_GAP = 1500;
+const SPEED = 4, WAIT = 0, MACHINE = 4000, RETRY = 1000, ROUND_MS = ROTATION_ROUND_MS, DEBOUNCE = 300, ALT_GAP = 1500;
 // Box colours and toys have individual stations; ribbons share one station.
 const SOURCE_POSITIONS = {
   "Blue Planks": [23,5,55], "Yellow Planks": [21,5,55],
@@ -463,5 +464,8 @@ export function tick() {
 
 export function maintenance() { if (!inGame()) { flushTrash(); scoreTags.retryClears(); } }
 
+export function forfeitAfk(id) { round?.forfeit(id); }
+export function afkParticipant(id) { return inGame() && phase === "playing" && players.get(id)?.role === "active"; }
+export function finishTimed() { if (inGame() && phase === "playing") finish(Date.now()); }
 export function afkEligible(id) { const p = players.get(id); return inGame() && phase === "playing" && p?.role === "active"; }
 export function cancelAfk() { if (!inGame() || phase !== "playing") return false; round?.cancel(players.keys()); finish(Date.now(), true); return true; }
