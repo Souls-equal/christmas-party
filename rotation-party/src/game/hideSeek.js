@@ -174,6 +174,20 @@ function wait(now, movePlayers, winner = null) {
   }
   updateSidebar(now);
 }
+// A surviving Hider farther from their nearest Seeker ranks higher.
+function finishHiders(now) {
+  const hiders = [...players].filter(([,p]) => p.role === "hider").map(([id]) => id);
+  const seekers = [...players].filter(([,p]) => p.role === "seeker").map(([id]) => id);
+  const metrics = new Map();
+  const valid = pos => Array.isArray(pos) && pos.length >= 3 && pos.slice(0,3).every(Number.isFinite);
+  const seekerPositions = seekers.map(id => safe("ranking seeker position", () => api.getPosition(id)));
+  if (seekerPositions.length && seekerPositions.every(valid)) for (const id of hiders) {
+    const pos = safe("ranking hider position", () => api.getPosition(id));
+    if (valid(pos)) metrics.set(id, [Math.min(...seekerPositions.map(other => (pos[0]-other[0])**2 + (pos[1]-other[1])**2 + (pos[2]-other[2])**2))]);
+  }
+  round?.rankByMetrics(hiders, metrics);
+  wait(now, true, "Hiders");
+}
 /* Un marqueur permanent par Seeker pour les Hiders, et des marqueurs
  * temporaires des Hiders pour les Seekers pendant une révélation. */
 function refreshMarkers(now) {
@@ -207,7 +221,7 @@ function grant(id, name) {
 }
 function capture(seeker, hider, now) {
   if (state !== "playing" || players.get(seeker)?.role !== "seeker" || players.get(hider)?.role !== "hider") return false;
-  if (now >= endsAt) { wait(now, true, "Hiders"); return false; }
+  if (now >= endsAt) { finishHiders(now); return false; }
   if (now < captureEnabledAt) return false;
   round?.eliminate([hider]);
   setRole(hider, "seeker", now);
@@ -309,12 +323,13 @@ export function tick() {
   if (state === "waiting") {
     if (countdown !== null && now >= countdown) begin(now);
   } else {
-    if (now >= endsAt) { wait(now, true, "Hiders"); return; }
+    if (now >= endsAt) { finishHiders(now); return; }
     if (players.size < 2) { wait(now, true); return; }
     if (count("hider") === 0) { wait(now, true, "Seekers"); return; }
     proximity(now);
     if (state !== "playing") return;
     for (const [id, p] of players) {
+      if (p.role !== "seeker") continue;
       if (now >= p.updraft) { grant(id, "Updraft"); p.updraft = now + (p.role === "seeker" ? 15_000 : 30_000); }
       if (now >= p.snowdash) { grant(id, "Snowdash"); p.snowdash = now + (p.role === "seeker" ? 8_000 : 10_000); }
     }
@@ -336,6 +351,6 @@ export function tick() {
 // Ignore the deliberately frozen Seeker until the game releases them.
 export function forfeitAfk(id) { round?.forfeit(id); }
 export function afkParticipant(id) { const p = players.get(id); return inGame() && state === "playing" && !!p && (p.role === "hider" || p.role === "seeker"); }
-export function finishTimed() { if (inGame() && state === "playing") wait(Date.now(), true, "Hiders"); }
+export function finishTimed() { if (inGame() && state === "playing") finishHiders(Date.now()); }
 export function afkEligible(id) { const p = players.get(id); return inGame() && state === "playing" && !!p && (p.role === "hider" || p.role === "seeker") && !p.freeze; }
 export function cancelAfk() { if (!inGame() || state !== "playing") return false; round?.cancel(players.keys()); wait(Date.now(), true); return true; }

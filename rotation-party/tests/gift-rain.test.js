@@ -132,3 +132,15 @@ test("an AFK player removed from a continuing game receives no staged gift bonus
   assert.equal(score(w,"p2"),0); assert.equal(w.lobbyDb("cp.pendingScores"),null);
   assert.match(w.text("p1"),/p2\s+AFK — no points/);
 });
+
+test("equal gift scores are ranked by number of gifts collected",()=>{
+  const w=setup(); w.state.randomSequence=[0,0,0,0,0.5];
+  const [,giant]=firstGift(w);
+  for(let i=0;i<20 && giant.pos[1]+giant.opts.size[1]/2>2;i++)w.advance(100);
+  w.setPosition("p1",[giant.pos[0],2,giant.pos[2]]); w.advance(100);
+  assert.match(w.text("p1"),/\+3 gift points/); leavePickup(w,"p1");
+  collectUntil(w,"p2",3); const p=w.state.players.get("p2").pos; w.setPosition("p2",[p[0]+1,p[1],p[2]]);
+  w.setPosition("p1",[545,2,58.5]); w.advance(110_000);
+  assert.deepEqual([score(w,"p1"),score(w,"p2")],[11,21]);
+  assert.match(w.text("p1"),/#1 p2/);
+});

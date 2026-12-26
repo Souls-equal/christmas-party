@@ -133,13 +133,13 @@ function squash(id, p, now) {
 }
 function finish(now, canceled = false) {
   if (phase !== "playing") return;
-  const scores = new Map();
+  const metrics = new Map();
   for (const [id, p] of players) if (p.role === "active") {
-    scores.set(id, p.score);
+    metrics.set(id, [p.score, p.collected]);
     const bonus = Math.floor(p.score / 3);
     if (!canceled && bonus) round?.bonus(id, bonus);
   }
-  if (!canceled) round?.finishByScores(scores, players.keys());
+  if (!canceled) { round?.rankByMetrics([...metrics.keys()], metrics); round?.finish(players.keys()); }
   round = null; phase = "waiting";
   clearGifts(); scoreTags.clearAll();
   for (const [id, p] of players) {
@@ -160,7 +160,7 @@ function begin(now) {
   phase = "playing"; countdown = null; endsAt = now + ROUND_MS;
   level = 0; waves = 0; total = 0; nextWave = now + 2000; lastTick = now;
   for (const [id, p] of players) {
-    p.role = "active"; p.score = 0; teleport(id);
+    p.role = "active"; p.score = 0; p.collected = 0; teleport(id);
     say(id, notice("fa-solid fa-gift", "GO", "Collect presents and dodge the giant ones!", C.gold));
   }
   sidebar(now);
@@ -168,7 +168,7 @@ function begin(now) {
 export function join(id) {
   if (!inGame()) return;
   if (players.has(id)) return;
-  const p = { role: phase === "playing" ? "spectator" : "waiting", score: 0, squash: null };
+  const p = { role: phase === "playing" ? "spectator" : "waiting", score: 0, collected: 0, squash: null };
   players.set(id, p);
   if (phase === "playing") {
     round?.attach(id);
@@ -290,7 +290,7 @@ function collect(gift, now) {
   for (const id of ids) {
     const p = players.get(id);
     if ((p?.squash && now < p.squash.until) || !canInteract(id, p)) continue;
-    p.score += gift.points; total += gift.points;
+    p.score += gift.points; p.collected++; total += gift.points;
     scoreTags.show(id, p.score, players.keys());
     say(id, notice("fa-solid fa-gift", "COLLECTED", "+" + gift.points + " gift points!", C.mint));
     sound("pickUp", 1.25, [gift.x, gift.y, gift.z]);

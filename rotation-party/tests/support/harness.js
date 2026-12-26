@@ -72,7 +72,7 @@ export function createWorld(existingMobs = new Map()) {
     unavailablePlayerDbId: new Set(),
     gamemodes: new Map(),
     failGamemodeFor: new Set(), failForceRespawnFor: new Set(),
-    failGamemodeReadsFor: new Set(), failPositionReadsFor: new Set(), failPlayerPositionFor: new Set(),
+    failGamemodeReadsFor: new Set(), failPositionReadsFor: new Set(), failHealthReadsFor: new Set(), failPlayerPositionFor: new Set(),
     ignoreGamemodeFor: new Set(),
     velocities: new Map(),
     impulses: [],
@@ -337,6 +337,7 @@ export function createWorld(existingMobs = new Map()) {
       if (state.failForceRespawnFor.has(id)) throw new Error("force respawn failed");
       player.alive = true; player.pos = Array.from(pos);
     },
+    getHealth(id) { if (state.failHealthReadsFor.has(id)) throw new Error("health read failed"); return state.players.get(id)?.health ?? null; },
     setHealth(id, health) { state.players.get(id).health = health; return true; },
     setTargetedPlayerSettingForEveryone(targetId, setting, value, includeNewJoiners) {
       if (state.failSettingFor.has((state.mobs.get(targetId)?.name || state.meshes.get(targetId)?.name) + ":" + setting)) throw new Error("setting failed");
