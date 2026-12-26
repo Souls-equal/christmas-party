@@ -1,13 +1,13 @@
 /* Central loop. The game modules run in a logical context only: all players
  * stay in the same actual Bloxd lobby and no matchmaking is performed. */
-import { MINIGAMES, SPAWN } from "../config.js";
+import { MINIGAMES, SPAWN, ROTATION_ROUND_MS } from "../config.js";
 import { drawWinner } from "../core/vote.js";
 import { currentVariation, selectGame } from "./portals.js";
 import * as spectators from "./spectator.js";
 import { C, text } from "./ui.js";
 
 const WAIT = 30_000, ROULETTE_MS = 4000, SPIN_MS = 140, RESULT_MS = 800;
-const AFK_MS = 15_000, AFK_WARN_MS = 10_000, AFK_DISTANCE = 0.1, KICK_RETRY_MS = 5000;
+const AFK_MS = 60_000, AFK_WARN_MS = 50_000, AFK_DISTANCE = 0.1, KICK_RETRY_MS = 5000;
 const CATEGORY = "game_vote", RANDOM = "random";
 const colors = [C.ice, C.mint, C.gold, C.coral, C.bronze, C.ice, "#75BFFF", "#FF6B6B"];
 const icons = ["Snowball", "Updraft", "Ice", "Green Present", "Yellow Present", "Snowdash", "White Kart", "Red Present"];
@@ -19,7 +19,7 @@ const lobbyPending = new Set(), spectatorPositionPending = new Set();
 const previousText = new Map(), reported = new Set();
 const afk = new Map(), pendingKicks = new Map();
 let games = {}, phase = "intermission", deadline = null, result = null;
-let lastFrame = -1, lastHud = 0, dirtyShop = true;
+let lastFrame = -1, lastHud = 0, dirtyShop = true, roundEndsAt = 0;
 let appliedLimit = "", nextLimitRetry = 0;
 function syncQuickPlay(now) {
   // As in Christmas Party, close Quick Play during a round, without kicking
@@ -111,7 +111,7 @@ function attemptKick(id, now) {
   // A successful call does not guarantee removal (owners/co-owners are
   // protected by Bloxd). Wait for onPlayerLeave before allowing another game.
   pendingKicks.set(id, now + KICK_RETRY_MS);
-  try { api.kickPlayer(id, "Kicked for being inactive for 15 seconds during a round."); }
+  try { api.kickPlayer(id, "Kicked for being inactive for 60 seconds during a round."); }
   catch (error) { log("AFK kick", error); }
 }
 function cancelForAfk(game, ids, now) {
@@ -126,8 +126,28 @@ function cancelForAfk(game, ids, now) {
   resumeAfterKicks(now);
   return true;
 }
+function handleAfk(game, ids, now) {
+  // Count active participants, including temporarily frozen or respawning
+  // players, but never spectators. Process simultaneous detections together.
+  const activeCount = [...registered].filter(id => game.afkParticipant(id)).length;
+  if (activeCount - ids.length < 2) { cancelForAfk(game, ids, now); return; }
+  for (const id of ids) if (online.has(id)) pendingKicks.set(id, now);
+  // A single removal can itself finish a mode (e.g. the last hider leaves).
+  // Mark the entire batch before that happens, so no simultaneous AFK earns.
+  for (const id of ids) safe("AFK forfeit", () => game.forfeitAfk(id));
+  for (const id of ids) {
+    if (!registered.has(id)) continue;
+    // Remove the player from game logic even if Bloxd rejects the kick.
+    try { game.leave(id); }
+    catch (error) { log("AFK game leave", error); continue; }
+    registered.delete(id); afk.delete(id);
+    if (online.has(id) && game.quickPlayState().playing) spectate(id);
+  }
+  for (const id of ids) attemptKick(id, now);
+  if (!game.quickPlayState().playing) cleanup(now);
+}
 function startIntermission(now) {
-  phase = "intermission"; deadline = online.size >= 2 ? now + WAIT : null;
+  phase = "intermission"; deadline = !pendingKicks.size && online.size >= 2 ? now + WAIT : null; roundEndsAt = 0;
   result = null; voters.clear(); afk.clear(); lastFrame = -1; lastHud = 0; dirtyShop = true;
   selectGame(null);
   for (const id of online) { clearDisplay(id); toLobby(id); }
@@ -213,9 +233,9 @@ export function returnToLobby(id) {
 }
 export function tick() {
   const now = Date.now();
+  for (const [id, retryAt] of pendingKicks) if (now >= retryAt) attemptKick(id, now);
   if (phase === "intermission" || phase === "roulette") {
     for (const id of lobbyPending) toLobby(id);
-    for (const [id, retryAt] of pendingKicks) if (now >= retryAt) attemptKick(id, now);
     resumeAfterKicks(now);
   }
   if (phase === "intermission" && deadline !== null && now >= deadline - ROULETTE_MS) {
@@ -243,7 +263,7 @@ export function tick() {
       const game = games[currentVariation()];
       if (game && registered.size === online.size) {
         safe("game tick", () => game.tick());
-        if (game.quickPlayState().playing) { phase = "playing"; afk.clear(); sampleAfk(game, now); }
+        if (game.quickPlayState().playing) { phase = "playing"; roundEndsAt = now + ROTATION_ROUND_MS; afk.clear(); sampleAfk(game, now); }
       }
     }
   } else if (phase === "playing") {
@@ -251,10 +271,11 @@ export function tick() {
     if (!game?.quickPlayState().playing) cleanup(now);
     else {
       const inactive = sampleAfk(game, now);
-      if (inactive.length) cancelForAfk(game, inactive, now);
-      else {
+      if (inactive.length) handleAfk(game, inactive, now);
+      if (phase === "playing" && game.quickPlayState().playing) {
         for (const id of lateSpectators) spectate(id);
-        safe("game tick", () => game.tick());
+        if (now >= roundEndsAt) safe("round time limit", () => game.finishTimed());
+        else safe("game tick", () => game.tick());
         if (!game.quickPlayState().playing) cleanup(now);
       }
     }

@@ -42,18 +42,27 @@ PNJ ne sont pas visés. Le podium et le classement existants restent au spawn.
 - Les jeux sont préparés après la roulette et peuvent prendre plus de temps à
   commencer si les chunks, le circuit, le terrain ou les joueurs ne sont pas
   prêts. Le World Code n'utilise pas le matchmaking entre variations.
+- Chaque mini-jeu dure au maximum **110 secondes de jeu actif** (moins de
+  deux minutes), sans compter l'intermission ni la préparation. Si le temps
+  expire, les survivants sont à égalité lorsqu'il n'y a pas déjà de gagnant ;
+  les jeux à score gardent leur classement, les cacheurs gagnent Hide & Seek,
+  et Snow Race est annulée si personne n'a franchi la ligne. Si une course a
+  déjà un finisseur, sa période de grâce ne dépasse pas la limite de 110 s.
 - Pendant une manche, un participant qui ne se déplace pas d'au moins 0,1 bloc
-  pendant 15 secondes est expulsé après un avertissement à 10 secondes. Les
+  pendant 60 secondes est expulsé après un avertissement à 50 secondes. Les
   spectateurs, la préparation et le gel initial du seeker ne sont pas comptés ;
   en Snow Race, la position du kart est prise en compte. Une lecture de position
   indisponible remet le chronomètre à zéro pour éviter une fausse détection.
-- Une détection AFK **annule toute la manche** et ramène les joueurs au lobby,
-  sans points, bonus ni victoire. Les récompenses sont donc mises de côté
-  jusqu'à une fin normale : si le lobby ferme brutalement en cours de manche,
-  elles sont perdues. Un échec d'expulsion est retenté ; aucune nouvelle manche
-  ne commence avant le départ des joueurs concernés. Bloxd interdit d'expulser
-  le propriétaire et les copropriétaires de leur lobby : s'ils sont détectés
-  AFK, ils doivent quitter eux-mêmes pour que les parties reprennent.
+- La détection AFK **annule la manche uniquement si elle laisserait moins de
+  deux participants actifs**, sans points, bonus ni victoire ; les spectateurs
+  et les joueurs déjà éliminés ne sont pas comptés. Sinon, les joueurs AFK
+  sont retirés et la manche continue ; ils ne reçoivent pas les points ou bonus
+  de cette manche. Les récompenses des autres joueurs restent en attente
+  jusqu'à la fin normale : elles sont perdues si le lobby ferme brutalement.
+  Un échec d'expulsion est retenté et le joueur est isolé en spectateur ; aucune
+  nouvelle manche ne commence avant son départ. Bloxd interdit d'expulser le
+  propriétaire et les copropriétaires de leur lobby : s'ils sont détectés AFK,
+  ils doivent quitter eux-mêmes pour permettre la prochaine partie.
 - Quick Play conserve la règle existante : limite souple 18 et maximale 20 à
   l'attente ; pendant une manche, la limite souple suit le nombre de joueurs
   présents. Les arrivées directes ou par ami restent possibles jusqu'à 20.

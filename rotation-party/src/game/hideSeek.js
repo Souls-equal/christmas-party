@@ -1,3 +1,4 @@
+import { ROTATION_ROUND_MS } from "../config.js";
 /* Hide & Seek : une partie indépendante par lobby de variation.
  * API : bloxd.io/docs/api-reference, /callbacks, /client-options, /item-names.
  * Horloges en millisecondes, traitées par tick ; aucun timer natif. */
@@ -8,7 +9,7 @@ import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("hide_seek");
 const WAIT = 0;
-const ROUND = 8 * 60_000;
+const ROUND = ROTATION_ROUND_MS;
 const REVEAL_INTERVAL = 60_000;
 const REVEAL_DURATION = 4_000;
 const CLICK_RANGE = 3;
@@ -333,5 +334,8 @@ export function tick() {
 }
 
 // Ignore the deliberately frozen Seeker until the game releases them.
+export function forfeitAfk(id) { round?.forfeit(id); }
+export function afkParticipant(id) { const p = players.get(id); return inGame() && state === "playing" && !!p && (p.role === "hider" || p.role === "seeker"); }
+export function finishTimed() { if (inGame() && state === "playing") wait(Date.now(), true, "Hiders"); }
 export function afkEligible(id) { const p = players.get(id); return inGame() && state === "playing" && !!p && (p.role === "hider" || p.role === "seeker") && !p.freeze; }
 export function cancelAfk() { if (!inGame() || state !== "playing") return false; round?.cancel(players.keys()); wait(Date.now(), true); return true; }

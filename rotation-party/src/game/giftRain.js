@@ -1,3 +1,4 @@
+import { ROTATION_ROUND_MS } from "../config.js";
 /* Gift Rain: tick-driven Present Drop, using the existing arena unchanged. */
 import { minigameById } from "../core/portals.js";
 import { currentVariation } from "./portals.js";
@@ -8,7 +9,7 @@ import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("gift_rain");
 const CENTER = GAME.spawn;
-const RADIUS = 18, WAIT = 0, ROUND_MS = 180_000, DROP_HEIGHT = 30;
+const RADIUS = 18, WAIT = 0, ROUND_MS = ROTATION_ROUND_MS, DROP_HEIGHT = 30;
 const SMALL = [0.5, 0.75, 0.9, 1];
 // Keep the existing 3–6 point rewards while shrinking the larger models.
 const BIG = [{ size: 3, points: 3 }, { size: 3.75, points: 4 }, { size: 4.25, points: 5 }, { size: 4.75, points: 6 }];
@@ -375,5 +376,8 @@ export function tick() {
 
 export function maintenance() { if (!inGame()) { flushTrash(); scoreTags.retryClears(); } }
 
+export function forfeitAfk(id) { round?.forfeit(id); }
+export function afkParticipant(id) { return inGame() && phase === "playing" && players.get(id)?.role === "active"; }
+export function finishTimed() { if (inGame() && phase === "playing") finish(Date.now()); }
 export function afkEligible(id) { const p = players.get(id); return inGame() && phase === "playing" && p?.role === "active"; }
 export function cancelAfk() { if (!inGame() || phase !== "playing") return false; round?.cancel(players.keys()); finish(Date.now(), true); return true; }

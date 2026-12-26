@@ -72,7 +72,7 @@ test("early departure stages the reduced bonus once and credits it after normal 
 
 test("AFK cancellation discards staged gift bonuses, including for departed players",()=>{
   const w=setup(3); firstGift(w); collectUntil(w,"p3",3); leavePickup(w,"p3"); w.removePlayer("p3");
-  w.setPosition("p1",[545,2,58.5]); w.advance(15_000);
+  w.setPosition("p1",[545,2,58.5]); w.advance(60_000);
   assert.equal(w.callbacks.RotationParty.state().phase,"intermission");
   assert.ok(w.state.kickCalls.some(([id])=>id==="p2"));
   assert.equal(score(w,"p1"),0); assert.equal(score(w,"p3"),0); assert.equal(w.lobbyDb("cp.pendingScores"),null);
@@ -120,4 +120,15 @@ test("a failed spawn on unloaded terrain does not repeatedly trigger instant wav
   assert.equal(bodies(w).length,0); assert.doesNotMatch(w.text("p1"),/LEVEL 1/);
   for(let i=0;i<30;i++)w.advance(100);
   assert.equal(bodies(w).length,0); assert.doesNotMatch(w.text("p1"),/LEVEL 1/);
+});
+
+test("an AFK player removed from a continuing game receives no staged gift bonus or placement",()=>{
+  const w=setup(3); firstGift(w); collectUntil(w,"p2",3);
+  w.setPosition("p1",[545,2,58.5]); w.setPosition("p3",[546,2,58.5]); w.advance(60_000);
+  assert.deepEqual(w.state.kickCalls.map(([id])=>id),["p2"]);
+  assert.equal(w.callbacks.RotationParty.state().phase,"playing");
+  w.setPosition("p1",[546,2,58.5]); w.setPosition("p3",[547,2,58.5]); w.advance(50_000);
+  assert.equal(w.callbacks.RotationParty.state().phase,"intermission");
+  assert.equal(score(w,"p2"),0); assert.equal(w.lobbyDb("cp.pendingScores"),null);
+  assert.match(w.text("p1"),/p2\s+AFK — no points/);
 });
