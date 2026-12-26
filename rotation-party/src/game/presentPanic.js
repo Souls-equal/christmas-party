@@ -317,6 +317,10 @@ export function tick() {
 
 export function forfeitAfk(id) { round?.forfeit(id); }
 export function afkParticipant(id) { return inGame() && phase === "playing" && players.get(id)?.role === "active"; }
-export function finishTimed() { if (inGame() && phase === "playing") finish(Date.now()); }
+export function finishTimed() {
+  if (!inGame() || phase !== "playing") return;
+  const ids = active(), metrics = new Map(ids.map(id => [id, [holder && id === holder ? 0 : 1]]));
+  round?.rankByMetrics(ids, metrics); finish(Date.now());
+}
 export function afkEligible(id) { const p = players.get(id); return inGame() && phase === "playing" && p?.role === "active"; }
 export function cancelAfk() { if (!inGame() || phase !== "playing") return false; round?.cancel(players.keys()); finish(Date.now(), true); return true; }

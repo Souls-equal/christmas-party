@@ -236,9 +236,9 @@ function start(now) {
 }
 function finish(now, canceled = false) {
   if (phase !== "playing") return;
-  const scores = new Map();
-  for (const [id, p] of players) if (p.role === "active") scores.set(id, p.points);
-  if (!canceled) round?.finishByScores(scores, players.keys());
+  const metrics = new Map();
+  for (const [id, p] of players) if (p.role === "active") metrics.set(id, [p.points, p.packed]);
+  if (!canceled) { round?.rankByMetrics([...metrics.keys()], metrics); round?.finish(players.keys()); }
   round = null; phase = "waiting"; deadline = null;
   scoreTags.clearAll();
   for (const [id, p] of players) {

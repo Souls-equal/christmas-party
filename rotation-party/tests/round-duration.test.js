@@ -25,10 +25,11 @@ test("every game ends at 110 seconds of active play, before two minutes",()=>{
     assert.equal(w.callbacks.RotationParty.state().phase,"intermission",game+" after limit: "+JSON.stringify(w.state.logs));
     assert.equal(w.state.kickCalls.length,0,game);
     for(const id of ["p1","p2"]) assert.deepEqual(w.state.players.get(id).pos,[56.5,140,82.5],game);
+    assert.match(w.text("p1"),/ROUND RESULTS/,game);
     if(game === "snow_race") {
-      assert.match(w.text("p1"),/No one completed the race/);
-      assert.equal(w.playerDb("p1","cp.score"),null);
-    } else assert.match(w.text("p1"),/ROUND RESULTS/,game);
+      assert.match(w.text("p1"),/no race win without a completed lap/);
+      assert.equal(JSON.parse(w.playerDb("p1","cp.achievements")).wins.snow_race,undefined);
+    }
   }
 });
 

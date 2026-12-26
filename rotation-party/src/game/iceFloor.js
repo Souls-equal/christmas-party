@@ -170,12 +170,12 @@ function build() {
   }
   if (buildIndex === tiles.length) ready = true;
 }
-function finish(now, canceled = false) {
+function finish(now, canceled = false, ranked = false) {
   const survivors = alive();
   if (!canceled && survivors.length === 1) {
     const name = attempt("winner name", () => api.getEntityName(survivors[0])) || "Player";
     for (const id of players.keys()) announce(id, notice("fa-solid fa-trophy", "WINNER", name + " wins!", C.gold));
-  } else if (!canceled) for (const id of players.keys()) announce(id, notice("Frozen", "ROUND OVER", "No winner this round.", C.ice));
+  } else if (!canceled) for (const id of players.keys()) announce(id, notice("Frozen", "ROUND OVER", ranked ? "Rankings are based on height." : "No winner this round.", C.ice));
   round?.finish(players.keys());
   round = null;
   phase = "waiting";
@@ -331,14 +331,14 @@ export function tick() {
   } else {
     advanceCracks(now);
     // Evaluate all falls before declaring a winner, so simultaneous falls tie.
-    const fallen = [];
+    const fallen = [], fallHeights = new Map();
     for (const [id, p] of players) {
       if (p.role === "active") giveStick(id, p, now);
       else removeStick(id, p);
       const pos = attempt("player position", () => api.getPosition(id));
       if (!Array.isArray(pos) || !Number.isFinite(pos[1])) continue;
       if (p.role === "active" && pos[1] < FALL_Y) {
-        fallen.push(id);
+        fallen.push(id); fallHeights.set(id, [pos[1]]);
         p.role = "spectator";
         removeStick(id, p);
         spectatorPosition(id);
@@ -350,14 +350,25 @@ export function tick() {
         spectators.confine(id);
       }
     }
-    round?.eliminate(fallen);
-    if (alive().length <= 1) finish(now);
+    const left = alive().length;
+    if (fallen.length && left === 0) round?.rankByMetrics(fallen, fallHeights);
+    else round?.eliminate(fallen);
+    if (left <= 1) finish(now, false, fallen.length > 0 && left === 0);
   }
   if (now >= nextSidebar) sidebar();
 }
 
 export function forfeitAfk(id) { round?.forfeit(id); }
 export function afkParticipant(id) { return inGame() && phase === "playing" && players.get(id)?.role === "active"; }
-export function finishTimed() { if (inGame() && phase === "playing") finish(Date.now()); }
+export function finishTimed() {
+  if (!inGame() || phase !== "playing") return;
+  const ids = alive(), metrics = new Map();
+  for (const id of ids) {
+    const pos = attempt("ranking position", () => api.getPosition(id));
+    if (Array.isArray(pos) && Number.isFinite(pos[1])) metrics.set(id, [pos[1]]);
+  }
+  round?.rankByMetrics(ids, metrics);
+  finish(Date.now(), false, metrics.size === ids.length);
+}
 export function afkEligible(id) { const p = players.get(id); return inGame() && phase === "playing" && p?.role === "active"; }
 export function cancelAfk() { if (!inGame() || phase !== "playing") return false; round?.cancel(players.keys()); finish(Date.now(), true); return true; }

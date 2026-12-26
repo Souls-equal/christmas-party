@@ -43,11 +43,9 @@ PNJ ne sont pas visés. Le podium et le classement existants restent au spawn.
   commencer si les chunks, le circuit, le terrain ou les joueurs ne sont pas
   prêts. Le World Code n'utilise pas le matchmaking entre variations.
 - Chaque mini-jeu dure au maximum **110 secondes de jeu actif** (moins de
-  deux minutes), sans compter l'intermission ni la préparation. Si le temps
-  expire, les survivants sont à égalité lorsqu'il n'y a pas déjà de gagnant ;
-  les jeux à score gardent leur classement, les cacheurs gagnent Hide & Seek,
-  et Snow Race est annulée si personne n'a franchi la ligne. Si une course a
-  déjà un finisseur, sa période de grâce ne dépasse pas la limite de 110 s.
+  deux minutes), sans compter l'intermission ni la préparation. Les critères
+  de classement lorsque le temps expire sont précisés ci-dessous. En Snow Race,
+  la période de grâce après le premier finisseur ne dépasse pas cette limite.
 - Pendant une manche, un participant qui ne se déplace pas d'au moins 0,1 bloc
   pendant 60 secondes est expulsé après un avertissement à 50 secondes. Les
   spectateurs, la préparation et le gel initial du seeker ne sont pas comptés ;
@@ -89,6 +87,34 @@ scores des mini-jeux viennent de `src-v2/` : dans un même monde, les clés
 `/cp top` et `/cp score` restent disponibles. `/cp spawn` et l'élément de
 retour au spawn ne téléportent pas les participants hors d'une partie active ;
 les commandes de sélection directe de jeu sont retirées.
+
+## Classement des manches
+
+Les joueurs éliminés restent classés derrière les survivants. Lorsque la
+manche atteint la limite de temps, les survivants sont départagés ainsi :
+
+- **Ice Floor** : hauteur au moment du classement ; idem pour les dernières
+  chutes simultanées. Plus haut est mieux classé.
+- **Snowball Fight** : nombre de vies, puis points de vie restants.
+- **Hide & Seek** : distance tridimensionnelle au seeker le plus proche ; le
+  cacheur le plus éloigné est premier. Seuls les seekers reçoivent Updraft et
+  Snowdash : un cacheur capturé peut en recevoir après être devenu seeker.
+- **Christmas Parkour** : plateforme la plus avancée effectivement visitée,
+  puis nombre de plateformes visitées.
+- **Gift Rain / Gift Factory** : score du mini-jeu, puis nombre de cadeaux
+  récupérés / commandes remplies en cas d'égalité.
+- **Snow Race** : finisseurs par ordre d'arrivée, puis non-finisseurs à
+  égalité. La distance parcourue ne mesure pas la progression sur le circuit
+  (on peut rouler en rond) ; elle ne sert donc pas au départage. Sans finisseur,
+  les points de place sont partagés, sans victoire de course.
+- **Present Panic** : les survivants sans le cadeau explosif sont devant son
+  porteur à la fin du temps imparti.
+
+Les égalités réelles restent partagées : une victoire d'achievement exige une
+première place non partagée, ainsi qu'un tour complet en Snow Race. Si une
+position nécessaire au départage ne peut pas être lue, les joueurs concernés
+restent à égalité plutôt que d'inventer un classement. Si des PV sont
+indisponibles en Snowball Fight, le classement utilise uniquement les vies.
 
 ## Sources et vérification
 

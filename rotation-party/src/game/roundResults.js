@@ -101,8 +101,23 @@ export function createRound(ids, bonusLabel = "capture bonus") {
       r.rank = rank; r.points = points;
     }
   }
+  // Higher lexicographic numeric tuples rank ahead. Unknown or invalid data
+  // leaves the whole affected group tied instead of inventing a winner.
+  function placeByMetrics(group, metrics) {
+    if (!group.length) return;
+    const tuples = group.map(r => metrics?.get(r.id));
+    const length = tuples[0]?.length;
+    if (!length || tuples.some(t => !Array.isArray(t) || t.length !== length || !t.every(Number.isFinite))) { place(group); return; }
+    const compare = (a,b) => { for (let i=0;i<length;i++) if (a.t[i] !== b.t[i]) return a.t[i] < b.t[i] ? -1 : 1; return 0; };
+    const entries = group.map((r,i) => ({ r, t: tuples[i] })).sort(compare);
+    for (let i=0;i<entries.length;) {
+      let j=i+1; while (j<entries.length && compare(entries[i],entries[j]) === 0) j++;
+      place(entries.slice(i,j).map(entry => entry.r)); i=j;
+    }
+  }
   return {
     eliminate(ids) { place(ids.map(get)); },
+    rankByMetrics(ids, metrics) { placeByMetrics(ids.map(get).filter(r => r && !r.rank), metrics); },
     // Keep the placement occupied for the other players, but never pay an AFK
     // removal, including bonuses already earned before the disqualification.
     forfeit(id) { const r = get(id); if (r) { r.forfeited = true; r.bonus = 0; } },
@@ -134,9 +149,10 @@ export function createRound(ids, bonusLabel = "capture bonus") {
       const r = get(id);
       if (r && !r.rank && r.finishTime === undefined) r.finishTime = time;
     },
-    finishRace(viewers) {
+    finishRace(viewers, allowWinner = true) {
       const remaining = [...records.values()].filter((r) => !r.rank);
-      // Unfinished players tie behind finishers; later finishers settle first.
+      // Travel distance can increase while driving in circles: it is not
+      // reliable progress. Keep unfinished racers tied behind finishers.
       place(remaining.filter((r) => r.finishTime === undefined));
       const groups = new Map();
       for (const r of remaining) if (r.finishTime !== undefined) {
@@ -144,7 +160,7 @@ export function createRound(ids, bonusLabel = "capture bonus") {
         groups.get(r.finishTime).push(r);
       }
       for (const time of [...groups.keys()].sort((a, b) => b - a)) place(groups.get(time));
-      this.finish(viewers);
+      this.finish(viewers, allowWinner);
     },
     finishByScores(scores, viewers) {
       const groups = new Map();
@@ -157,7 +173,7 @@ export function createRound(ids, bonusLabel = "capture bonus") {
       for (const score of [...groups.keys()].sort((a, b) => a - b)) place(groups.get(score));
       this.finish(viewers);
     },
-    finish(viewers) {
+    finish(viewers, allowWinner = true) {
       if (canceled || completed) return;
       place([...records.values()].filter((r) => !r.rank));
       completed = true;
@@ -166,7 +182,7 @@ export function createRound(ids, bonusLabel = "capture bonus") {
       if (!winnerRecorded) {
         winnerRecorded = true;
         const winners = [...records.values()].filter(r => r.rank === 1);
-        if (winners.length === 1 && !winners[0].forfeited) recordWin(winners[0], game);
+        if (allowWinner && winners.length === 1 && !winners[0].forfeited) recordWin(winners[0], game);
       }
       const list = [...records.values()].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
       for (const id of viewers) try {
