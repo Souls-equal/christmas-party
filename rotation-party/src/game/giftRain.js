@@ -8,7 +8,7 @@ import { C, notice, text, title } from "./ui.js";
 
 const GAME = minigameById("gift_rain");
 const CENTER = GAME.spawn;
-const RADIUS = 18, WAIT = 0, ROUND_MS = 180_000;
+const RADIUS = 18, WAIT = 0, ROUND_MS = 180_000, DROP_HEIGHT = 30;
 const SMALL = [0.5, 0.75, 0.9, 1];
 // Keep the existing 3–6 point rewards while shrinking the larger models.
 const BIG = [{ size: 3, points: 3 }, { size: 3.75, points: 4 }, { size: 4.25, points: 5 }, { size: 4.75, points: 6 }];
@@ -135,7 +135,8 @@ function finish(now, canceled = false) {
   const scores = new Map();
   for (const [id, p] of players) if (p.role === "active") {
     scores.set(id, p.score);
-    if (!canceled && p.score) round?.bonus(id, p.score);
+    const bonus = Math.floor(p.score / 3);
+    if (!canceled && bonus) round?.bonus(id, bonus);
   }
   if (!canceled) round?.finishByScores(scores, players.keys());
   round = null; phase = "waiting";
@@ -154,7 +155,7 @@ function begin(now) {
   for (const [id, p] of players) {
     if (!safe("alive", () => api.isAlive(id)) || !unsquash(id, p) || !spectators.leave(id)) return;
   }
-  round = createRound([...players.keys()], "gift points");
+  round = createRound([...players.keys()], "gift bonus");
   phase = "playing"; countdown = null; endsAt = now + ROUND_MS;
   level = 0; waves = 0; total = 0; nextWave = now + 2000; lastTick = now;
   for (const [id, p] of players) {
@@ -181,7 +182,8 @@ export function leave(id) {
   if (!p) return;
   if (phase === "playing") {
     if (p.role === "active") {
-      if (p.score) round?.bonus(id, p.score);
+      const bonus = Math.floor(p.score / 3);
+      if (bonus) round?.bonus(id, bonus);
       round?.eliminate([id]);
     }
     round?.detach(id);
@@ -247,7 +249,7 @@ function spawn(now) {
   }
   const floor = ground(bx, bz);
   if (floor === null) return;
-  const x = bx + 0.5, z = bz + 0.5, restY = floor + 1, y = restY + 20;
+  const x = bx + 0.5, z = bz + 0.5, restY = floor + 1, y = restY + DROP_HEIGHT;
   const gift = { mesh: null, marker: null, x, y, z, restY, floor, size, big,
     width, height, depth, points: big ? selected.points : 1,
     speed: (big ? 22 : 10) * (1 + 0.07 * level), restMs: Math.max(9000, 30000 - 1500 * level),
@@ -304,6 +306,11 @@ function wave(now) {
   for (let i = 0; i < Math.min(4 + level, 8); i++) queue.push(now + i * 500);
   nextWave = now + 12_000;
 }
+function spawnDue(now) {
+  // If a removed mesh cannot yet be deleted, keep due gifts queued instead
+  // of silently losing the first spawn of the next wave.
+  while (!trash.size && queue.length && queue[0] <= now) { queue.shift(); safe("spawn", () => spawn(now)); }
+}
 export function tick() {
   if (!inGame()) return;
   const now = Date.now();
@@ -318,7 +325,7 @@ export function tick() {
   } else {
     if (now >= endsAt) { finish(now); return; }
     if (now >= nextWave) wave(now);
-    while (queue.length && queue[0] <= now) { queue.shift(); safe("spawn", () => spawn(now)); }
+    spawnDue(now);
     const dt = Math.min(100, Math.max(0, now - lastTick)) / 1000;
     lastTick = now;
     for (let i = gifts.length - 1; i >= 0; i--) {
@@ -344,10 +351,14 @@ export function tick() {
     }
     // Resolve every falling giant before collection, so a hit in this tick
     // blocks pickup regardless of gift array order.
+    let collected = false;
     for (let i = gifts.length - 1; i >= 0; i--) {
       const gift = gifts[i];
       try {
-        if (gift.landedAt !== null && (now - gift.landedAt >= gift.restMs || collect(gift, now))) {
+        const expired = gift.landedAt !== null && now - gift.landedAt >= gift.restMs;
+        const caught = gift.landedAt !== null && !expired && collect(gift, now);
+        if (expired || caught) {
+          if (caught) collected = true;
           removeGift(gift); gifts.splice(i, 1);
         }
       } catch (error) {
@@ -355,6 +366,9 @@ export function tick() {
       }
     }
     flushTrash();
+    // Start the next wave in this same tick, but only after all queued and
+    // existing presents are gone, never merely because a spawn failed.
+    if (collected && !gifts.length && !queue.length) { wave(now); spawnDue(now); }
   }
   if (now >= nextHud) sidebar(now);
 }
