@@ -30,7 +30,7 @@ PNJ ne sont pas visés. Le podium et le classement existants restent au spawn.
 - À la fin d'une partie, tout le monde retourne au spawn et une intermission
   de 30 secondes commence. Si moins de deux joueurs restent, elle attend et
   redémarre lorsqu'un deuxième joueur arrive.
-- Dans la catégorie **Vote for the next game** du shop, chaque joueur a un
+- Dans la catégorie **Vote** du shop, chaque joueur a un
   vote gratuit qu'il peut modifier. Le vote ferme **4 secondes avant la fin**
   de l'intermission pour afficher la roulette et son résultat. Ces quatre
   secondes sont incluses dans les 30 secondes. Un départ avant la fermeture
@@ -58,6 +58,12 @@ PNJ ne sont pas visés. Le podium et le classement existants restent au spawn.
   l'attente ; pendant une manche, la limite souple suit le nombre de joueurs
   présents. Les arrivées directes ou par ami restent possibles jusqu'à 20.
   Bloxd peut appliquer les limites avec délai.
+
+Dans Snow Race, un joueur sorti de son kart est replacé dedans automatiquement.
+En cas de chute, le joueur et son kart reviennent sur la dernière surface sûre
+confirmée ; si le chunk est indisponible, le retour attend son chargement. Un
+kart détruit est recréé lorsque possible. Ces mécanismes doivent être vérifiés
+avec la physique et les callbacks du moteur Bloxd.
 
 Les couleurs de la roulette correspondent aux intitulés du shop. Les options
 et l'animation sont des réglages client à vérifier dans Bloxd. Les règles et

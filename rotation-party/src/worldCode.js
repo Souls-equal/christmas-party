@@ -94,8 +94,8 @@ onPlayerChat = (id,message) => {
     return false;
   });
 };
-onPlayerExitedVehicle = (id,vehicle) => { safe("exit kart", () => snowRace.exited(id,vehicle)); };
-onPlayerEnteredVehicle = (id,vehicle) => { safe("enter kart", () => snowRace.entered(id,vehicle)); };
+onPlayerExitedVehicle = (id,type,vehicle) => { safe("exit kart", () => snowRace.exited(id,vehicle)); };
+onPlayerEnteredVehicle = (id,type,vehicle) => { safe("enter kart", () => snowRace.entered(id,vehicle)); };
 onVehicleDespawned = (id,type) => { safe("kart despawn", () => snowRace.despawned(id,type)); };
 onEntityDeleted = id => { safe("podium deleted", () => podium.deleted(id)); };
 onEntityCollision = (a,b) => { safe("hide collision", () => hideSeek.collision(a,b)); };

@@ -165,7 +165,12 @@ export function exited(id, kart) {
 export function entered(id, kart) {
   if (!inGame()) return;
   const p = players.get(id);
-  if (phase !== "playing" || !p) return;
+  if (phase !== "playing") return;
+  // Rotation keeps late spectators outside the race's players map.
+  if (!p) {
+    if ([...players.values()].some(racer => racer.kart === kart)) safe("exit wrong kart", () => api.exitPlayerVehicle(id));
+    return;
+  }
   if (p.role === "active" && p.kart === kart) { p.mounted = true; return; }
   if (p.role === "active") { p.mounted = false; p.rebase = true; p.nextRetry = 0; }
   // Do not let spectators or other racers take someone else's kart.
@@ -259,6 +264,14 @@ function racer(id, p, now) {
     return;
   }
   if (!p.mounted) {
+    // The racer and kart can fall independently while a remount is failing.
+    // Check both before retrying, so an unmounted player is not left in the void.
+    const playerPos = safe("unmounted player position", () => api.getPosition(id));
+    const kartPos = safe("unmounted kart position", () => api.getPosition(p.kart));
+    if ((point(playerPos) && playerPos[1] < p.lastSafe.pos[1] - FALL) ||
+        (point(kartPos) && kartPos[1] < p.lastSafe.pos[1] - FALL)) {
+      rescue(id, p, now); return;
+    }
     if (now >= p.nextRetry) { p.nextRetry = now + RETRY; mount(id, p); }
     return;
   }
