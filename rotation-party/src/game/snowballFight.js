@@ -125,9 +125,9 @@ function spectator(id) {
       readyBlock(Math.floor(x), Math.floor(y) + 1, Math.floor(z))) spectators.confine(id);
 }
 function schedule(now) { countdown = players.size >= 2 ? now + WAIT : null; }
-function finish(now) {
+function finish(now, canceled = false) {
   const survivors = living();
-  if (survivors.length === 1) {
+  if (!canceled && survivors.length === 1) {
     const name = safe("nom", () => api.getEntityName(survivors[0])) || "Player";
     for (const id of players.keys()) announce(id, notice("fa-solid fa-trophy", "WINNER", name + " wins!", C.gold));
   }
@@ -279,3 +279,6 @@ export function tick() {
   if (phase === "waiting" && countdown !== null && Date.now() >= countdown) begin(Date.now());
   if (phase === "waiting" && Date.now() >= nextSidebar) sidebar();
 }
+
+export function afkEligible(id) { const p = players.get(id); return inGame() && phase === "playing" && p?.role === "active" && !p.dead && !p.pendingRespawn && !p.spawnPending; }
+export function cancelAfk() { if (!inGame() || phase !== "playing") return false; round?.cancel(players.keys()); finish(Date.now(), true); return true; }

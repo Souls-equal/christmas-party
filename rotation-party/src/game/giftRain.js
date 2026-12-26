@@ -130,14 +130,14 @@ function squash(id, p, now) {
     catch (error) { log("squash mesh", error); }
   }
 }
-function finish(now) {
+function finish(now, canceled = false) {
   if (phase !== "playing") return;
   const scores = new Map();
   for (const [id, p] of players) if (p.role === "active") {
     scores.set(id, p.score);
-    if (p.score) round?.bonus(id, p.score);
+    if (!canceled && p.score) round?.bonus(id, p.score);
   }
-  round?.finishByScores(scores, players.keys());
+  if (!canceled) round?.finishByScores(scores, players.keys());
   round = null; phase = "waiting";
   clearGifts(); scoreTags.clearAll();
   for (const [id, p] of players) {
@@ -360,3 +360,6 @@ export function tick() {
 }
 
 export function maintenance() { if (!inGame()) { flushTrash(); scoreTags.retryClears(); } }
+
+export function afkEligible(id) { const p = players.get(id); return inGame() && phase === "playing" && p?.role === "active"; }
+export function cancelAfk() { if (!inGame() || phase !== "playing") return false; round?.cancel(players.keys()); finish(Date.now(), true); return true; }

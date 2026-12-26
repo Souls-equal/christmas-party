@@ -1,7 +1,7 @@
 import { currentVariation } from "./portals.js";
-/* Round placements are fixed as players finish, so departing players can be
- * credited while their PlayerId is still available. Ties split the occupied
- * places' points evenly (always an integer with the 10-point scale). */
+/* Rotation rounds stage all points and bonuses until successful completion.
+ * This lets an AFK cancellation discard every reward, including bonuses and
+ * placements fixed earlier. Offline payouts use the existing lobby queue. */
 import { noteScore, recordWin } from "./achievements.js";
 import { PLAYER_SCORE_KEY } from "../config.js";
 import { normalizeScore } from "../core/leaderboard.js";
@@ -54,6 +54,10 @@ export function claimPending(id) {
   try { api.sendMessage(id, [text("Recovered ", C.muted), text(amount + " points", C.mint, true), text(" from a previous round.", C.muted)]); } catch (error) { report(error); }
 }
 function award(record, points) {
+  if (record.id === null) try {
+    const ids = api.getPlayerIds();
+    if (Array.isArray(ids)) for (const id of ids) if (playerKey(id) === record.key) { record.id = id; break; }
+  } catch (error) { report(error); }
   if (record.id !== null) {
     // The leave callback does not guarantee the PlayerId remains usable.
     try {
@@ -67,7 +71,8 @@ function award(record, points) {
 }
 export function createRound(ids, bonusLabel = "capture bonus") {
   const records = new Map();
-  let winnerRecorded = false;
+  let winnerRecorded = false, canceled = false, completed = false;
+  const extraBonuses = new Map();
   let game = null;
   try { game = currentVariation(); } catch (error) { report(error); }
   const byEntity = new Map();
@@ -79,11 +84,12 @@ export function createRound(ids, bonusLabel = "capture bonus") {
   const total = records.size;
   function get(id) { return byEntity.get(id); }
   function settle(r) {
-    if (!r || !r.rank || r.paid) return;
+    if (!completed || canceled || !r || r.paid || (!r.rank && !r.bonus)) return;
     r.paid = true;
-    const status = award(r, r.points);
-    const label = status === "paid" ? "+" + r.points + " points" : status === "pending" ? r.points + " points pending (rejoin this lobby)" : "Points could not be saved";
-    if (r.id !== null) try { api.sendMessage(r.id, [icon("fa-solid fa-star", C.gold), text("  Place #" + r.rank + "  ", C.gold, true), text(label, status === "paid" ? C.mint : C.coral, true)]); } catch (error) { report(error); }
+    const amount = r.points + r.bonus;
+    const status = award(r, amount);
+    const label = status === "paid" ? "+" + amount + " points" : status === "pending" ? amount + " points pending (rejoin this lobby)" : "Points could not be saved";
+    if (r.id !== null) try { api.sendMessage(r.id, [icon("fa-solid fa-star", C.gold), text(r.rank ? "  Place #" + r.rank + "  " : "  Bonus  ", C.gold, true), text(label, status === "paid" ? C.mint : C.coral, true)]); } catch (error) { report(error); }
   }
   function place(group) {
     const remaining = [...records.values()].filter((r) => !r.rank).length;
@@ -93,23 +99,33 @@ export function createRound(ids, bonusLabel = "capture bonus") {
     const points = 10 * (total - rank + 1 - (unique.length - 1) / 2);
     for (const r of unique) {
       r.rank = rank; r.points = points;
-      settle(r);
     }
   }
   return {
     eliminate(ids) { place(ids.map(get)); },
     bonus(id, points) {
-      const r = get(id);
-      // Late Seekers can earn capture bonuses even though they are not ranked.
-      const recipient = r || { id, key: playerKey(id) };
-      const status = award(recipient, points);
-      if (r && status !== "failed") r.bonus += points;
-      return status;
+      if (canceled || completed) return "failed";
+      let r = get(id);
+      if (!r) {
+        const key = playerKey(id);
+        r = extraBonuses.get(key);
+        if (!r) { r = { id, key, name: playerName(id) || "Player", rank: 0, points: 0, bonus: 0, paid: false }; extraBonuses.set(key, r); }
+      }
+      r.bonus += normalizeScore(points);
+      return "deferred";
+    },
+    cancel(viewers) {
+      if (canceled || completed) return;
+      canceled = true;
+      for (const id of viewers) try { api.sendMessage(id, "Round canceled due to inactivity. No points or wins were awarded."); } catch (error) { report(error); }
     },
     reserveLast(id) { const r = get(id); if (r && !r.rank) { r.rank = total; r.points = 10; } },
     settle(id) { settle(get(id)); },
     attach(id) { const r = records.get(playerKey(id)); if (r) { r.id = id; byEntity.set(id, r); } },
-    detach(id) { const r = get(id); if (r && r.id === id) r.id = null; byEntity.delete(id); },
+    detach(id) {
+      const r = get(id); if (r && r.id === id) r.id = null; byEntity.delete(id);
+      for (const extra of extraBonuses.values()) if (extra.id === id) extra.id = null;
+    },
     recordFinish(id, time) {
       const r = get(id);
       if (r && !r.rank && r.finishTime === undefined) r.finishTime = time;
@@ -138,8 +154,11 @@ export function createRound(ids, bonusLabel = "capture bonus") {
       this.finish(viewers);
     },
     finish(viewers) {
+      if (canceled || completed) return;
       place([...records.values()].filter((r) => !r.rank));
+      completed = true;
       for (const r of records.values()) settle(r);
+      for (const r of extraBonuses.values()) settle(r);
       if (!winnerRecorded) {
         winnerRecorded = true;
         const winners = [...records.values()].filter(r => r.rank === 1);

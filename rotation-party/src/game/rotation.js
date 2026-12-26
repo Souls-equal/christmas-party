@@ -7,6 +7,7 @@ import * as spectators from "./spectator.js";
 import { C, text } from "./ui.js";
 
 const WAIT = 30_000, ROULETTE_MS = 4000, SPIN_MS = 140, RESULT_MS = 800;
+const AFK_MS = 15_000, AFK_WARN_MS = 10_000, AFK_DISTANCE = 0.1, KICK_RETRY_MS = 5000;
 const CATEGORY = "game_vote", RANDOM = "random";
 const colors = [C.ice, C.mint, C.gold, C.coral, C.bronze, C.ice, "#75BFFF", "#FF6B6B"];
 const icons = ["Snowball", "Updraft", "Ice", "Green Present", "Yellow Present", "Snowdash", "White Kart", "Red Present"];
@@ -16,6 +17,7 @@ const byId = new Map(options.map(option => [option.id, option]));
 const online = new Set(), voters = new Map(), registered = new Set(), lateSpectators = new Set();
 const lobbyPending = new Set(), spectatorPositionPending = new Set();
 const previousText = new Map(), reported = new Set();
+const afk = new Map(), pendingKicks = new Map();
 let games = {}, phase = "intermission", deadline = null, result = null;
 let lastFrame = -1, lastHud = 0, dirtyShop = true;
 let appliedLimit = "", nextLimitRetry = 0;
@@ -77,9 +79,56 @@ function shop(id) {
   } catch (error) { log("shop", error); return false; }
 }
 function refreshShops() { let ok = true; for (const id of online) if (!shop(id)) ok = false; dirtyShop = !ok; }
+// Compare with the position at the start of each idle interval. Tiny physics
+// jitter is ignored; the position of a mounted kart is used for Snow Race.
+function sampleAfk(game, now) {
+  const inactive = [];
+  for (const id of registered) {
+    let eligible, pos;
+    try {
+      eligible = game.afkEligible(id);
+      if (eligible) pos = game.afkPosition ? game.afkPosition(id) : api.getPosition(id);
+    } catch (error) { log("AFK position", error); afk.delete(id); continue; }
+    if (!eligible || !Array.isArray(pos) || pos.length < 3 || !pos.slice(0, 3).every(Number.isFinite)) { afk.delete(id); continue; }
+    const record = afk.get(id);
+    if (!record || (pos[0]-record.pos[0])**2 + (pos[1]-record.pos[1])**2 + (pos[2]-record.pos[2])**2 >= AFK_DISTANCE**2) {
+      afk.set(id, { pos: pos.slice(0,3), since: now, warned: false }); continue;
+    }
+    if (now - record.since >= AFK_MS) inactive.push(id);
+    else if (!record.warned && now - record.since >= AFK_WARN_MS) {
+      record.warned = true; say(id, "Move now! You will be kicked for inactivity in " + Math.ceil((AFK_MS - (now - record.since)) / 1000) + "s.");
+    }
+  }
+  return inactive;
+}
+function resumeAfterKicks(now) {
+  if (phase === "intermission" && pendingKicks.size === 0 && deadline === null && online.size >= 2) {
+    deadline = now + WAIT; voters.clear(); dirtyShop = true; lastHud = 0;
+  }
+}
+function attemptKick(id, now) {
+  if (!online.has(id)) { pendingKicks.delete(id); return; }
+  // A successful call does not guarantee removal (owners/co-owners are
+  // protected by Bloxd). Wait for onPlayerLeave before allowing another game.
+  pendingKicks.set(id, now + KICK_RETRY_MS);
+  try { api.kickPlayer(id, "Kicked for being inactive for 15 seconds during a round."); }
+  catch (error) { log("AFK kick", error); }
+}
+function cancelForAfk(game, ids, now) {
+  try {
+    if (game.cancelAfk() !== true) return false;
+  } catch (error) { log("AFK cancellation", error); return false; }
+  for (const id of lateSpectators) say(id, "Round canceled due to inactivity. No points or wins were awarded.");
+  cleanup(now);
+  for (const id of ids) if (online.has(id)) pendingKicks.set(id, now);
+  if (pendingKicks.size) { deadline = null; voters.clear(); dirtyShop = true; lastHud = 0; }
+  for (const id of ids) attemptKick(id, now);
+  resumeAfterKicks(now);
+  return true;
+}
 function startIntermission(now) {
   phase = "intermission"; deadline = online.size >= 2 ? now + WAIT : null;
-  result = null; voters.clear(); lastFrame = -1; lastHud = 0; dirtyShop = true;
+  result = null; voters.clear(); afk.clear(); lastFrame = -1; lastHud = 0; dirtyShop = true;
   selectGame(null);
   for (const id of online) { clearDisplay(id); toLobby(id); }
 }
@@ -121,7 +170,7 @@ function publishHud(now) {
   if (now < lastHud) return;
   lastHud = now + 1000;
   if (phase === "intermission") for (const id of online) {
-    const msg = deadline === null ? "Waiting for 2 players" : "Vote in the shop! Starts in " + Math.max(0, Math.ceil((deadline-now)/1000)) + "s (voting closes 4s before start)";
+    const msg = pendingKicks.size ? "Waiting for inactive players to leave." : deadline === null ? "Waiting for 2 players" : "Starts in: " + Math.max(0, Math.ceil((deadline-now)/1000)) + "s\nVote in the shop!\nVoting closes 4s before start.";
     safe("intermission sidebar", () => api.setClientOption(id, "RightInfoText", [text("CHRISTMAS PARTY\n", C.gold, true), text(msg, C.ice)]));
   }
   if (dirtyShop) refreshShops();
@@ -132,7 +181,7 @@ export function join(id) {
   online.add(id); dirtyShop = true;
   if (phase === "intermission") {
     toLobby(id);
-    if (online.size >= 2 && deadline === null) { deadline = Date.now() + WAIT; voters.clear(); }
+    if (online.size >= 2 && deadline === null && !pendingKicks.size) { deadline = Date.now() + WAIT; voters.clear(); }
   } else if (phase === "preparing") register(id);
   else if (phase === "playing") spectate(id);
   else {
@@ -142,11 +191,12 @@ export function join(id) {
   lastHud = 0; publishHud(Date.now()); syncQuickPlay(Date.now());
 }
 export function leave(id) {
-  voters.delete(id); online.delete(id); lobbyPending.delete(id); spectatorPositionPending.delete(id); dirtyShop = true;
+  voters.delete(id); online.delete(id); lobbyPending.delete(id); spectatorPositionPending.delete(id); afk.delete(id); pendingKicks.delete(id); dirtyShop = true;
   if (registered.has(id)) { safe("game leave", () => games[currentVariation()]?.leave(id)); registered.delete(id); }
   if (lateSpectators.has(id)) { spectators.leave(id); spectators.forget(id); lateSpectators.delete(id); }
   clearDisplay(id);
   if (phase === "intermission" && online.size < 2) { deadline = null; voters.clear(); lastFrame = -1; for (const player of online) clearDisplay(player); }
+  resumeAfterKicks(Date.now());
   syncQuickPlay(Date.now());
 }
 export function vote(id, category, choice) {
@@ -163,7 +213,11 @@ export function returnToLobby(id) {
 }
 export function tick() {
   const now = Date.now();
-  if (phase === "intermission" || phase === "roulette") for (const id of lobbyPending) toLobby(id);
+  if (phase === "intermission" || phase === "roulette") {
+    for (const id of lobbyPending) toLobby(id);
+    for (const [id, retryAt] of pendingKicks) if (now >= retryAt) attemptKick(id, now);
+    resumeAfterKicks(now);
+  }
   if (phase === "intermission" && deadline !== null && now >= deadline - ROULETTE_MS) {
     result = drawWinner(MINIGAMES.map(game => game.id), voters);
     phase = "roulette"; lastFrame = -1; dirtyShop = true;
@@ -189,16 +243,20 @@ export function tick() {
       const game = games[currentVariation()];
       if (game && registered.size === online.size) {
         safe("game tick", () => game.tick());
-        if (game.quickPlayState().playing) phase = "playing";
+        if (game.quickPlayState().playing) { phase = "playing"; afk.clear(); sampleAfk(game, now); }
       }
     }
   } else if (phase === "playing") {
     const game = games[currentVariation()];
     if (!game?.quickPlayState().playing) cleanup(now);
     else {
-      for (const id of lateSpectators) spectate(id);
-      safe("game tick", () => game.tick());
-      if (!game.quickPlayState().playing) cleanup(now);
+      const inactive = sampleAfk(game, now);
+      if (inactive.length) cancelForAfk(game, inactive, now);
+      else {
+        for (const id of lateSpectators) spectate(id);
+        safe("game tick", () => game.tick());
+        if (!game.quickPlayState().playing) cleanup(now);
+      }
     }
   }
   publishHud(now); syncQuickPlay(now);

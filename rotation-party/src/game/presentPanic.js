@@ -140,9 +140,9 @@ function sidebar(now) {
 function schedule(now) { countdown = players.size >= 2 ? now + WAIT : null; }
 function anchor(id) { const pos = safe("position", () => api.getPosition(id)); return Array.isArray(pos) && pos.length >= 3 && pos.slice(0, 3).every(Number.isFinite) ? pos.slice(0, 3) : null; }
 function spectate(id) { const p = players.get(id); if (!p) return; if (!p.anchor) p.anchor = anchor(id); if (p.anchor) spectators.enter(id, p.anchor, "survivaladventure"); }
-function finish(now) {
+function finish(now, canceled = false) {
   const left = active();
-  if (left.length === 1) all("WINNER", (safe("name", () => api.getEntityName(left[0])) || "Player") + " wins!", C.mint);
+  if (!canceled && left.length === 1) all("WINNER", (safe("name", () => api.getEntityName(left[0])) || "Player") + " wins!", C.mint);
   round?.finish(players.keys()); round = null; phase = "waiting"; holder = null; releaseAt = 0; deadline = 0;
   refreshMarkers(now); refreshSpeed(now);
   for (const [id, p] of players) {
@@ -314,3 +314,6 @@ export function tick() {
   if (now >= nextSpeed) refreshSpeed(now);
   if (now >= nextHud) sidebar(now);
 }
+
+export function afkEligible(id) { const p = players.get(id); return inGame() && phase === "playing" && p?.role === "active"; }
+export function cancelAfk() { if (!inGame() || phase !== "playing") return false; round?.cancel(players.keys()); finish(Date.now(), true); return true; }

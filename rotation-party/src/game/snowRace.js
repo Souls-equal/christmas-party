@@ -109,10 +109,10 @@ function start(now) {
   }
   sidebar(now);
 }
-function finish(now, canceled = false) {
+function finish(now, canceled = false, afk = false) {
   if (phase !== "playing") return;
-  if (canceled) announce(notice("Frozen", "RACE CANCELED", "No one completed the race.", C.coral));
-  else round?.finishRace(players.keys());
+  if (canceled && !afk) announce(notice("Frozen", "RACE CANCELED", "No one completed the race.", C.coral));
+  else if (!canceled) round?.finishRace(players.keys());
   round = null;
   track.end();
   phase = "waiting"; deadline = null;
@@ -312,3 +312,7 @@ export function tick() {
 }
 
 export function maintenance() { if (!inGame()) { flushVehicles(); track.maintenance(); } }
+
+export function afkEligible(id) { const p = players.get(id); return inGame() && phase === "playing" && p?.role === "active"; }
+export function afkPosition(id) { const p = players.get(id); return api.getPosition(p?.mounted && p.kart != null ? p.kart : id); }
+export function cancelAfk() { if (!inGame() || phase !== "playing") return false; round?.cancel(players.keys()); finish(Date.now(), true, true); return true; }

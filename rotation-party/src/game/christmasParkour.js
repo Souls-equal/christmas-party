@@ -144,9 +144,9 @@ function begin(now) {
   for (const id of players.keys()) safe("message", () => api.sendMessage(id, notice("fa-solid fa-gift", "PARKOUR", "Reach new platforms for points. Last player standing wins!", C.mint)));
   sidebar(now);
 }
-function finish(now) {
+function finish(now, canceled = false) {
   const left = active();
-  if (left.length === 1) for (const id of players.keys()) safe("winner", () => api.sendMessage(id, notice("fa-solid fa-trophy", "WINNER", (safe("name", () => api.getEntityName(left[0])) || "Player") + " wins!", C.gold)));
+  if (!canceled && left.length === 1) for (const id of players.keys()) safe("winner", () => api.sendMessage(id, notice("fa-solid fa-trophy", "WINNER", (safe("name", () => api.getEntityName(left[0])) || "Player") + " wins!", C.gold)));
   for (const [id,p] of players) flushBonus(id,p);
   round?.finish(players.keys()); round = null; phase = "waiting";
   cleanup(now, true); cooldowns.clear(); updateArrows(now);
@@ -246,3 +246,6 @@ export function tick() {
 }
 
 export function maintenance() { if (!inGame()) cleanup(Date.now(), true); }
+
+export function afkEligible(id) { const p = players.get(id); return inGame() && phase === "playing" && p?.role === "active"; }
+export function cancelAfk() { if (!inGame() || phase !== "playing") return false; for (const p of players.values()) { p.unpaid = 0; p.bonusRound = null; } round?.cancel(players.keys()); finish(Date.now(), true); return true; }
