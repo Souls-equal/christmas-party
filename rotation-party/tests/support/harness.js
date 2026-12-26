@@ -61,6 +61,7 @@ export function createWorld(existingMobs = new Map()) {
     failVariation: false,
     matchmakes: [], // [playerId, variation]
     maxPlayerCalls: [], failMaxPlayers: false,
+    kickCalls: [], failKickFor: new Set(), protectedKickFor: new Set(),
     messages: [], // [playerId, message]
     topRightHelpers: [], failTopRightHelper: false,
     logs: [],
@@ -262,6 +263,13 @@ export function createWorld(existingMobs = new Map()) {
     getEntityName(id) {
       const found = state.players.get(id) || state.mobs.get(id) || state.meshes.get(id);
       return found ? found.name : String(id);
+    },
+    kickPlayer(id, reason) {
+      state.kickCalls.push([id, reason]);
+      if (state.failKickFor.has(id)) throw new Error("kick failed");
+      if (state.protectedKickFor.has(id)) return;
+      sandbox.onPlayerLeave(id);
+      state.players.delete(id);
     },
     getVariation() {
       if (state.failVariation) throw new Error("variation failed");

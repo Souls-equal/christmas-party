@@ -200,7 +200,7 @@ function sidebar(now) {
     if (phase === "waiting") panel.push(text(countdown === null ? "Waiting for 2 players" : "Starts in: " + Math.max(0, Math.ceil((countdown - now) / 1000)) + "s", C.gold, true));
     else if (p.role !== "active") panel.push(text("Spectator", C.mint, true));
     else {
-      panel.push(text("Factory points: ", C.muted), text(p.points, C.gold, true), text("  |  Packed: " + p.packed, C.muted));
+      panel.push(text("Factory points: ", C.muted), text(p.points, C.gold, true), text("\nPacked: " + p.packed, C.muted));
       const order = p.orders[0];
       if (order) {
         panel.push(text("\n\nORDER #" + order.id, C.gold, true));
@@ -233,11 +233,11 @@ function start(now) {
   }
   sidebar(now);
 }
-function finish(now) {
+function finish(now, canceled = false) {
   if (phase !== "playing") return;
   const scores = new Map();
   for (const [id, p] of players) if (p.role === "active") scores.set(id, p.points);
-  round?.finishByScores(scores, players.keys());
+  if (!canceled) round?.finishByScores(scores, players.keys());
   round = null; phase = "waiting"; deadline = null;
   scoreTags.clearAll();
   for (const [id, p] of players) {
@@ -462,3 +462,6 @@ export function tick() {
 }
 
 export function maintenance() { if (!inGame()) { flushTrash(); scoreTags.retryClears(); } }
+
+export function afkEligible(id) { const p = players.get(id); return inGame() && phase === "playing" && p?.role === "active"; }
+export function cancelAfk() { if (!inGame() || phase !== "playing") return false; round?.cancel(players.keys()); finish(Date.now(), true); return true; }

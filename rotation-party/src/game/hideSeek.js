@@ -211,10 +211,11 @@ function capture(seeker, hider, now) {
   round?.eliminate([hider]);
   setRole(hider, "seeker", now);
   const status = round?.bonus(seeker, CAPTURE_BONUS);
-  const reward = status === "paid" ? "+10 points for finding a Hider!"
+  const reward = status === "deferred" ? "+10 points at the end of the round!"
+    : status === "paid" ? "+10 points for finding a Hider!"
     : status === "pending" ? "10 points pending — rejoin this lobby to claim them."
     : "Capture points could not be saved.";
-  safe("capture reward", () => api.sendMessage(seeker, notice("fa-solid fa-star", "HIDER FOUND", reward, status === "paid" ? C.mint : C.coral)));
+  safe("capture reward", () => api.sendMessage(seeker, notice("fa-solid fa-star", "HIDER FOUND", reward, status === "paid" || status === "deferred" ? C.mint : C.coral)));
   safe("capture notice", () => api.sendMessage(hider, notice("fa-solid fa-crosshairs", "FOUND", "You are now a Seeker!", C.coral)));
   tp(hider);
   if (count("hider") === 0) wait(now, true, "Seekers");
@@ -330,3 +331,7 @@ export function tick() {
   }
   if (now >= nextSidebar) updateSidebar(now);
 }
+
+// Ignore the deliberately frozen Seeker until the game releases them.
+export function afkEligible(id) { const p = players.get(id); return inGame() && state === "playing" && !!p && (p.role === "hider" || p.role === "seeker") && !p.freeze; }
+export function cancelAfk() { if (!inGame() || state !== "playing") return false; round?.cancel(players.keys()); wait(Date.now(), true); return true; }
