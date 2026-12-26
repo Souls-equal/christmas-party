@@ -59,6 +59,14 @@ PNJ ne sont pas visés. Le podium et le classement existants restent au spawn.
   présents. Les arrivées directes ou par ami restent possibles jusqu'à 20.
   Bloxd peut appliquer les limites avec délai.
 
+Dans Gift Rain, les cadeaux apparaissent 30 blocs au-dessus du sol. Une
+nouvelle vague commence dès que tous les cadeaux présents et prévus sont
+récupérés ; sinon, les vagues continuent aussi à leur rythme habituel de
+12 secondes. Le bonus de score global est `Math.floor(pointsCadeaux / 3)`,
+calculé après les éventuelles pénalités, en plus des points de classement.
+Les points de cadeaux affichés pendant le jeu et servant au classement ne sont
+pas divisés.
+
 Dans Snow Race, un joueur sorti de son kart est replacé dedans automatiquement.
 En cas de chute, le joueur et son kart reviennent sur la dernière surface sûre
 confirmée ; si le chunk est indisponible, le retour attend son chargement. Un
